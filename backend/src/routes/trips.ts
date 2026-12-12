@@ -102,6 +102,7 @@ import { claimDayOrder } from '../db/queries/activities';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
+import { quotaProblem, TripQuotaExceeded, withinTripQuota } from '../db/queries/trip-quotas';
 import type { Hotel } from '../db/queries/destinations';
 import budgetRoute from './budget';
 import coverRoute from './cover';
@@ -561,9 +562,10 @@ tripsRoute.post(
     // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
     const create = async (handle: typeof db): Promise<CreateResult> => {
       const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
-        createDestination(t, tripId, { ...body, zoom_level: body.zoom_level ?? undefined }),
+        withinTripQuota(t, tripId, 'destinations', () => createDestination(t, tripId, { ...body, zoom_level: body.zoom_level ?? undefined })),
       );
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Trip not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
       return { status: 201, body: response };
     };
@@ -694,8 +696,11 @@ tripsRoute.post(
 
     // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
     const create = async (handle: typeof db): Promise<CreateResult> => {
-      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) => createDay(t, destId, body));
+      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+        withinTripQuota(t, tripId, 'days', () => createDay(t, destId, body)),
+      );
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Destination not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
       return { status: 201, body: response };
     };
@@ -829,8 +834,11 @@ tripsRoute.post(
 
     // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
     const create = async (handle: typeof db): Promise<CreateResult> => {
-      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) => createActivity(t, dayId, body, userId));
+      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+        withinTripQuota(t, tripId, 'activities', () => createActivity(t, dayId, body, userId)),
+      );
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Day not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
       return { status: 201, body: response };
     };
@@ -1357,17 +1365,23 @@ tripsRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    const limit = await invitationLimitReached(db, tripId, userId);
-    if (limit) {
-      return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
-    }
-
-    // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
-    if (await isOwnAddress(db, userId, body.email)) {
-      return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
-    }
-
-    const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    // SV-03: the ceilings are counted and the invitation written under the trip's write lock, so two invitations sent at
+    // once cannot both pass the last free place of the trip. (The owner-wide pending ceiling spans trips: two trips
+    // locked at once can still each take the owner's last place.)
+    const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | { id: number } | undefined> => {
+      const limit = await invitationLimitReached(t, tripId, userId);
+      if (limit) {
+        return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
+      }
+      // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
+      if (await isOwnAddress(t, userId, body.email)) {
+        return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
+      }
+      return inviteByEmail(t, { tripId, ownerId: userId, email: body.email, role: body.role });
+    });
+    if (out.kind !== 'ok') return problem(c, 404, 'not_found', { error: 'Trip not found' });
+    if (out.value instanceof Response) return out.value;
+    const created = out.value;
     // An optional e-mail to the invitee, only for a row that was really created or renewed, after the answer is
     // decided (background): the owner's 202 is the same whatever happens here.
     if (created) notifyInvited(c, db, { collaboratorId: created.id, ownerId: userId });

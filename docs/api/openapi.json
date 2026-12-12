@@ -5694,7 +5694,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6321,7 +6321,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6986,7 +6986,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
