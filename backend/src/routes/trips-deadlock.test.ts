@@ -88,9 +88,10 @@ describe('lock-order deadlocks are retried, never a 500', () => {
     }
   });
 
-  // A destination INSERT takes the per-trip advisory lock (BIZ-07 trigger),
-  // then the foreign key wants the trip row; a trip DELETE holds the trip row.
-  it('POST destination vs a transaction that holds the trip row and then wants the trip lock → 409 after the retry', async () => {
+  // A destination INSERT used to take the per-trip advisory lock (BIZ-07 trigger) and then have its foreign key want
+  // the trip row, while a trip DELETE held the trip row: a cycle. Since DB-03 (trip-write-lock.ts) a create takes the
+  // trip row first, so it simply waits for the DELETE and then finds no trip (409 conflict, as M-09): no cycle.
+  it('POST destination vs a transaction that holds the trip row and then wants the trip lock → 409, never a 500', async () => {
     const { tripId } = await tree();
     const side = await sideTx();
     try {
@@ -99,7 +100,7 @@ describe('lock-order deadlocks are retried, never a 500', () => {
         sub: OWNER,
         body: { city_name: 'Osaka', country: 'Japan', start_date: '2026-03-06', end_date: '2026-03-08' },
       });
-      await waitForBlocked('insert into "destinations"');
+      await waitForBlocked('SELECT user_id FROM trips');
       await side.query('SELECT pg_advisory_xact_lock(7002, $1)', [tripId]);
       await side.query('DELETE FROM trips WHERE id = $1', [tripId]);
       await side.query('COMMIT');

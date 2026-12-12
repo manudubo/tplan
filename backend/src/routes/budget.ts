@@ -30,6 +30,7 @@ import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues'
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import { refuseIfMatch } from './preconditions';
+import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { problem, problemBody } from '../http/problem';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
@@ -158,15 +159,22 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   if (typeof tripId !== 'number') return tripId;
   const db = c.get('db');
   const body = c.req.valid('json');
+  // DB-03: the cap, the leg check and the insert run under the trip's write lock, after checking again that the caller
+  // still owns the trip, so two parallel creates cannot both pass the cap and a transfer in between writes nothing.
   const create = async (handle: Db): Promise<{ status: number; body: unknown }> => {
-    if ((await countExpenses(handle, tripId)) >= MAX_EXPENSES_PER_TRIP) {
-      return { status: 422, body: invalidBody(c, '', 'too_many_expenses', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`, { maximum: MAX_EXPENSES_PER_TRIP }) };
-    }
-    if (body.transit_id != null && !(await getTransit(handle, tripId, body.transit_id))) {
-      return { status: 422, body: invalidBody(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
-    }
-    const response: ApiResponse = { success: true, data: await createExpense(handle, tripId, body) };
-    return { status: 201, body: response };
+    const out = await withTripWriteLock(handle, tripId, c.get('dbUserId'), 'owner', async (t) => {
+      if ((await countExpenses(t, tripId)) >= MAX_EXPENSES_PER_TRIP) {
+        return { status: 422, body: invalidBody(c, '', 'too_many_expenses', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`, { maximum: MAX_EXPENSES_PER_TRIP }) };
+      }
+      if (body.transit_id != null && !(await getTransit(t, tripId, body.transit_id))) {
+        return { status: 422, body: invalidBody(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
+      }
+      const response: ApiResponse = { success: true, data: await createExpense(t, tripId, body) };
+      return { status: 201, body: response };
+    });
+    if (out.kind === 'gone') return { status: 409, body: problemBody(409, 'conflict', { error: 'Conflict' }) };
+    if (out.kind === 'not_writer') return { status: 404, body: problemBody(404, 'not_found', { error: 'Trip not found' }) };
+    return out.value;
   };
 
   const key = readIdempotencyKey(c);
