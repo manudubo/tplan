@@ -10,7 +10,7 @@ import { flush, outlineOf, pieceFor, router, stop, stopCityOf, streamOf, untilPa
 // FP-09 (rest): a reload while the questions are on screen, or while the stops are being drafted, no longer loses what was
 // already paid for. The questions come back with their answers and position; the stops already drafted are not asked again.
 
-const KEY = 'AIzaFAKE-resume-stages-1234567890abcdef';
+const KEY = 'AIzaFAKE-resume-stages-1234567890';
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const ROUTE = outlineOf([stop('Tokyo', '2026-04-01', '2026-04-03'), stop('Kyoto', '2026-04-03', '2026-04-05')], 'Japan spring');
 const QUESTIONS = {
