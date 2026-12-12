@@ -68,7 +68,7 @@ jobs:
 
       - name: Install backend dependencies
         if: steps.config.outputs.deploy == 'true'
-        run: npm ci --workspace=backend
+        run: npm ci --ignore-scripts --workspace=backend
 
       - name: Pre-flight migration checks (duplicate emails for 0005, push-created DB)
         if: steps.config.outputs.deploy == 'true'

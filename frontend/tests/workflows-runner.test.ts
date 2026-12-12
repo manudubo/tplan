@@ -6,8 +6,11 @@ import { join, resolve } from 'path';
 import { parse } from 'yaml';
 
 const WF_DIR = resolve(__dirname, '../../.github/workflows');
-const RUNS_ON = '${{ fromJSON(vars.RUNNER || \'"ubuntu-latest"\') }}';
-const RUNS_ON_LIGHT = '${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || \'"ubuntu-latest"\') }}';
+// Audit 2026-12-12 (A1, OPS-04): the self-hosted runner only for trusted runs of main, never a pull request or Dependabot
+// (frontend/tests/workflows-runner-trust.test.ts evaluates the expression).
+const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
+const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-latest"\') }}';
+const RUNS_ON_LIGHT = '${{ fromJSON((' + TRUSTED_MAIN + ' && (vars.RUNNER_LIGHT || vars.RUNNER)) || \'"ubuntu-latest"\') }}';
 // The jobs that bind port 5173 (preview server) and, for idp-flow, fixed `--network host` containers: they
 // must never overlap, so they all stay on the one RUNNER. Every other job uses a port of its own (5432 test-backend,
 // 4173 accessibility, 28099/39000 test-scripts) or none, so it may run at the same time on the second runner.

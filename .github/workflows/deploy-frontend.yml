@@ -72,7 +72,7 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: 'npm'
-      - run: npm ci --workspace=frontend
+      - run: npm ci --ignore-scripts --workspace=frontend
       - run: npm run build --workspace=frontend
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}

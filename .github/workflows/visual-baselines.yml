@@ -27,9 +27,15 @@ concurrency:
   group: visual-baselines
   cancel-in-progress: false
 
+# Runner trust (audit 2026-12-12 A1, OPS-01, OPS-04): the self-hosted runners live on the production host, so they
+# only run code that is already on main: a push, the weekly schedule or a manual run of main, never by Dependabot.
+# Pull requests, Dependabot and feature branches always run on GitHub-hosted runners. Every npm install skips
+# lifecycle scripts (--ignore-scripts); nothing in the lockfiles needs one (esbuild, workerd and sharp find their
+# platform packages without it; the Playwright browsers have their own explicit step).
+# Guarded by frontend/tests/workflows-runner-trust.test.ts.
 jobs:
   visual:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,8 +45,8 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests

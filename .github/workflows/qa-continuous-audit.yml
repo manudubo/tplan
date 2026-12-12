@@ -36,7 +36,7 @@ jobs:
 
       - name: Install Playwright dependencies
         run: |
-          npm ci --prefix tests
+          npm ci --ignore-scripts --prefix tests
           npx --prefix tests playwright install --with-deps chromium
 
       - name: Set run date (ART)

@@ -23,10 +23,16 @@ concurrency:
 permissions:
   contents: read
 
+# Runner trust (audit 2026-12-12 A1, OPS-01, OPS-04): the self-hosted runners live on the production host, so they
+# only run code that is already on main: a push, the weekly schedule or a manual run of main, never by Dependabot.
+# Pull requests, Dependabot and feature branches always run on GitHub-hosted runners. Every npm install skips
+# lifecycle scripts (--ignore-scripts); nothing in the lockfiles needs one (esbuild, workerd and sharp find their
+# platform packages without it; the Playwright browsers have their own explicit step).
+# Guarded by frontend/tests/workflows-runner-trust.test.ts.
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -44,7 +50,7 @@ jobs:
   # shellcheck is preinstalled on ubuntu-latest runners; a self-hosted runner gets it from
   # deploy/selfhost/runner/install.sh (the guard step below fails early and says so).
   test-scripts:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,7 +120,7 @@ jobs:
       - run: bash scripts/ci/job-failure-rate.test.sh
 
   typecheck-frontend:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,11 +128,11 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci --workspace=frontend
+      - run: npm ci --ignore-scripts --workspace=frontend
       - run: npm run typecheck --workspace=frontend
 
   typecheck-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,12 +140,12 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci --workspace=backend
+      - run: npm ci --ignore-scripts --workspace=backend
       - run: npx tsc --noEmit
         working-directory: backend
 
   test-frontend:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,11 +153,11 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci --workspace=frontend
+      - run: npm ci --ignore-scripts --workspace=frontend
       - run: npm run test:run --workspace=frontend
 
   test-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # ARCH-06: real Postgres for the backend suite. The suite's globalSetup
     # creates a throwaway database on this server, applies all migrations,
@@ -184,11 +190,11 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci --workspace=backend
+      - run: npm ci --ignore-scripts --workspace=backend
       - run: npm run test --workspace=backend
 
   build-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,11 +202,11 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci --workspace=backend
+      - run: npm ci --ignore-scripts --workspace=backend
       - run: npm run build --workspace=backend
 
   e2e:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -209,8 +215,8 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
@@ -291,7 +297,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
           VITE_SPANISH_UI: 'true'
-      - run: npm i --no-save axe-core@4.12.1
+      - run: npm i --no-save --ignore-scripts axe-core@4.12.1
       - name: Run the styleguide spec (layout lint and axe)
         run: npx playwright test --project=chromium e2e/styleguide.spec.ts
         working-directory: tests
@@ -319,7 +325,7 @@ jobs:
   # Heavy (binds 5198 and the Playwright browser): stays on RUNNER, gated like the other browser suites,
   # and runs one at a time with them on the single runner. No containers, so no container names to clash.
   e2e-selfhost:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -328,8 +334,8 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
@@ -376,7 +382,7 @@ jobs:
   # Phone viewports + touch input (docs/design/MOBILE-COVERAGE.md). A separate job so it runs in
   # parallel with `e2e` and adds no wall-clock time to the pipeline.
   e2e-mobile:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
     if: needs.changes.outputs.cross == 'true'
@@ -386,8 +392,8 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
@@ -424,7 +430,7 @@ jobs:
   # mobile specs on an iPhone 13 profile, both on WebKit (scope: tests/playwright.config.ts). Parallel
   # with the other e2e jobs. Passkey specs stay on Chromium (CDP-only virtual authenticator).
   e2e-webkit:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
     if: needs.changes.outputs.cross == 'true'
@@ -434,8 +440,8 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}webkit
         working-directory: tests

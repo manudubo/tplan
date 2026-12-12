@@ -20,10 +20,16 @@ concurrency:
   group: security-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Runner trust (audit 2026-12-12 A1, OPS-01, OPS-04): the self-hosted runners live on the production host, so they
+# only run code that is already on main: a push, the weekly schedule or a manual run of main, never by Dependabot.
+# Pull requests, Dependabot and feature branches always run on GitHub-hosted runners. Every npm install skips
+# lifecycle scripts (--ignore-scripts); nothing in the lockfiles needs one (esbuild, workerd and sharp find their
+# platform packages without it; the Playwright browsers have their own explicit step).
+# Guarded by frontend/tests/workflows-runner-trust.test.ts.
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -37,7 +43,7 @@ jobs:
         run: scripts/ci/changed-paths.sh "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   gitleaks:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +64,7 @@ jobs:
         run: ./gitleaks detect --source . --redact --no-banner --verbose
 
   accessibility:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     needs: [changes]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -67,10 +73,10 @@ jobs:
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
-      - run: npm i --no-save axe-core@4.12.1
+      - run: npm i --no-save --ignore-scripts axe-core@4.12.1
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       - run: npm run build --workspace=frontend
@@ -92,6 +98,9 @@ jobs:
       - name: Wait for the shared local ports
         run: scripts/ci/port-lock.sh acquire
       - name: Serve production build
+        # npx --yes installs wait-on on the fly: no lifecycle scripts there either (OPS-04).
+        env:
+          npm_config_ignore_scripts: 'true'
         run: |
           npm run preview --workspace=frontend -- --port 4173 &
           npx --yes wait-on@8.0.5 http://localhost:4173/tplan/index.html
@@ -112,6 +121,9 @@ jobs:
       # about 25 points under the worst local run (index 0.93 to 1.0, tokyo 0.83 to 0.87, 2026-10-24): a shared
       # CI host is noisy, so this catches a collapse, not a drift. The real trend is the summary table below.
       - name: Lighthouse
+        # npx --yes installs @lhci/cli on the fly: no lifecycle scripts (OPS-04). Chrome comes from CHROME_PATH below.
+        env:
+          npm_config_ignore_scripts: 'true'
         run: |
           # Self-hosted runners have no system Chrome (GitHub-hosted ones do): use the Playwright Chromium
           # installed above.

@@ -24,6 +24,11 @@ updates:
     open-pull-requests-limit: 3
     # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
     rebase-strategy: disabled
+    # OPS-04: a release must be a week old (a month for a major) before Dependabot proposes it, so a
+    # compromised version published hours ago has time to be caught and pulled from the registry first.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
@@ -47,6 +52,9 @@ updates:
     open-pull-requests-limit: 2
     # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
     rebase-strategy: disabled
+    # OPS-04: a release must be a week old before Dependabot proposes it (see the npm entry).
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ['*']
@@ -70,6 +78,9 @@ updates:
     open-pull-requests-limit: 2
     # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
     rebase-strategy: disabled
+    # OPS-04: a release must be a week old before Dependabot proposes it (see the npm entry).
+    cooldown:
+      default-days: 7
     groups:
       docker:
         patterns: ['*']
@@ -93,6 +104,9 @@ updates:
     open-pull-requests-limit: 2
     # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
     rebase-strategy: disabled
+    # OPS-04: a release must be a week old before Dependabot proposes it (see the npm entry).
+    cooldown:
+      default-days: 7
     groups:
       docker-compose:
         patterns: ['*']
