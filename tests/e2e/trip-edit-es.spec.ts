@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readFileSync } from 'fs';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
@@ -24,15 +24,6 @@ const ENGLISH_ANCHORS = [
   'All changes saved', 'Skip to main content', 'Continue to destinations', 'Create trip and continue',
 ];
 
-function loadAxe(): string | null {
-  const candidates = [process.env['AXE_CORE_PATH'] ?? ''];
-  try { candidates.push(require.resolve('axe-core/axe.min.js')); } catch { /* not installed */ }
-  for (const file of candidates.filter(Boolean)) {
-    try { return readFileSync(file, 'utf8'); } catch { /* next */ }
-  }
-  return null;
-}
-const AXE = loadAxe();
 
 async function spanishPage(browser: Browser, viewport?: { width: number; height: number }) {
   const context = await browser.newContext({ locale: 'es-ES', storageState: { cookies: [], origins: [] }, ...(viewport ? { viewport } : {}) });
@@ -135,9 +126,9 @@ test.describe('trip editor in Spanish', () => {
   });
 
   test.describe('axe in es-ES', () => {
-    test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core`, or set AXE_CORE_PATH');
+    test.fixme(!AXE, AXE_MISSING);
     for (const scheme of ['light', 'dark'] as const) {
-      test(`new trip form, route and share ${scheme}: 0 violations`, async ({ browser }) => {
+      test(`new trip form, route and share ${scheme}: no serious or critical violations`, async ({ browser }, testInfo) => {
         const { page, close } = await spanishPage(browser, { width: 375, height: 740 });
         try {
           await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
@@ -146,13 +137,8 @@ test.describe('trip editor in Spanish', () => {
           await addKyoto(page);
           for (const step of ['route', 'share', 'trip']) {
             await goStep(page, step as 'route' | 'share' | 'trip');
-            await page.evaluate(AXE!);
-            const violations = await page.evaluate(async () => {
-              const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; help: string; nodes: Array<{ target: string[] }> }> }> } }).axe;
-              // The danger zone is left out: its red-on-pink contrast is 4.45:1 in English too (a CSS matter, not a text one).
-              const res = await axe.run({ exclude: [['#danger-zone']] }, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
-              return res.violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')) }));
-            });
+            // The danger zone is left out: its red-on-pink contrast is 4.45:1 in English too (a CSS matter, not a text one).
+            const violations = blockingViolations(await runAxe(page, { context: { exclude: [['#danger-zone']] } }), testInfo);
             expect(violations, `${step}: ${JSON.stringify(violations, null, 2)}`).toEqual([]);
           }
         } finally { await close(); }

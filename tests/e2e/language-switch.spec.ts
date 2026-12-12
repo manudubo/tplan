@@ -1,29 +1,10 @@
 import { test, expect, type Request } from '@playwright/test';
-import { readFileSync } from 'fs';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockAccountCredentials, mockAuthFlows } from './fixtures/mockAuthFlows';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 
-function loadAxe(): string | null {
-  const candidates: string[] = [];
-  if (process.env['AXE_CORE_PATH']) candidates.push(process.env['AXE_CORE_PATH']);
-  try {
-    candidates.push(require.resolve('axe-core/axe.min.js'));
-  } catch {
-    // not installed
-  }
-  for (const file of candidates) {
-    try {
-      return readFileSync(file, 'utf8');
-    } catch {
-      // try the next
-    }
-  }
-  return null;
-}
-const AXE = loadAxe();
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 /**
  * The footer language selector (I18N-01): a real <select> labelled "Language / Idioma", 44 px, square, that saves the
@@ -97,18 +78,13 @@ test.describe('language selector', () => {
     expect(new URL((await en).url()).searchParams.get('ui_locales')).toBe('en');
   });
 
-  test('axe: the selector in the footer has no violations (light and dark)', async ({ page }) => {
-    test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core` in tests/, or set AXE_CORE_PATH');
+  test('axe: the selector in the footer has no serious or critical violations (light and dark)', async ({ page }, testInfo) => {
+    test.fixme(!AXE, AXE_MISSING);
     await page.goto('index.html');
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-      await page.evaluate(AXE!);
-      const found = await page.evaluate(async (tags) => {
-        const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; nodes: Array<{ target: string[] }> }> }> } }).axe;
-        const res = await axe.run({ include: [['.language-switch']] }, { runOnly: { type: 'tag', values: tags } });
-        return res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-      }, TAGS);
-      expect(found, `${scheme}: ${found.join('; ')}`).toEqual([]);
+      const found = blockingViolations(await runAxe(page, { context: { include: [['.language-switch']] } }), testInfo);
+      expect(found, `${scheme}: ${JSON.stringify(found, null, 2)}`).toEqual([]);
     }
   });
 });

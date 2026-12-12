@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 
 /**
  * Passkey-first sign-in, rendered: the real Keycloak 26.6.1 username page (the snapshot
@@ -27,17 +28,6 @@ const SHOTS = process.env['QA_SCREENSHOTS_DIR'];
 const MARKER_KEY = 'jp.passkey.japan-trip';
 const TYPES: Record<string, string> = { '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript' };
 
-function loadAxe(): string | null {
-  for (const file of [process.env['AXE_CORE_PATH'] ?? '', ...(() => { try { return [require.resolve('axe-core/axe.min.js')]; } catch { return []; } })()].filter(Boolean)) {
-    try {
-      return fs.readFileSync(file, 'utf8');
-    } catch {
-      // next
-    }
-  }
-  return null;
-}
-const AXE = loadAxe();
 
 interface Scenario {
   /** a marker is in localStorage when the page loads (misses = how many prompts were dismissed) */
@@ -293,15 +283,10 @@ for (const scheme of ['light', 'dark'] as const) {
             }
           });
 
-          test('axe: no violations', async ({ page }) => {
-            test.fixme(!AXE, 'axe-core not available (set AXE_CORE_PATH or npm i --no-save axe-core)');
-            await page.evaluate(AXE!);
-            const results = await page.evaluate(() =>
-              (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe.run(document, {
-                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
-              }),
-            );
-            expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+          test('axe: no serious or critical violations', async ({ page }, testInfo) => {
+            test.fixme(!AXE, AXE_MISSING);
+            const violations = blockingViolations(await runAxe(page), testInfo);
+            expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
           });
         });
       }

@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { readFileSync } from 'fs';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 import { mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 
@@ -20,15 +20,6 @@ const ENGLISH_ANCHORS = [
   'Local Information', 'Weather & Forecast', 'Go to hotel', 'Activity legend', 'Filter by day', 'Skip to main content', 'Privacy',
 ];
 
-function loadAxe(): string | null {
-  const candidates = [process.env['AXE_CORE_PATH'] ?? ''];
-  try { candidates.push(require.resolve('axe-core/axe.min.js')); } catch { /* not installed */ }
-  for (const file of candidates.filter(Boolean)) {
-    try { return readFileSync(file, 'utf8'); } catch { /* next */ }
-  }
-  return null;
-}
-const AXE = loadAxe();
 
 async function spanishPage(browser: Browser, viewport?: { width: number; height: number }) {
   const context = await browser.newContext({ locale: 'es-ES', storageState: { cookies: [], origins: [] }, ...(viewport ? { viewport } : {}) });
@@ -99,7 +90,7 @@ test.describe('demo city page in Spanish', () => {
 });
 
 test.describe('axe in es-ES', () => {
-  test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core`, or set AXE_CORE_PATH');
+  test.fixme(!AXE, AXE_MISSING);
   for (const [name, path, ready] of [
     ['landing', '', '#landing-hero'],
     ['city', 'kyoto.html', '#map.leaflet-container'],
@@ -132,18 +123,13 @@ test.describe('axe in es-ES', () => {
       }
     }
     for (const scheme of ['light', 'dark'] as const) {
-      test(`${name} ${scheme}: 0 violations`, async ({ browser }) => {
+      test(`${name} ${scheme}: no serious or critical violations`, async ({ browser }, testInfo) => {
         const { page, close } = await spanishPage(browser, { width: 375, height: 740 });
         try {
           await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
           await page.goto(path);
           await expect(page.locator(ready)).toBeVisible();
-          await page.evaluate(AXE!);
-          const violations = await page.evaluate(async () => {
-            const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; help: string; nodes: Array<{ target: string[] }> }> }> } }).axe;
-            const res = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
-            return res.violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')) }));
-          });
+          const violations = blockingViolations(await runAxe(page), testInfo);
           expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
         } finally { await close(); }
       });

@@ -69,6 +69,8 @@ jobs:
     if: needs.changes.outputs.ui == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '^22.12.0'
@@ -77,6 +79,9 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: tests
       - run: npm i --no-save --ignore-scripts axe-core@4.12.1
+      # The version every axe step below reports against (tests/e2e/fixtures/axe.ts AXE_VERSION, ui-review skill).
+      - name: axe-core is 4.12.1
+        run: node -e "const v = require('axe-core/package.json').version; if (v !== '4.12.1') { console.error('axe-core ' + v + ', expected 4.12.1'); process.exit(1); }"
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       - run: npm run build --workspace=frontend
@@ -116,6 +121,31 @@ jobs:
         env:
           SKIP_REAL_AUTH: 'true'
           AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      # QA-03: the axe checks inside the main page specs (dashboard, profile, trip, budget, landing, editor, the AI
+      # planner, the language selector), which used to be fixme everywhere because no other job installs axe-core.
+      # --grep axe runs only their axe tests (the rest already runs in the e2e job). CI_AXE=1 (tests/e2e/fixtures/axe.ts)
+      # turns a missing axe-core into a failure, not a skip. Fails on serious or critical; minor and moderate ones are
+      # written on the test as axe-minor annotations. Guarded by frontend/tests/axe-in-ci.test.ts.
+      - name: axe-core on the main pages (dashboard, profile, trip, budget, landing, editor, AI planner)
+        run: npx playwright test e2e/pages-a11y.spec.ts e2e/landing-es.spec.ts e2e/trip-edit-es.spec.ts e2e/budget-es.spec.ts e2e/language-switch.spec.ts e2e/ai-planner-flow.spec.ts --project=chromium --grep axe
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      # The same for the Keycloak theme the realm uses now (terraform/keycloak/main.tf: japan-trip-v4), sign-in
+      # screens and the passkey-first states. Rendered from captured HTML: no Keycloak.
+      - name: axe-core on the active Keycloak theme (japan-trip-v4)
+        run: npx playwright test e2e/idp-theme-render.spec.ts e2e/idp-passkey-first-render.spec.ts --project=chromium --grep axe
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          IDP_THEME: japan-trip-v4
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
       # Lighthouse: accessibility must stay >= 0.95 (A11Y-05). Performance (PERF-01) fails only below 0.6, a floor
       # about 25 points under the worst local run (index 0.93 to 1.0, tokyo 0.83 to 0.87, 2026-10-24): a shared

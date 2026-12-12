@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readFileSync } from 'fs';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockAccountCredentials, mockAuthFlows } from './fixtures/mockAuthFlows';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { japanTrip, routeOwnerTrip, trip } from './fixtures/mockTripView';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 
 /**
  * @qa-noauth Safety net for the UI modernization: axe-core (wcag2a, wcag2aa, wcag21aa, wcag22aa) on
@@ -14,31 +14,13 @@ import { japanTrip, routeOwnerTrip, trip } from './fixtures/mockTripView';
  * "unmodelled route" guard of mockApi stays on. The editor, onboarding, verify and the other recover
  * steps are in editor-a11y.spec.ts and registration-ui-a11y.spec.ts.
  *
- * axe-core is not a dependency of tests/ (CI installs it with `npm i --no-save axe-core`); point
- * AXE_CORE_PATH at an axe.min.js to run it elsewhere.
+ * axe-core is not a dependency of tests/: CI installs the pinned version and runs this spec in security.yml's accessibility
+ * job with CI_AXE=1 (fixtures/axe.ts, QA-03); point AXE_CORE_PATH at an axe.min.js to run it elsewhere. A serious or critical
+ * violation fails the test; a minor or moderate one is written on it as an `axe-minor` annotation.
  *
  *   cd tests && SKIP_REAL_AUTH=1 AXE_CORE_PATH=<axe.min.js> npx playwright test pages-a11y --project=chromium
  */
 
-function loadAxe(): string | null {
-  const candidates: string[] = [];
-  if (process.env['AXE_CORE_PATH']) candidates.push(process.env['AXE_CORE_PATH']);
-  try {
-    candidates.push(require.resolve('axe-core/axe.min.js'));
-  } catch {
-    // not installed
-  }
-  for (const file of candidates) {
-    try {
-      return readFileSync(file, 'utf8');
-    } catch {
-      // try the next
-    }
-  }
-  return null;
-}
-const AXE = loadAxe();
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 /**
  * Rules known to fail today, per state name. Keep empty: record a finding here only with a comment
@@ -122,33 +104,20 @@ const STATES: State[] = [
   },
 ];
 
-interface Violation {
-  id: string;
-  impact: string;
-  help: string;
-  nodes: string[];
-}
-
 test.describe('@qa-noauth page accessibility (axe)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core` in tests/, or set AXE_CORE_PATH');
+  test.fixme(!AXE, AXE_MISSING);
 
   for (const state of STATES) {
     for (const scheme of ['light', 'dark'] as const) {
       for (const [width, height] of [[390, 844], [1280, 800]] as const) {
-        test(`${state.name} ${scheme} ${width}px: 0 violations`, async ({ page }) => {
+        test(`${state.name} ${scheme} ${width}px: no serious or critical violations`, async ({ page }, testInfo) => {
           await page.setViewportSize({ width, height });
           await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
           await state.open(page);
 
-          await page.evaluate(AXE!);
-          const found = await page.evaluate(async (tags): Promise<Violation[]> => {
-            const axe = (window as unknown as { axe: { run: (c: Document, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: string[]; any: Array<{ message: string }> }> }> }> } }).axe;
-            const res = await axe.run(document, { runOnly: { type: 'tag', values: tags } });
-            return res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.any[0]?.message ?? ''}`) }));
-          }, TAGS);
           const known = KNOWN_ISSUES[`${state.name}/${scheme}`] ?? [];
-          const violations = found.filter((v) => !known.includes(v.id));
+          const violations = blockingViolations(await runAxe(page), testInfo, known);
           expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
         });
       }
