@@ -81,6 +81,9 @@ Las pruebas que sostienen el formato:
 
 ## Fases pendientes
 
+Los cambios de status de BE-08 (puntos 4 a 9) tienen su plan, sin aplicar y a decision del dueno, en
+[status-codes-transition.md](status-codes-transition.md).
+
 - **Fase 1:** el frontend lee `code` y `type` en lugar de `error`, y el cliente HTTP manda
   `Accept: application/problem+json`.
 - **Fase 2:** se sacan `success` y `error` de los errores; `stale_trip` pasa a 412, con `Deprecation` y `Sunset`
