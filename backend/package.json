@@ -18,7 +18,8 @@
     "db:studio": "drizzle-kit studio",
     "openapi": "tsx src/openapi/write.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "gen:ai-plan-schema": "tsx src/validation/ai-plan-schema-cli.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
