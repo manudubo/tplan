@@ -1,5 +1,10 @@
 {
   "_doc": "What the REAL backend (Hono + Postgres, Keycloak-issued tokens) answers, recorded from a running stack. Single source of truth for two sides: tests/e2e/contract-api.spec.ts asserts the real backend still answers exactly this (needs the stack: keycloak-flow.yml), and tests/e2e/fixtures/mockApi.ts + mockTrip.ts + fake-fidelity.spec.ts make the Playwright fakes answer exactly this. If the backend changes, the contract spec fails; fix this file; the fake-fidelity spec then fails until the fake follows. See docs/design/TEST-FIDELITY.md.",
+  "problem": {
+    "_doc": "RFC 9457 phase 0 (docs/api/README.md, contracts/api-problems.json): every error of the real backend is application/problem+json and carries these members on top of the legacy `body` below (and `issues` on every 422). The fakes (mockApi.ts) answer the legacy members only, which is all the frontend reads in phase 0; contract-api.spec.ts checks the real backend for both.",
+    "contentType": "application/problem+json",
+    "members": ["type", "title", "status", "detail", "code", "success", "error"]
+  },
   "errors": {
     "unauthorizedMissing": {
       "status": 401,

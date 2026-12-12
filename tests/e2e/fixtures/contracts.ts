@@ -27,6 +27,8 @@ export interface ApiErrorContract {
 export type Skeleton = string | Skeleton[] | { [key: string]: Skeleton };
 
 export interface ApiContract {
+  /** RFC 9457 phase 0: what the real backend adds to every error (contract-api.spec.ts checks it; the fakes do not). */
+  problem: { contentType: string; members: string[] };
   errors: Record<
     | 'unauthorizedMissing' | 'unauthorizedInvalid' | 'emailNotVerified' | 'validation' | 'tripNotFound'
     | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited'
