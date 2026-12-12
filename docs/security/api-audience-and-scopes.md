@@ -16,15 +16,44 @@ Estado: **preparado, no aplicado.** Nada de esto cambia el comportamiento hasta 
   - `api_audience`: suma `japan-trip-api` al `aud` del access token, junto a `japan-trip-frontend`. El ID token no lo recibe.
   - `api_scopes`: crea los client scopes opcionales `tplan:read`, `tplan:write` y `tplan:account`, sin asignarlos a ningún cliente. La SPA no puede pedirlos.
   - La prueba `terraform test` no se corrió en el entorno donde se preparó, porque no tiene terraform. Corre con el proveedor simulado, como las demás de `tests/`.
+- **Terraform, roles del cliente `account` en el token de la SPA** (`terraform/keycloak/account-roles-v2.tf`, prueba en `tests/account-roles-v2.tftest.hcl` y `frontend/tests/account-roles-v2.test.ts`). Clonado como v2, apagado:
+  - **v1 (lo de hoy con full scope apagado):** `manage-account` y `view-profile` mapeados en el propio cliente (`client-policies.tf`). `manage-account` es compuesto e incluye `manage-account-links`. Con un token filtrado se puede escribir en la Account REST API: borrar credenciales, cambiar el perfil, cerrar sesiones, desvincular proveedores.
+  - **v2:** un client scope `japan-trip-frontend-account-v2` con un solo rol, `account/view-profile`, asignado como scope por defecto solo al cliente `japan-trip-frontend`. No cambia el claim `scope`.
+  - **Por qué alcanza con `view-profile`:** la SPA hace una sola llamada a la Account REST API, `GET /realms/japan-trip/account/credentials?type=...` (lista de passkeys en el perfil y en la campaña de passkeys). Keycloak acepta ese GET con `manage-account` o con `view-profile`. Toda escritura (borrar o renombrar una credencial, `POST /account`, cerrar sesiones, desvincular cuentas) pide `manage-account`. Agregar o quitar una passkey no pasa por la Account API (flujo `kc_action` y `DELETE /api/users/me/passkeys/:id` del backend). La prueba de `frontend/tests` falla si la SPA suma otra llamada a la Account API.
+  - **Sin verificar contra un Keycloak real:** lo de los roles sale del código de Keycloak (`AccountCredentialResource`). El CI de Keycloak sigue verificando v1, que es el camino que tenés pendiente. El paso 2 de abajo lo comprueba en tu realm.
+  - Dos interruptores, como un tema o un flujo: `frontend_account_scope_v2` crea el clon sin asignarlo a nadie, y `frontend_account_roles` (`"v1"` o `"v2"`) es el puntero.
 
 ## Acción manual del dueño (en este orden)
+
+Los interruptores de Terraform van en `deploy/selfhost/state/terraform/keycloak/identity.auto.tfvars.json`. El script no toca ese archivo y no lleva secretos (`docs/SELF-HOSTING.md`, "Identity hardening"). Después de cada cambio corré `./scripts/keycloak-apply.sh --dry-run`, leé el plan y recién ahí aplicá. Nunca juntes dos pasos en un mismo apply.
+
+### A. Roles del cliente `account` (v2), antes de la audiencia
+
+Va primero porque es más chico. Solo afecta la Account API de Keycloak, se comprueba en un minuto y no tiene ventana de espera. Además cierra antes la escritura con un token filtrado. Si algo falla acá, la audiencia de la API todavía no se movió y el diagnóstico es uno solo.
+
+0. **Requisito: KC-POL-01 aplicado.** `frontend_dedicated_scope = true` y después `frontend_full_scope_allowed = false`, como dice `docs/SELF-HOSTING.md` ("Client policies and a dedicated scope"). Con full scope prendido, que es el valor por defecto, el token lleva todos los roles del usuario y v2 no achica nada. Terraform rechaza el puntero en `"v2"` en ese caso.
+1. **Crear el clon.** Poné `"frontend_account_scope_v2": true`. El dry-run tiene que mostrar exactamente dos creaciones: `keycloak_openid_client_scope.frontend_account_v2[0]` y `keycloak_generic_role_mapper.frontend_account_v2["view-profile"]`. Nada más. Aplicá. El token no cambia, porque el scope no está asignado a ningún cliente.
+2. **Mover el puntero.** Poné `"frontend_account_roles": "v2"`. El dry-run tiene que mostrar:
+   - una actualización, `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`, que suma `japan-trip-frontend-account-v2`;
+   - dos destrucciones, `keycloak_generic_role_mapper.frontend_scope_account_role["manage-account"]` y `["view-profile"]` (el mapeo v1 en el cliente);
+   - nada más.
+
+   El script se niega a destruir, así que aplicá con `ALLOW_DESTROY=1` después de leer el plan. Durante unos segundos, un token emitido entre los dos cambios puede no traer `view-profile`. Recargar el perfil lo arregla.
+3. **Comprobá en tu realm:**
+   - En la consola (realm `japan-trip`, Clients, `japan-trip-frontend`, Client scopes, Evaluate), el access token trae en `resource_access` solo `account` con `view-profile`. No trae `manage-account` ni `manage-account-links`.
+   - En la app, en una ventana privada, entrá y abrí el perfil: la lista de passkeys carga.
+   - Con ese token, `DELETE /realms/japan-trip/account/credentials/<id>` responde 403. Usá un usuario de prueba.
+   - Los tokens emitidos antes siguen con los roles viejos hasta vencer (vida del access token). El refresh ya emite el token nuevo.
+4. **Rollback:** poné `"frontend_account_roles": "v1"`. Es una actualización (saca el scope v2 de los defaults) y dos creaciones (vuelve el mapeo v1). No hay destrucción. El scope v2 queda en el realm como evidencia, según `docs/practices/keycloak-theme-flow-versioning.md`. Recién cuando v2 esté estable, y en un commit aparte, se puede borrar el código de v1.
+
+### B. Audiencia de la API
 
 1. **Backend primero.** En el `.env` del servidor poné:
    - `VALID_AUDIENCES=japan-trip-frontend,japan-trip-api`
    - `ALLOWED_AZP=japan-trip-frontend`
 
    Reiniciá el backend y verificá que el login y la API siguen andando. Los tokens de hoy traen solo la audiencia vieja y siguen valiendo.
-2. **Keycloak, paso 1.** En tu tfvars poné `api_audience = true` y corré `terraform plan`. Tiene que mostrar un solo mapper nuevo, `audience-api`. Aplicalo vos. Según la práctica del repo (`docs/practices/keycloak-theme-flow-versioning.md`), un mapper de audiencia no es un flujo ni un tema, así que no hace falta clonar.
+2. **Keycloak, paso 1.** Poné `"api_audience": true` y corré el dry-run. Tiene que mostrar un solo mapper nuevo, `audience-api`. Aplicalo vos. Según la práctica del repo (`docs/practices/keycloak-theme-flow-versioning.md`), un mapper de audiencia no es un flujo ni un tema, así que no hace falta clonar.
 3. **Esperá que venzan los tokens viejos:** como mínimo el tiempo de vida del refresh token y de la sesión SSO, hoy 10 h.
 4. **Paso 2:** sacá la audiencia vieja.
    - Cambiá el mapper `audience` de `main.tf` para que deje de agregar `japan-trip-frontend`. Esto es un cambio aparte, pendiente.
@@ -35,8 +64,11 @@ Estado: **preparado, no aplicado.** Nada de esto cambia el comportamiento hasta 
    - sumalo a `ALLOWED_AZP`;
    - poné `FULL_ACCESS_AZP=japan-trip-frontend`.
 
+Los dos cambios son independientes: A toca `resource_access` y B toca `aud`. Si ya hiciste B, A se hace igual, en cualquier momento después del paso 0.
+
 ## Pendiente (no resuelto acá)
 
-- **El token de la SPA trae `manage-account` y `view-profile` del cliente `account`** (`client-policies.tf`, mapeo de roles). Un token filtrado sirve contra la Account REST API de Keycloak.
-  - El arreglo es mover el listado de passkeys del perfil al backend, o pedir un token aparte con un scope opcional solo en esa pantalla.
-  - Es un cambio de flujo de la SPA y del realm. Queda pospuesto para un cambio propio, con su clon `-vN` si toca flujos.
+- **Con v2, un token filtrado de la SPA todavía puede leer** en la Account REST API el perfil, las sesiones y los metadatos de las credenciales. No puede escribir nada. Son datos del mismo usuario dueño del token.
+  - Sacar también la lectura implica mover el listado de passkeys al backend (service account con `view-users` acotado), o pedir un token aparte con un scope opcional solo en el perfil.
+  - Es un cambio de flujo de la SPA. Queda para un cambio propio, si hace falta.
+- **El CI de Keycloak verifica v1** (`scripts/ci/keycloak-flow.sh`, `tests/e2e/idp-spa-token.spec.ts`). Cuando v2 esté aplicado en tu realm, el CI tiene que pasar a verificar v2: puntero en `"v2"`, `resource_access` con solo `view-profile`, el GET de credenciales en 200 y el DELETE en 403.

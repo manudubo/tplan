@@ -69,7 +69,12 @@ resource "keycloak_openid_client_default_scopes" "japan_trip_frontend" {
 
   realm_id       = keycloak_realm.japan_trip.id
   client_id      = keycloak_openid_client.japan_trip_frontend.id
-  default_scopes = concat(var.frontend_default_scopes, [keycloak_openid_client_scope.frontend[0].name])
+  default_scopes = concat(
+    var.frontend_default_scopes,
+    [keycloak_openid_client_scope.frontend[0].name],
+    # IDP-03 v2 (account-roles-v2.tf): with the pointer on v2 the account-role scope joins the list; on v1 nothing changes.
+    local.frontend_account_v2_active ? keycloak_openid_client_scope.frontend_account_v2[*].name : [],
+  )
 
   depends_on = [keycloak_openid_client_optional_scopes.japan_trip_frontend]
 }
@@ -133,6 +138,7 @@ resource "keycloak_realm_client_policy_profile_policy" "frontend_hardening" {
 #   client is. Removing or adding a passkey does not use the Account API (it is the kc_action flow), and the backend
 #   calls Keycloak with its own service account.
 #   Only with full scope off: with the default (true) nothing is created and nothing changes.
+#   IDP-03 (audit 2026-12-12): manage-account is more than the GET needs. account-roles-v2.tf prepares v2, view-profile alone.
 data "keycloak_openid_client" "account" {
   count = var.frontend_full_scope_allowed ? 0 : 1
 
@@ -148,8 +154,10 @@ data "keycloak_role" "account_role" {
   name      = each.key
 }
 
+# v1 of the account roles. With frontend_account_roles = "v2" these two mappings go (the scope of account-roles-v2.tf
+# carries view-profile alone); back on "v1" they are created again.
 resource "keycloak_generic_role_mapper" "frontend_scope_account_role" {
-  for_each = data.keycloak_role.account_role
+  for_each = { for name, role in data.keycloak_role.account_role : name => role if !local.frontend_account_v2_active }
 
   realm_id  = keycloak_realm.japan_trip.id
   client_id = keycloak_openid_client.japan_trip_frontend.id
