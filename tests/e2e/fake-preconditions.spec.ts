@@ -75,7 +75,7 @@ async function fakes(as: PreconditionScenario['as']) {
       for (const k of keys) delete copy[k];
       return copy;
     };
-    if (row === 'budget') return (await api('GET', `/trips/${IDS.trip}/budget`)).body as Snapshot;
+    if (row === 'budget') return ((await api('GET', `/trips/${IDS.trip}/budget`)).body as { data: Snapshot }).data;
     if (row === 'expense') return ((await api('GET', `/trips/${IDS.trip}/expenses`)).body as { data: Array<{ id: number }> }).data.find((e) => e.id === IDS.expense) ?? null;
     const res = await api('GET', `/trips/${IDS.trip}`);
     if (res.status === 404) return null;
@@ -86,6 +86,12 @@ async function fakes(as: PreconditionScenario['as']) {
     if (row === 'hotel') return strip(dest?.hotel);
     if (row === 'transit') return strip(trip.transits.find((l) => l.id === IDS.leg));
     const days = trip.destinations.flatMap((d) => d.days);
+    if (row === 'dayOrder') {
+      const day = days.find((d) => d.id === IDS.day) as { order_version?: number; activities: Array<{ id: number; order_index?: number }> } | undefined;
+      if (!day) return null;
+      const order = [...day.activities].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)).map((a) => a.id);
+      return { version: day.order_version, order };
+    }
     if (row === 'day') return strip(days.find((d) => d.id === IDS.day), 'activities');
     return strip(days.flatMap((d) => d.activities).find((a) => a.id === IDS.act));
   }

@@ -3243,7 +3243,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -3253,6 +3253,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3354,10 +3357,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3390,7 +3398,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3439,7 +3447,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -3449,6 +3457,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3468,7 +3479,7 @@
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3501,7 +3512,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3632,7 +3643,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -3642,6 +3653,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3685,10 +3699,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3721,7 +3740,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3772,7 +3791,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -3791,6 +3810,9 @@
               "type": "string",
               "pattern": "^[A-Z]{3}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3833,10 +3855,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3869,7 +3896,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3918,7 +3945,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -3937,6 +3964,9 @@
               "type": "string",
               "pattern": "^[A-Z]{3}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3953,10 +3983,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3989,7 +4024,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6982,7 +7017,6 @@
         "tags": [
           "Itinerary"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
         "parameters": [
           {
             "name": "tripId",
@@ -7010,6 +7044,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchRequired"
           }
         ],
         "security": [
@@ -7049,10 +7086,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input, invalid_order.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input, invalid_order.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7085,7 +7127,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7110,6 +7152,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition required: precondition_required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -8426,7 +8478,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -8445,6 +8497,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -8536,10 +8591,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8572,7 +8632,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8621,7 +8681,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
         "parameters": [
           {
             "name": "tripId",
@@ -8640,6 +8700,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -8659,7 +8722,7 @@
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8692,7 +8755,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {

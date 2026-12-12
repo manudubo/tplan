@@ -3,7 +3,7 @@ import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { activities, days, destinations, transits, tripCalendarFeeds, trips } from '../schema';
 import { PUBLIC_TRANSIT_COLUMNS } from './transits';
-import { WITHOUT_VERSION } from './versioning';
+import { WITHOUT_DAY_VERSIONS, WITHOUT_VERSION } from './versioning';
 
 // ---------------------------------------------------------------------------
 // Private calendar subscription feed (EXPORT-02). A row in trip_calendar_feeds exists exactly while the
@@ -115,7 +115,7 @@ export async function getTripForFeed(db: Db, tripId: number) {
         with: {
           hotel: { columns: WITHOUT_VERSION },
           days: {
-            columns: WITHOUT_VERSION,
+            columns: WITHOUT_DAY_VERSIONS,
             orderBy: [asc(days.order_index)],
             with: { activities: { columns: WITHOUT_VERSION, orderBy: [asc(activities.order_index)] } },
           },

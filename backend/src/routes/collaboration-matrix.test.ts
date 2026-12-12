@@ -201,7 +201,7 @@ const ROWS: Row[] = [
   // Activities
   { method: 'GET', template: `${Y}/activities`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${Y}/activities`, needs: 'edit_content', ok: 201, body: () => ({ name: 'Temple' }) },
-  { method: 'POST', template: `${Y}/activities/reorder`, needs: 'edit_content', ok: 200, body: (w) => ({ ordered_ids: [w.act2Id, w.actId] }) },
+  { method: 'POST', template: `${Y}/activities/reorder`, needs: 'edit_content', ok: 200, guarded: true, body: (w) => ({ ordered_ids: [w.act2Id, w.actId] }) },
   { method: 'POST', template: `${A}/move`, needs: 'edit_content', ok: 200, body: (w) => ({ target_day_id: w.day2Id }) },
   { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Renamed' }) },
   { method: 'DELETE', template: A, needs: 'edit_content', guarded: true, ok: 200 },
@@ -325,8 +325,8 @@ describe('guarded writes without If-Match (COLLAB-02)', () => {
   // editor AND the owner must say what they saw, a viewer still gets the role answer first, nothing is ever written.
   const guarded = ROWS.filter((r) => r.guarded);
 
-  it('names the ten guarded routes (five saves, and since SV-02 the five deletes of the same rows)', () => {
-    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(10);
+  it('names the eleven guarded routes (five saves, since SV-02 the five deletes of the same rows, since SV-04 the reorder)', () => {
+    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(11);
   });
 
   describe.each(guarded.map((r) => [name(r), r] as const))('%s', (_n, row) => {

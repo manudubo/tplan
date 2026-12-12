@@ -181,16 +181,18 @@ describe('move and reorder (SV-02, DB-03)', () => {
     expect(await dayOf(s.act.id)).toBe(s.day.id);
   });
 
-  it('a reorder refuses If-Match instead of ignoring it, and reorders nothing', async () => {
+  it('a reorder with a stale If-Match is 409 and reorders nothing (SV-04: the order has its own version)', async () => {
     const s = await setup(true);
     const second = await insertActivity(s.day.id, { order_index: 1 });
     const res = await call('POST', `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities/reorder`, {
       sub: 'editor',
       body: { ordered_ids: [second.id, s.act.id] },
-      headers: { 'If-Match': '"1"' },
+      headers: { 'If-Match': '"9"' },
     });
-    expect(res.status).toBe(400);
-    expect(res.body['code']).toBe('if_match_not_supported');
+    expect(res.status).toBe(409);
+    expect(res.body['code']).toBe('stale_trip');
+    const { rows } = await testPool().query('SELECT id FROM activities WHERE day_id = $1 ORDER BY order_index, id', [s.day.id]);
+    expect(rows.map((r) => r.id)).toEqual([s.act.id, second.id]);
   });
 
   it('a reorder by an editor who was just removed changes no order', async () => {

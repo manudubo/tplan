@@ -17,9 +17,9 @@ async function capturedConfig(): Promise<FindFirstConfig> {
 }
 
 describe('getTripBySlug projection (SEC-21)', () => {
-  it('excludes user_id from the selected trip columns', async () => {
+  it('excludes user_id (and the internal version counter, SV-04) from the selected trip columns', async () => {
     const cfg = await capturedConfig();
-    expect(cfg?.columns).toEqual({ user_id: false });
+    expect(cfg?.columns).toEqual({ user_id: false, version: false });
   });
 
   it('generated SQL selects no trips.user_id but keeps the rest of the itinerary', async () => {

@@ -23,6 +23,8 @@ export interface BudgetExpense {
   paid_on: string | null;
   /** Server id of the transit leg this expense pays for (migration 0030); absent or null when none. */
   transit_id?: number | null;
+  /** Bumped by the server on every save of the row (SV-04); sent back as If-Match so a save from another tab is refused. */
+  version?: number;
 }
 
 export interface BudgetRate {

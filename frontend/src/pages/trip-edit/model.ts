@@ -66,8 +66,13 @@ export function versionArg(row: { version?: number }): [] | [number] {
   return row.version === undefined ? [] : [row.version];
 }
 
-export function keepVersion(row: { version?: number }, answer: { version?: number } | null | undefined): void {
+export function keepVersion(
+  row: { version?: number; order_version?: number },
+  answer: { version?: number; order_version?: number } | null | undefined,
+): void {
   if (typeof answer?.version === 'number') row.version = answer.version;
+  // A day also carries the version of the order of its places (SV-04), answered by its create and its saves.
+  if (typeof answer?.order_version === 'number') row.order_version = answer.order_version;
 }
 
 let keyCounter = 0;

@@ -64,6 +64,14 @@ interface RequestOptions {
   idempotencyKey?: string | undefined;
   /** A file sent as it is (the trip cover): its own type is the Content-Type, and `body` is not used. */
   rawBody?: Blob;
+  /** Called with the row's new version when a successful write answers one in `ETag` (`"<n>"`, SV-04). */
+  onVersion?: (version: number) => void;
+}
+
+/** The version in an `ETag` of `"<n>"` (weak or strong), or null for anything else (a cover's hash, none at all). */
+export function versionFromEtag(etag: string | null | undefined): number | null {
+  const m = /^\s*(?:W\/)?"(\d{1,9})"\s*$/.exec(etag ?? '');
+  return m ? Number(m[1]) : null;
 }
 
 async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string, contentType = 'application/json'): Promise<HeadersInit> {
@@ -231,6 +239,10 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
 
   // A successful write changes what the search index may hold.
   if (method !== 'GET') notifyTripsChanged();
+  if (options.onVersion) {
+    const version = versionFromEtag(response.headers?.get('etag'));
+    if (version !== null) options.onVersion(version);
+  }
 
   if (response.status === 204) {
     return undefined as unknown as T;
@@ -280,9 +292,11 @@ export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
 /** Update an existing trip. */
 export async function updateTrip(
   tripId: string,
-  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
+  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations' | 'version'>>,
+  version?: number
 ): Promise<ApiTrip> {
-  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
+  // SV-04: the trip's own facts are the owner's; If-Match is honoured when sent (409 stale_trip), never required.
+  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -326,8 +340,8 @@ export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
 }
 
 /** Delete a trip. */
-export async function deleteTrip(tripId: string): Promise<void> {
-  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true });
+export async function deleteTrip(tripId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -577,11 +591,15 @@ export async function reorderActivities(
   tripId: string,
   destId: string,
   dayId: string,
-  orderedIds: number[]
+  orderedIds: number[],
+  /** The day's `order_version` the order was based on (SV-04): required by the server once the trip has an editor. */
+  orderVersion?: number,
+  /** Called with the day's new `order_version` (the answer's ETag). */
+  onVersion?: (version: number) => void
 ): Promise<ApiActivity[]> {
   return request<ApiActivity[]>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/reorder`,
-    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true }
+    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true, ifMatch: orderVersion, onVersion }
   );
 }
 

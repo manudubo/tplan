@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import type { Db } from '../index';
+import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { activities, days, destinations, transits, tripCollaborators, tripCovers, trips, users } from '../schema';
 import { can, type Role } from './access';
 import { PUBLIC_TRANSIT_COLUMNS, withoutOwnerFields } from './transits';
-import { WITHOUT_VERSION } from './versioning';
+import { WITHOUT_DAY_VERSIONS, WITHOUT_VERSION } from './versioning';
 import { nameForOthers } from '../../auth/display-name';
 
 // ---------------------------------------------------------------------------
@@ -281,6 +281,8 @@ export async function updateTrip(
   tripId: number,
   userId: number,
   data: UpdateTripData,
+  /** SV-04: the version the client saw (If-Match); undefined = unconditional. A different one writes nothing. */
+  expectedVersion?: number,
 ): Promise<Trip | undefined> {
   // F8: the slug is rotated in the same statement whenever visibility flips, so a link that was
   // shared once is dead after "stop sharing" and a re-share never brings it back. Comparing with
@@ -298,8 +300,8 @@ export async function updateTrip(
   const [updated] = await withConcurrencyRetry('updateTrip', () =>
     db
       .update(trips)
-      .set({ ...data, ...rotateSlug, ...dropPicture, updated_at: new Date() })
-      .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
+      .set({ ...data, ...rotateSlug, ...dropPicture, version: sql`${trips.version} + 1`, updated_at: new Date() })
+      .where(and(eq(trips.id, tripId), eq(trips.user_id, userId), versionIs(expectedVersion)))
       .returning(),
   );
   // The bytes of a replaced picture are removed after: a failure here leaves an unreferenced row, which the next upload
@@ -338,7 +340,7 @@ export async function revokeTripShare(
   const [updated] = await withConcurrencyRetry('revokeTripShare', () =>
     db
       .update(trips)
-      .set({ is_public: false, public_slug: crypto.randomUUID(), updated_at: new Date() })
+      .set({ is_public: false, public_slug: crypto.randomUUID(), version: sql`${trips.version} + 1`, updated_at: new Date() })
       .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
       .returning(),
   );
@@ -348,16 +350,27 @@ export async function revokeTripShare(
 
 /**
  * Delete a trip (cascades to destinations → days → activities).
- * Ownership is verified via `userId`.
+ * Ownership is verified via `userId`; with `expectedVersion` (SV-04) only while the trip is still at that version.
+ * True when the trip was removed.
  */
 export async function deleteTrip(
   db: Db,
   tripId: number,
   userId: number,
-): Promise<void> {
-  await withConcurrencyRetry('deleteTrip', async () => {
-    await db.delete(trips).where(and(eq(trips.id, tripId), eq(trips.user_id, userId)));
+  expectedVersion?: number,
+): Promise<boolean> {
+  return withConcurrencyRetry('deleteTrip', async () => {
+    const rows = await asPgDatabase(db)
+      .delete(trips)
+      .where(and(eq(trips.id, tripId), eq(trips.user_id, userId), versionIs(expectedVersion)))
+      .returning({ id: trips.id });
+    return rows.length > 0;
   });
+}
+
+/** The trip is still at `expected` (SV-04); no term when the client named no version. */
+function versionIs(expected: number | undefined) {
+  return expected === undefined ? undefined : eq(trips.version, expected);
 }
 
 /**
@@ -379,7 +392,7 @@ export async function deleteTrip(
  */
 export async function getTripBySlug(db: Db, slug: string) {
   return db.query.trips.findFirst({
-    columns: { user_id: false },
+    columns: { user_id: false, ...WITHOUT_VERSION },
     where: and(eq(trips.public_slug, slug), eq(trips.is_public, true)),
     with: {
       destinations: {
@@ -388,7 +401,7 @@ export async function getTripBySlug(db: Db, slug: string) {
         with: {
           hotel: { columns: WITHOUT_VERSION },
           days: {
-            columns: WITHOUT_VERSION,
+            columns: WITHOUT_DAY_VERSIONS,
             orderBy: [asc(days.order_index)],
             with: {
               activities: {

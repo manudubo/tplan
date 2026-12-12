@@ -13,7 +13,7 @@ import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
  * mobile-change-queue) only ever meet a stateless fake; here the owner invites in the editor, the editor accepts with its
  * own token and edits in its own browser, the owner sees the change, and a save on top of somebody else's save is refused
  * (409 stale_trip), said on screen and recovered by reloading. The API part pins the If-Match policy between two people:
- * 428 without it on shared rows, last write wins on the trip's own facts and the order of places (no version yet: SV-04),
+ * 428 without it on shared rows, the trip's own facts honour If-Match and the order of places requires it (both versioned since SV-04),
  * a move honours a stale version, and a viewer is refused (403) and offered no edit button.
  *
  * Same preconditions, guard, users and hygiene as real-stack-trips.spec.ts (fixme locally without the stack, required
@@ -160,7 +160,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
     }
   });
 
-  test('2. the If-Match policy between two real people: 428 without it on shared rows (editor and owner), 409 on a stale version, last write wins on the trip itself and on the order of places (If-Match refused), a move honours a stale version', async ({ browser, request, kcAdmin }) => {
+  test('2. the If-Match policy between two real people: 428 without it on shared rows (editor and owner), 409 on a stale version, the trip itself honours If-Match, the order of places requires it, a move honours a stale version', async ({ browser, request, kcAdmin }) => {
     const opened: BrowserContext[] = [];
     try {
       const owner = await person(browser, kcAdmin, 'rs-policy-owner', opened);
@@ -193,23 +193,31 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(good.status()).toBe(200);
       expect(good.headers()['etag'], 'the new version as ETag').toBe(`"${current + 1}"`);
 
-      // The trip's own facts have no version yet: If-Match is refused (400) and the last save wins. The editor may not change them.
-      const refused = await request.patch(base, { headers: { ...oh, 'If-Match': '"1"' }, data: { name: 'With a version' } });
-      expect(refused.status()).toBe(400);
-      expect(((await refused.json()) as Api).code).toBe('if_match_not_supported');
-      expect((await request.patch(base, { headers: oh, data: { name: 'First' } })).status()).toBe(200);
-      expect((await request.patch(base, { headers: oh, data: { name: 'Second' } })).status()).toBe(200);
-      expect((await data<{ name: string }>(await request.get(base, { headers: eh }), 200)).name, 'last write wins on the trip').toBe('Second');
+      // The trip's own facts carry a version since SV-04. Only the owner writes them, so If-Match is honoured, never required.
+      const tripVersion = (await data<{ version: number }>(await request.get(base, { headers: oh }), 200)).version;
+      const staleTrip = await request.patch(base, { headers: { ...oh, 'If-Match': `"${tripVersion + 5}"` }, data: { name: 'Stale' } });
+      expect(staleTrip.status()).toBe(409);
+      expect(((await staleTrip.json()) as Api).code).toBe('stale_trip');
+      const renamed = await request.patch(base, { headers: { ...oh, 'If-Match': `"${tripVersion}"` }, data: { name: 'First' } });
+      expect(renamed.status()).toBe(200);
+      expect(renamed.headers()['etag'], 'the new version as ETag').toBe(`"${tripVersion + 1}"`);
+      expect((await request.patch(base, { headers: oh, data: { name: 'Second' } })).status(), 'without If-Match the owner still saves').toBe(200);
+      expect((await data<{ name: string }>(await request.get(base, { headers: eh }), 200)).name).toBe('Second');
       expect((await request.patch(base, { headers: eh, data: { name: 'Editor rename' } })).status(), 'an editor may not change the trip itself').toBe(403);
 
-      // The order of places: no version either. Two reorders based on the same view both land, the later one wins.
+      // The order of places: versioned by the day's own `order_version` since SV-04, required like the other shared rows.
       const reorder = `${dest}/days/${t.dayId}/activities/reorder`;
-      expect((await request.post(reorder, { headers: { ...eh, 'If-Match': '"1"' }, data: { ordered_ids: [t.act2Id, t.actId] } })).status()).toBe(400);
-      expect((await request.post(reorder, { headers: eh, data: { ordered_ids: [t.act2Id, t.actId] } })).status()).toBe(200);
-      expect((await request.post(reorder, { headers: oh, data: { ordered_ids: [t.actId, t.act2Id] } })).status()).toBe(200);
-      const order = await data<{ destinations: Array<{ days: Array<{ id: number; activities: Array<{ id: number; order_index: number }> }> }> }>(await request.get(base, { headers: oh }), 200);
-      const day = order.destinations[0]!.days.find((d) => d.id === t.dayId)!;
-      expect([...day.activities].sort((a, b) => a.order_index - b.order_index).map((a) => a.id), 'last write wins on the order').toEqual([t.actId, t.act2Id]);
+      type Order = { destinations: Array<{ days: Array<{ id: number; order_version: number; activities: Array<{ id: number; order_index: number }> }> }> };
+      const dayOf = async () => (await data<Order>(await request.get(base, { headers: oh }), 200)).destinations[0]!.days.find((d) => d.id === t.dayId)!;
+      const seen = (await dayOf()).order_version;
+      expect((await request.post(reorder, { headers: eh, data: { ordered_ids: [t.act2Id, t.actId] } })).status(), 'two writers: say what you saw').toBe(428);
+      const first = await request.post(reorder, { headers: { ...eh, 'If-Match': `"${seen}"` }, data: { ordered_ids: [t.act2Id, t.actId] } });
+      expect(first.status()).toBe(200);
+      expect(first.headers()['etag']).toBe(`"${seen + 1}"`);
+      const late = await request.post(reorder, { headers: { ...oh, 'If-Match': `"${seen}"` }, data: { ordered_ids: [t.actId, t.act2Id] } });
+      expect(late.status(), 'a reorder based on the same old view is stale').toBe(409);
+      const day = await dayOf();
+      expect([...day.activities].sort((a, b) => a.order_index - b.order_index).map((a) => a.id), 'the first reorder stands').toEqual([t.act2Id, t.actId]);
 
       // A move honours If-Match when sent (409 on a stale version, nothing moved) and does not need it.
       const now = await placeOf(request, await owner.token(), t);

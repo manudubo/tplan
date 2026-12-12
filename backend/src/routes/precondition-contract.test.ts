@@ -24,8 +24,8 @@ import {
 // handlers. tests/e2e/fake-preconditions.spec.ts runs the same cases against the e2e fakes (mockTripStore, mockBudget), so a
 // change here that the fakes do not follow, or a fake that drifts, fails one side.
 
-type Row = 'trip' | 'destination' | 'day' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
-interface Write { id: string; method: string; path: string; body?: unknown; row: Row; policy: 'required' | 'optional' | 'refused'; etag?: boolean; deletes?: boolean }
+type Row = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+interface Write { id: string; method: string; path: string; body?: unknown; row: Row; policy: 'required' | 'optional' | 'honoured'; etag?: boolean; deletes?: boolean }
 interface Scenario { id: string; as: 'owner' | 'ownerWithEditor' | 'editor'; ifMatch: null | 'current' | 'weak' | 'stale' | 'malformed'; status: number; code?: string; written: boolean; version?: 'bumped' | 'same' }
 
 const contract = JSON.parse(readFileSync(resolve(__dirname, '../../../contracts/api-preconditions.json'), 'utf8')) as {
@@ -107,7 +107,7 @@ async function observe(row: Row, ids: Record<string, number>): Promise<Snapshot>
     for (const k of keys) delete copy[k];
     return copy;
   };
-  if (row === 'budget') return (await send('GET', `/trips/${ids.trip}/budget`, 'owner')).body;
+  if (row === 'budget') return (await send('GET', `/trips/${ids.trip}/budget`, 'owner')).body['data'] as Snapshot;
   if (row === 'expense') {
     const list = (await send('GET', `/trips/${ids.trip}/expenses`, 'owner')).body['data'] as Array<{ id: number }>;
     return (list.find((e) => e.id === ids.expense) as Snapshot | undefined) ?? null;
@@ -125,6 +125,11 @@ async function observe(row: Row, ids: Record<string, number>): Promise<Snapshot>
   if (row === 'transit') return strip(trip.transits.find((l) => l.id === ids.leg));
   const days = trip.destinations.flatMap((d) => d.days);
   if (row === 'day') return strip(days.find((d) => d.id === ids.day), 'activities');
+  if (row === 'dayOrder') {
+    // The order of the places of {day} and its own version (SV-04).
+    const day = days.find((d) => d.id === ids.day) as ({ order_version: number; activities: Array<{ id: number }> } | undefined);
+    return day ? { version: day.order_version, order: day.activities.map((a) => a.id) } : null;
+  }
   return strip(days.flatMap((d) => d.activities).find((a) => a.id === ids.act));
 }
 

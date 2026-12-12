@@ -11,8 +11,10 @@
  *     no header, the owner of a trip that has an editor -> 428 precondition_required
  *     no header, the owner alone                        -> written (one writer)
  *     header that is not `"<n>"` (or W/"<n>")           -> 400 invalid_if_match
- *   refused (refuseIfMatch): rows without a version yet (the trip itself, its budget, rates and expenses, a reorder)
- *     any header -> 400 if_match_not_supported, nothing written; no header -> written
+ *     (a reorder is `required` too since SV-04, against the day's `order_version`, not the day's `version`)
+ *   honoured (honouredIfMatch, SV-04): rows only the owner writes (the trip itself, its budget and rates, an expense)
+ *     malformed -> 400 invalid_if_match; `"<n>"` different, or no row -> 409 stale_trip; none -> written (never 428);
+ *     a save bumps the version and answers it as ETag
  *   optional (optionalIfMatch): moving a place to another day
  *     malformed -> 400 invalid_if_match; `"<n>"` different from the place's version -> 409; none -> written
  */
@@ -45,10 +47,6 @@ const REQUIRED: Refusal = {
   status: 428,
   body: { success: false, error: 'Send the version you last saw in If-Match', code: 'precondition_required' },
 };
-const NOT_SUPPORTED: Refusal = {
-  status: 400,
-  body: { success: false, error: 'This resource has no version yet, so If-Match cannot be honoured', code: 'if_match_not_supported' },
-};
 
 /** Same pattern as the backend's parseIfMatch: a quoted decimal of up to 9 digits, weak or strong, spaces around it allowed. */
 export function parseIfMatch(header: string | undefined): IfMatch {
@@ -73,9 +71,12 @@ export function checkPrecondition(header: string | undefined, as: CallerAs, curr
   return current === null || current !== sent.version ? STALE_TRIP : null;
 }
 
-/** A write on a row that has no version yet: any If-Match is refused. */
-export function refuseIfMatch(header: string | undefined): Refusal | null {
-  return header === undefined ? null : NOT_SUPPORTED;
+/** A write on a row only the owner writes (SV-04): If-Match checked when sent, never required. `current` null = no row yet. */
+export function honouredIfMatch(header: string | undefined, current: number | null): Refusal | null {
+  const sent = parseIfMatch(header);
+  if (sent.kind === 'invalid') return INVALID;
+  if (sent.kind === 'version' && (current === null || sent.version !== current)) return STALE_TRIP;
+  return null;
 }
 
 /** A move: the If-Match is honoured when sent, never required. */

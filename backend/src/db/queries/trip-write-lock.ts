@@ -24,7 +24,9 @@ import { canStillEditContent, CONTENT_WRITER_COLLABORATOR_ROLES } from './write-
 // the BIZ-07 triggers (0008), which never wait on the trip row.
 //
 // Without interactive transactions (the Neon HTTP driver of the Workers deployment) the check runs as one statement
-// before the insert, as before this change: that window stays there, and is documented in 15-estado-ejecucion.md.
+// before the insert, as before this change: that window stays there on that deployment only (self-hosted runs
+// DB_DRIVER=pg). The same holds for the compare, write and bump of the owner rows' versions (SV-04, budget.ts): on Neon
+// HTTP two writes of the same version can both land.
 // ---------------------------------------------------------------------------
 
 export type WriterKind = 'content' | 'owner';

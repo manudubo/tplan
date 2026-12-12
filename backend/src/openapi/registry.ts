@@ -40,9 +40,10 @@ import { ClientErrorSchema } from '../routes/client-errors';
 
 /**
  * required: a lone owner may write without it, anyone else gets 428 (routes/preconditions.ts). optional: checked when
- * sent. refused: the row has no version, so a sent If-Match is a 400.
+ * sent, the version does not move (a move). honoured: checked when sent, never required, the write bumps the version
+ * (rows only the owner writes: the trip, the budget, an expense; SV-04).
  */
-export type IfMatchPolicy = 'required' | 'optional' | 'refused';
+export type IfMatchPolicy = 'required' | 'optional' | 'honoured';
 
 export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -233,8 +234,8 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING },
   { method: 'get', path: '/api/trips/{tripId}', summary: 'One trip with everything in it.', tag: TRIP },
-  { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
-  { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Delete a trip.', tag: TRIP },
+  { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'honoured', etag: true, summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
+  { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'honoured', summary: 'Delete a trip.', tag: TRIP },
   { method: 'post', path: '/api/trips/{tripId}/share/revoke', summary: 'Make the trip private and retire its public link.', tag: SHARING },
 
   // Itinerary
@@ -275,7 +276,8 @@ export const ROUTES: readonly RouteDoc[] = [
   {
     method: 'post',
     path: `${DAY}/activities/reorder`,
-    ifMatch: 'refused',
+    ifMatch: 'required',
+    etag: true,
     summary: 'Put the activities of a day in a new order.',
     tag: STRUCTURE,
     body: ReorderActivitiesSchema,
@@ -415,16 +417,17 @@ export const ROUTES: readonly RouteDoc[] = [
     tag: BUDGET,
     problems: { 403: ['insufficient_role'] },
   },
-  { method: 'put', path: '/api/trips/{tripId}/budget', ifMatch: 'refused', summary: 'Set the main currency.', tag: BUDGET, body: SetBaseCurrencySchema },
+  { method: 'put', path: '/api/trips/{tripId}/budget', ifMatch: 'honoured', etag: true, summary: 'Set the main currency.', tag: BUDGET, body: SetBaseCurrencySchema },
   {
     method: 'put',
     path: '/api/trips/{tripId}/budget/rates/{currency}',
-    ifMatch: 'refused',
+    ifMatch: 'honoured',
+    etag: true,
     summary: 'Set the rate of a currency against the main one.',
     tag: BUDGET,
     body: SetRateSchema,
   },
-  { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'refused', summary: 'Remove a rate.', tag: BUDGET },
+  { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'honoured', etag: true, summary: 'Remove a rate.', tag: BUDGET },
   { method: 'get', path: '/api/trips/{tripId}/expenses', summary: 'The expenses of a trip.', tag: BUDGET, problems: { 403: ['insufficient_role'] } },
   {
     method: 'post',
@@ -435,8 +438,8 @@ export const ROUTES: readonly RouteDoc[] = [
     idempotent: true,
     ok: [created('The new expense.')],
   },
-  { method: 'patch', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Change an expense.', tag: BUDGET, body: UpdateExpenseSchema },
-  { method: 'delete', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Delete an expense.', tag: BUDGET },
+  { method: 'patch', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'honoured', etag: true, summary: 'Change an expense.', tag: BUDGET, body: UpdateExpenseSchema },
+  { method: 'delete', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'honoured', summary: 'Delete an expense.', tag: BUDGET },
 
   // Public pages
   { method: 'get', path: '/api/public/trips/{slug}', summary: 'A public trip, by its link.', tag: SHARING, auth: 'none', problems: { 400: ['invalid_slug'] } },
