@@ -78,3 +78,15 @@ export async function refuseIfMatch(c: Ctx, next: () => Promise<void>): Promise<
   }
   await next();
 }
+
+/**
+ * An If-Match that is honoured when sent but not required (a move of a place to another day, SV-02): a malformed one is
+ * 400 `invalid_if_match`, a well-formed one is the version the write must still match, none means unconditional.
+ */
+export function optionalIfMatch(c: Ctx): Response | { expected: number | null } {
+  const header = parseIfMatch(c.req.header('if-match'));
+  if (header.kind === 'invalid') {
+    return c.json({ success: false, error: 'If-Match must be the version of the row, in quotes', code: 'invalid_if_match' }, 400);
+  }
+  return { expected: header.kind === 'version' ? header.version : null };
+}

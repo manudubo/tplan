@@ -17,7 +17,8 @@ import {
   testDb,
   testPool,
 } from '../test-utils/db';
-import { deleteActivity } from '../db/queries/activities';
+import { deleteActivity, moveActivityToDay, reorderActivities, updateActivity } from '../db/queries/activities';
+import { updateDay } from '../db/queries/days';
 import { CONTENT_WRITER_COLLABORATOR_ROLES } from '../db/queries/write-guard';
 import { COLLABORATOR_ROLES, can } from '../db/queries/access';
 
@@ -142,5 +143,81 @@ describe('the delete statement re-checks the permission (DB-03)', () => {
   it('the collaborator roles the guard accepts are exactly the ones access.ts lets edit content', () => {
     const allowed = COLLABORATOR_ROLES.filter((r) => can(r, 'edit_content'));
     expect([...CONTENT_WRITER_COLLABORATOR_ROLES].sort()).toEqual([...allowed].sort());
+  });
+});
+
+describe('move and reorder (SV-02, DB-03)', () => {
+  const actPath = (s: Awaited<ReturnType<typeof setup>>) =>
+    `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities/${s.act.id}`;
+  const dayOf = async (id: number) => Number((await testPool().query('SELECT day_id FROM activities WHERE id = $1', [id])).rows[0].day_id);
+
+  it('a move with a stale If-Match gives 409 and the place stays on its day', async () => {
+    const s = await setup(true);
+    const day2 = await insertDay(s.dest.id, { date: '2026-03-02' });
+    await testPool().query('UPDATE activities SET version = version + 1 WHERE id = $1', [s.act.id]);
+    const res = await call('POST', `${actPath(s)}/move`, { sub: 'editor', body: { target_day_id: day2.id }, headers: { 'If-Match': '"1"' } });
+    expect(res.status).toBe(409);
+    expect(await dayOf(s.act.id)).toBe(s.day.id);
+  });
+
+  it('a move with the current If-Match goes through', async () => {
+    const s = await setup(true);
+    const day2 = await insertDay(s.dest.id, { date: '2026-03-02' });
+    const res = await call('POST', `${actPath(s)}/move`, { sub: 'editor', body: { target_day_id: day2.id }, headers: { 'If-Match': `"${s.act.version}"` } });
+    expect(res.status).toBe(200);
+    expect(await dayOf(s.act.id)).toBe(day2.id);
+  });
+
+  it('a move by an editor who was just removed moves nothing', async () => {
+    const s = await setup(true);
+    const day2 = await insertDay(s.dest.id, { date: '2026-03-02' });
+    await testPool().query('DELETE FROM trip_collaborators WHERE user_id = $1', [s.editor.id]);
+    const moved = await moveActivityToDay(
+      testDb(),
+      { tripId: s.trip.id, actId: s.act.id, fromDayId: s.day.id, targetDayId: day2.id },
+      { writer: { tripId: s.trip.id, userId: s.editor.id } },
+    );
+    expect(moved).toBeNull();
+    expect(await dayOf(s.act.id)).toBe(s.day.id);
+  });
+
+  it('a reorder refuses If-Match instead of ignoring it, and reorders nothing', async () => {
+    const s = await setup(true);
+    const second = await insertActivity(s.day.id, { order_index: 1 });
+    const res = await call('POST', `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities/reorder`, {
+      sub: 'editor',
+      body: { ordered_ids: [second.id, s.act.id] },
+      headers: { 'If-Match': '"1"' },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body['code']).toBe('if_match_not_supported');
+  });
+
+  it('a reorder by an editor who was just removed changes no order', async () => {
+    const s = await setup(true);
+    const second = await insertActivity(s.day.id, { order_index: 1 });
+    await testPool().query('DELETE FROM trip_collaborators WHERE user_id = $1', [s.editor.id]);
+    const out = await reorderActivities(testDb(), s.day.id, [second.id, s.act.id], { writer: { tripId: s.trip.id, userId: s.editor.id } });
+    expect(out).toEqual([]);
+    const { rows } = await testPool().query('SELECT id FROM activities WHERE day_id = $1 ORDER BY order_index, id', [s.day.id]);
+    expect(rows.map((r) => r.id)).toEqual([s.act.id, second.id]);
+  });
+});
+
+describe('content updates re-check the permission too (DB-03)', () => {
+  it('a PATCH write by an editor who was just made a viewer changes nothing', async () => {
+    const s = await setup(true);
+    await testPool().query(`UPDATE trip_collaborators SET role = 'viewer' WHERE user_id = $1`, [s.editor.id]);
+    const writer = { tripId: s.trip.id, userId: s.editor.id };
+    expect(await updateActivity(testDb(), s.act.id, { name: 'late write' }, s.act.version, writer)).toBeUndefined();
+    expect(await updateDay(testDb(), s.day.id, { label: 'late write' }, undefined, writer)).toBeUndefined();
+    const { rows } = await testPool().query('SELECT name, version FROM activities WHERE id = $1', [s.act.id]);
+    expect(rows[0]).toEqual({ name: s.act.name, version: s.act.version });
+  });
+
+  it('the owner still writes', async () => {
+    const s = await setup(true);
+    const updated = await updateActivity(testDb(), s.act.id, { name: 'owner write' }, s.act.version, { tripId: s.trip.id, userId: s.owner.id });
+    expect(updated?.name).toBe('owner write');
   });
 });

@@ -89,12 +89,13 @@ export async function updateDay(
   dayId: number,
   data: UpdateDayData,
   expectedVersion?: number,
+  writer?: WriteGuard['writer'],
 ): Promise<Day | undefined> {
   const [updated] = await withConcurrencyRetry('updateDay', () =>
     db
       .update(days)
       .set({ ...data, version: sql`${days.version} + 1` })
-      .where(and(eq(days.id, dayId), expectedVersion === undefined ? undefined : eq(days.version, expectedVersion)))
+      .where(and(eq(days.id, dayId), guardTerms(days.version, { expectedVersion, writer })))
       .returning(),
   );
 

@@ -265,13 +265,13 @@ describe('activity editor fields over HTTP (BIZ-01..04)', () => {
   it('PATCH can flip is_generic alone', async () => {
     const res = await send('PATCH', ACT, { is_generic: false });
     expect(res.status).toBe(200);
-    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { is_generic: false }, undefined);
+    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { is_generic: false }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
   });
 
   it('PATCH can clear time and maps_url with null', async () => {
     const res = await send('PATCH', ACT, { time: null, maps_url: null });
     expect(res.status).toBe(200);
-    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { time: null, maps_url: null }, undefined);
+    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { time: null, maps_url: null }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
   });
 
   it.each([
@@ -302,7 +302,7 @@ describe('activity editor fields over HTTP (BIZ-01..04)', () => {
 
   it('PATCH destination zoom_level round-trips; out of range → 422 (BIZ-05)', async () => {
     expect((await send('PATCH', DEST, { zoom_level: 15 })).status).toBe(200);
-    expect(db.updateDestination).toHaveBeenCalledWith(expect.anything(), 2, { zoom_level: 15 }, undefined);
+    expect(db.updateDestination).toHaveBeenCalledWith(expect.anything(), 2, { zoom_level: 15 }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
     for (const zoom_level of [0, 21, 12.5, '12']) {
       expect((await send('PATCH', DEST, { zoom_level })).status).toBe(422);
     }

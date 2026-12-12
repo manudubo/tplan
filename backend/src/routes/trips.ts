@@ -96,7 +96,7 @@ import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
-import { checkPrecondition, refuseIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { checkPrecondition, optionalIfMatch, refuseIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 import budgetRoute from './budget';
 import coverRoute from './cover';
@@ -593,7 +593,7 @@ tripsRoute.patch(
     // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
     const pre = await checkPrecondition(c, db, tripId, result.role, result.dest.version);
     if (pre instanceof Response) return pre;
-    const updated = await updateDestination(db, destId, body, pre.expected ?? undefined);
+    const updated = await updateDestination(db, destId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
@@ -721,7 +721,7 @@ tripsRoute.patch(
     // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
     const pre = await checkPrecondition(c, db, tripId, result.role, result.day.version);
     if (pre instanceof Response) return pre;
-    const updated = await updateDay(db, dayId, body, pre.expected ?? undefined);
+    const updated = await updateDay(db, dayId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
@@ -863,7 +863,7 @@ tripsRoute.patch(
     // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
     const pre = await checkPrecondition(c, db, tripId, result.role, result.act.version);
     if (pre instanceof Response) return pre;
-    const updated = await updateActivity(db, actId, body, pre.expected ?? undefined);
+    const updated = await updateActivity(db, actId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
@@ -914,6 +914,7 @@ tripsRoute.delete(
  */
 tripsRoute.post(
   '/:tripId/destinations/:destId/days/:dayId/activities/reorder',
+  refuseIfMatch,
   zValidator('json', ReorderActivitiesSchema),
   async (c) => {
     const db = c.get('db');
@@ -932,7 +933,11 @@ tripsRoute.post(
       const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
       if ('error' in result) return denied(c, result, 'Day not found');
 
-      const reordered = await reorderActivities(db, dayId, body.ordered_ids);
+      const reordered = await reorderActivities(db, dayId, body.ordered_ids, { writer: { tripId, userId } });
+      if (reordered.length === 0 && body.ordered_ids.length > 0) {
+        // The caller lost the right to edit between the role check and the write (DB-03): nothing was reordered.
+        return denied(c, { error: 'not_found' }, 'Day not found');
+      }
       const response: ApiResponse<typeof reordered> = { success: true, data: reordered };
       return c.json(response);
     } catch (err) {
@@ -971,6 +976,11 @@ tripsRoute.post(
     const source = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
     if ('error' in source) return denied(c, source, 'Activity not found');
 
+    // An If-Match on a move is honoured (SV-02): a place edited since the client saw it is not moved (409). It is not
+    // required, and a move does not bump the version (row-versions.test.ts: a neighbour's next save stays good).
+    const pre = optionalIfMatch(c);
+    if (pre instanceof Response) return pre;
+
     if (body.target_day_id === dayId) {
       // Within a day the order is changed by /reorder; a move must change the day.
       return c.json(
@@ -993,7 +1003,8 @@ tripsRoute.post(
       fromDayId: dayId,
       targetDayId: body.target_day_id,
       index: body.index,
-    });
+    }, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+    if (!moved && pre.expected !== null) return staleTripResponse(c);
     if (!moved) {
       // Deleted or moved by a concurrent request between the check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
@@ -1241,7 +1252,7 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
   if (pre instanceof Response) return pre;
   const owner = can(access.role, 'owner_data');
-  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body), pre.expected ?? undefined);
+  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body), pre.expected ?? undefined, { tripId, userId });
   if (!updated) {
     if (pre.expected !== null) return staleTripResponse(c);
     // Deleted (e.g. with its trip or stop) between the check and the write.

@@ -131,6 +131,7 @@ export async function updateTransit(
   transitId: number,
   data: UpdateTransitData,
   expectedVersion?: number,
+  writer?: WriteGuard['writer'],
 ): Promise<Transit | undefined> {
   const [updated] = await withConcurrencyRetry('updateTransit', () =>
     db
@@ -140,7 +141,7 @@ export async function updateTransit(
         and(
           eq(transits.id, transitId),
           eq(transits.trip_id, tripId),
-          expectedVersion === undefined ? undefined : eq(transits.version, expectedVersion),
+          guardTerms(transits.version, { expectedVersion, writer }),
         ),
       )
       .returning(),

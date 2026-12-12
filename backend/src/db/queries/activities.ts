@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { guardTerms, type WriteGuard } from './write-guard';
+import { canStillEditContent, guardTerms, type WriteGuard } from './write-guard';
 import { activities, activityAuthors } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -90,12 +90,13 @@ export async function updateActivity(
   actId: number,
   data: UpdateActivityData,
   expectedVersion?: number,
+  writer?: WriteGuard['writer'],
 ): Promise<Activity | undefined> {
   const [updated] = await withConcurrencyRetry('updateActivity', () =>
     db
       .update(activities)
       .set({ ...data, version: sql`${activities.version} + 1` })
-      .where(and(eq(activities.id, actId), expectedVersion === undefined ? undefined : eq(activities.version, expectedVersion)))
+      .where(and(eq(activities.id, actId), guardTerms(activities.version, { expectedVersion, writer })))
       .returning(),
   );
 
@@ -147,6 +148,7 @@ export async function reorderActivities(
   db: Db,
   dayId: number,
   orderedIds: number[],
+  guard: Pick<WriteGuard, 'writer'> = {},
 ): Promise<Activity[]> {
   const existing: { id: number }[] = await db
     .select({ id: activities.id })
@@ -171,7 +173,7 @@ export async function reorderActivities(
       .set({
         order_index: sql`CASE ${caseWhen} ELSE ${activities.order_index} END`,
       })
-      .where(and(eq(activities.day_id, dayId), inArray(activities.id, orderedIds)))
+      .where(and(eq(activities.day_id, dayId), inArray(activities.id, orderedIds), guardTerms(activities.version, guard)))
       .returning(),
   );
 
@@ -207,15 +209,20 @@ const APPEND = 2_147_483_647;
 export async function moveActivityToDay(
   db: Db,
   p: { tripId: number; actId: number; fromDayId: number; targetDayId: number; index?: number },
+  guard: WriteGuard = {},
 ): Promise<MoveActivityResult | null> {
   const index = Math.max(0, p.index ?? APPEND);
+  // Audit 2026-12-12 (SV-02, DB-03): the version the client saw and the caller's permission are re-checked by the
+  // statement itself; either failing means nothing moves.
+  const versionTerm = guard.expectedVersion === undefined ? sql`` : sql` AND a.version = ${guard.expectedVersion}`;
+  const writerTerm = guard.writer ? sql` AND ${canStillEditContent(guard.writer.tripId, guard.writer.userId)}` : sql``;
   const result = await withConcurrencyRetry('moveActivityToDay', async (): Promise<unknown> =>
     db.execute(sql`
       WITH moved AS (
         SELECT a.id FROM activities a
         JOIN days d ON d.id = a.day_id
         JOIN destinations de ON de.id = d.destination_id
-        WHERE a.id = ${p.actId} AND a.day_id = ${p.fromDayId} AND de.trip_id = ${p.tripId}
+        WHERE a.id = ${p.actId} AND a.day_id = ${p.fromDayId} AND de.trip_id = ${p.tripId}${versionTerm}${writerTerm}
       ),
       target AS (
         SELECT d.id FROM days d
