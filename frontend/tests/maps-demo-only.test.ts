@@ -69,3 +69,36 @@ describe("a user's trip never gets a demo link", () => {
     expect(importers).toEqual(['modules/cityPage.ts', 'modules/map.ts']);
   });
 });
+
+// DS-04 follow-up: "Mont Deus Ski Park", "Hounokidaira Ski Area" and its day 2 shared one short link from the source sheet,
+// so at least one of the two ski areas opened the wrong place, and nobody could tell which. They now open a search on their
+// own coordinates. Two names may share a link only when they are the same place (same coordinates in the itinerary).
+describe('no two different demo places share a maps link', () => {
+  const text = readFileSync(resolve(__dirname, '../src/data/maps.ts'), 'utf8');
+  const table = [...text.matchAll(/^\s*"(.+?)":\s*"(https:[^"]+)"/gm)].map((m) => ({ name: m[1]!, url: m[2]! }));
+  const coordsOf = new Map<string, string>();
+  const key = (c: readonly number[] | undefined): string => (c ?? []).map((n) => n.toFixed(4)).join(',');
+  for (const city of Object.values(ITINERARY)) {
+    if (city.hotel) coordsOf.set(city.hotel.name, key(city.hotel.coords));
+    for (const day of Object.values(city.days)) for (const a of day.activities) coordsOf.set(a.name, key(a.coords));
+  }
+
+  it('each link belongs to one place', () => {
+    expect(table.length).toBeGreaterThan(50);
+    const byUrl = new Map<string, Set<string>>();
+    for (const { name, url } of table) {
+      const place = coordsOf.get(name) ?? `unknown place: ${name}`;
+      byUrl.set(url, (byUrl.get(url) ?? new Set()).add(place));
+    }
+    const shared = [...byUrl].filter(([, places]) => places.size > 1).map(([url]) => `${url}: ${table.filter((r) => r.url === url).map((r) => r.name).join(' / ')}`);
+    expect(shared).toEqual([]);
+  });
+
+  it('the ski areas open a search on their own coordinates (the documented Maps URL format)', () => {
+    for (const name of ['Mont Deus Ski Park', 'Hounokidaira Ski Area', 'Hounokidaira Ski (day 2)']) {
+      const [lat, lng] = coordsOf.get(name)!.split(',').map(Number);
+      expect(getMapsUrl(name)).toBe(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`);
+    }
+    expect(getMapsUrl('Mont Deus Ski Park')).not.toBe(getMapsUrl('Hounokidaira Ski Area'));
+  });
+});
