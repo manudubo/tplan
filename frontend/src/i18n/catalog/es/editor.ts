@@ -485,6 +485,8 @@ export const es: CatalogOf<typeof en> = {
   'editor.creating.failedTitle': 'No pudimos crear el viaje',
   'editor.creating.unconfirmed': 'La página se recargó antes de recibir respuesta, así que no sabemos si "{name}" se creó. Revisá tus viajes, o intentá de nuevo.',
   'editor.creating.back': 'Volver al panel',
+  // El destino elegido en el diálogo de creación (auditoría 2026-12-12 REF-03): el viaje existe, su primera parada no se guardó.
+  'editor.creating.destFailed': 'Tu viaje está listo, pero {city} no se agregó. Agregalo de nuevo en Agregar un destino.',
   'editor.pb.retry': 'Reintentar',
   'editor.pb.clear': 'Borrar',
   'editor.pb.clearSearch': 'Borrar la búsqueda',

@@ -41,6 +41,8 @@ services:
         VITE_FEATURE_MAP_SHEET: ${FEATURE_MAP_SHEET:-true}
         # Trip documents kept only on the phone (docs/design/mobile-ux-v2/WP-19-trip-documents.md): false turns it off at build time.
         VITE_FEATURE_TRIP_DOCS: ${FEATURE_TRIP_DOCS:-true}
+        # Create a trip by where you are going: the place first, the name filled in from it (audit 2026-12-12 REF-03): false turns it off at build time.
+        VITE_FEATURE_DEST_FIRST: ${FEATURE_DEST_FIRST:-true}
         # Map tile source (docs/design/ux-redesign-v4/06-resilience.md): empty = OpenStreetMap; selfhost + TILE_URL = your own raster tile server.
         VITE_TILE_PROVIDER: ${TILE_PROVIDER:-}
         VITE_TILE_URL: ${TILE_URL:-}

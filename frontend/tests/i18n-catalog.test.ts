@@ -55,6 +55,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'editor.budget.total',
   'editor.budget.barLabel', // only placeholders and punctuation
   'ai.failure.joinHint', // only placeholders and punctuation
+  'createDest.autoName', // only placeholders and punctuation ("Kyoto, March 2027" / "Kioto, marzo de 2027")
   'quick.time.placeholder', // HH:MM is the same in both languages
   'ai.questions.status',
   'ai.cities.status',

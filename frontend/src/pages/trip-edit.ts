@@ -24,10 +24,11 @@ import {
   clearAuthUnavailableState,
   setSessionNoticeHost,
 } from '@/auth/authStatusUI';
-import { getTrip, createTrip } from '@/api/client';
+import { getTrip, createTrip, createDestination } from '@/api/client';
+import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
-import { readPendingTrip } from '@/modules/pendingTrip';
+import { readPendingTrip, firstStopBody } from '@/modules/pendingTrip';
 import { runPendingCreate } from './trip-edit/pendingCreate';
 import { paintEditorShell, removeEditorShell, hideEditorShell } from './trip-edit/shell';
 import { getUserInfo } from '@/auth/keycloak';
@@ -159,11 +160,20 @@ function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
 function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip>>, backToDashboard: () => void): void {
   const host = document.getElementById('main-content') ?? document.body;
   document.body.classList.add('ready');
+  const tripUrl = (id: string | number): string => `trip-edit.html?tripId=${encodeURIComponent(String(id))}`;
   runPendingCreate(host, stash, {
     create: (p) => createTrip({ name: p.name, description: p.description ?? undefined, start_date: p.start_date ?? undefined, end_date: p.end_date ?? undefined, is_public: false }),
-    onCreated: (trip) => {
-      try { window.history.replaceState(null, '', `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`); } catch { /* the address stays; the editor still opens */ }
+    // REF-03: the place chosen in the dialog becomes the first stop, over the trip's dates (POST /trips, then this).
+    addDestination: (trip, dest) => createDestination(String(trip.id), firstStopBody(dest, stash), { idempotencyKey: newIdempotencyKey() }),
+    onTripExists: (trip) => {
+      try { window.history.replaceState(null, '', tripUrl(trip.id)); } catch { /* the address stays; the editor still opens */ }
+    },
+    onCreated: (trip, destinationFailed) => {
+      // One stop: open on it (its days and the place search), not on a route of one city (UX-03).
+      const only = trip.destinations?.length === 1 ? trip.destinations[0] : undefined;
+      try { window.history.replaceState(null, '', `${tripUrl(trip.id)}${only ? `#city/${encodeURIComponent(String(only.id))}` : ''}`); } catch { /* the address stays; the editor still opens */ }
       openEditor(trip);
+      if (destinationFailed) showToast(t('editor.creating.destFailed', { city: destinationFailed }), 'error');
     },
     onBack: backToDashboard,
     statusHost: document.querySelector<HTMLElement>('#te-shell .te-shell-status') ?? undefined,

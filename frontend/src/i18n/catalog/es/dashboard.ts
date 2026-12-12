@@ -37,6 +37,22 @@ export const es: CatalogOf<typeof en> = {
   'create.submit': 'Crear viaje',
   'create.checkFields': 'Revisá el nombre y las fechas.',
 
+  // Crear un viaje empezando por el destino (auditoría 2026-12-12 REF-03, pages/createTripDestination.ts; VITE_FEATURE_DEST_FIRST)
+  'createDest.label': '¿A dónde vas?',
+  'createDest.placeholder': 'Una ciudad o una región',
+  'createDest.listLabel': 'Lugares encontrados',
+  'createDest.searching': 'Buscando',
+  'createDest.results': { one: 'Encontramos {n} lugar. Elegilo de la lista.', other: 'Encontramos {n} lugares. Elegí uno de la lista.' },
+  'createDest.empty': 'No encontramos un lugar con ese nombre. Revisá cómo está escrito, o probá con la ciudad.',
+  'createDest.searchFailed': 'La búsqueda de lugares no funciona en este momento. Apretá Enter para intentar de nuevo, o poné un nombre al viaje más abajo.',
+  'createDest.keepTyping': 'Seguí escribiendo para ver lugares.',
+  'createDest.pressEnter': 'Apretá Enter para buscar.',
+  'createDest.chosen': 'Elegido: {place}',
+  'createDest.required': 'Elegí a dónde vas, o escribí un nombre para el viaje.',
+  'createDest.pickFromList': 'Elegí el lugar de la lista, así el viaje lo muestra en el mapa.',
+  'createDest.name': 'Nombre del viaje',
+  'createDest.autoName': '{city}, {month}',
+
   // Trip cards and list states
   'cards.public': 'Público',
   'cards.progress': 'Progreso de {name}',

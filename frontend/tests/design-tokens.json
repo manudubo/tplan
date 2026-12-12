@@ -39,6 +39,11 @@
     "zIndexes": 1,
     "transitionAll": 0
   },
+  "createDest.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "dashboard.css": {
     "fontSizes": 0,
     "zIndexes": 0,

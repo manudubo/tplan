@@ -12,8 +12,8 @@
 import { t, formatDay } from '@/i18n';
 import '@/i18n/areas/failure';
 import { classifyFailure, failureText, holdRetry } from '@/modules/failure';
-import { clearPendingTrip, markPendingSent, type PendingTrip } from '@/modules/pendingTrip';
-import type { ApiTrip } from '@/types';
+import { clearPendingTrip, markPendingSent, type PendingDestination, type PendingTrip } from '@/modules/pendingTrip';
+import type { ApiDestination, ApiTrip } from '@/types';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -30,8 +30,15 @@ export function datesLine(p: PendingTrip): string {
 
 export interface CreateHandlers {
   create(trip: PendingTrip): Promise<ApiTrip>;
-  /** The trip exists: open the editor with it. */
-  onCreated(trip: ApiTrip): void;
+  /**
+   * REF-03: add the place chosen in the create dialog as the trip's first stop (POST /trips/:id/destinations), after the trip
+   * exists. A failure here never creates the trip again: the editor opens without the stop and says so.
+   */
+  addDestination?(trip: ApiTrip, destination: PendingDestination): Promise<ApiDestination>;
+  /** The trip exists (before its first stop is added): put its id in the address, so a reload opens it instead of asking again. */
+  onTripExists?(trip: ApiTrip): void;
+  /** The trip exists: open the editor with it. `destinationFailed`: the city of a chosen first stop that was not saved. */
+  onCreated(trip: ApiTrip, destinationFailed?: string | null): void;
   /** "Back to dashboard". */
   onBack(): void;
   /** When given, the working state is one status line in this host (the editor's skeleton shows the name and dates). */
@@ -105,8 +112,21 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
     try {
       const trip = await h.create({ name: pending.name, description: pending.description, start_date: pending.start_date, end_date: pending.end_date });
       clearPendingTrip();
+      h.onTripExists?.(trip);
+      let opened = trip;
+      let destinationFailed: string | null = null;
+      const dest = pending.destination;
+      if (dest && h.addDestination) {
+        try {
+          const stop = await h.addDestination(trip, dest);
+          opened = { ...trip, destinations: [...(trip.destinations ?? []), stop] };
+        } catch {
+          destinationFailed = dest.city_name;
+        }
+      }
       section.remove();
-      h.onCreated(trip);
+      if (destinationFailed) h.onCreated(opened, destinationFailed);
+      else h.onCreated(opened);
     } catch (err) {
       const failure = classifyFailure(err);
       draw('failed', `${failureText(failure)} ${t('failure.kept')}`, failure.kind === 'rate' ? failure.retryAfterSec : null);

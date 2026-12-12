@@ -40,6 +40,22 @@ export const en = {
   'create.submit': 'Create trip',
   'create.checkFields': 'Check the name and the dates.',
 
+  // Create a trip by where you are going (audit 2026-12-12 REF-03, pages/createTripDestination.ts; VITE_FEATURE_DEST_FIRST)
+  'createDest.label': 'Where are you going?',
+  'createDest.placeholder': 'A city or a region',
+  'createDest.listLabel': 'Places found',
+  'createDest.searching': 'Searching',
+  'createDest.results': { one: '{n} place found. Choose it from the list.', other: '{n} places found. Choose one from the list.' },
+  'createDest.empty': 'No place found with that name. Check the spelling, or try the city.',
+  'createDest.searchFailed': 'The place search is not working right now. Press Enter to try again, or give the trip a name below.',
+  'createDest.keepTyping': 'Keep typing to see places.',
+  'createDest.pressEnter': 'Press Enter to search.',
+  'createDest.chosen': 'Chosen: {place}',
+  'createDest.required': 'Choose where you are going, or type a name for the trip.',
+  'createDest.pickFromList': 'Choose the place from the list, so the trip can show it on the map.',
+  'createDest.name': 'Trip name',
+  'createDest.autoName': '{city}, {month}',
+
   // Trip cards and list states (pages/tripCards.ts)
   'cards.public': 'Public',
   'cards.progress': 'Progress of {name}',

@@ -163,6 +163,13 @@ action buttons go full width on phones (the demo's own mobile rule).
 * The dashboard "New trip" modal still creates the trip itself and sends the
   user to the trip view; `trip-edit.html?new=1` is the new first step and is
   ready to be linked from there (dashboard is another owner's file).
+  Since the 2026-12-12 audit (REF-03, switch `VITE_FEATURE_DEST_FIRST`, on) that
+  modal starts with "Where are you going?": a place search over the editor's
+  geocoder (`pages/createTripDestination.ts`), the name filled in from the place
+  and the start month and still editable. The trip is created and the place added
+  as its first stop with the same two calls as before (`POST /trips`, then
+  `POST /trips/:id/destinations`), and the editor opens on that city. A name alone
+  still creates a trip with no stop.
 * Deleting then closing the tab within the 7 s undo window relies on a
   best-effort flush at `pagehide`; a `keepalive` fetch would make it exact.
 * No pointer-drag of pins on touch (Leaflet marker dragging works, but there

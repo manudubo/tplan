@@ -156,6 +156,15 @@
        (modules/sheet.ts, a native <dialog> that gets the id create-trip-overlay) and back when it closes. -->
   <div id="create-trip-content" hidden>
       <form id="create-trip-form" novalidate>
+        <!-- REF-03: "Where are you going?" first (pages/createTripDestination.ts: a place search over the editor's geocoder).
+             Shown only with VITE_FEATURE_DEST_FIRST on and its chunk loaded; hidden, the form is the name-first one. -->
+        <div class="form-group create-dest" id="trip-dest-group" hidden>
+          <label for="trip-dest" data-i18n="createDest.label">Where are you going?</label>
+          <input type="text" id="trip-dest" name="destination" maxlength="300" placeholder="A city or a region" data-i18n-attr="placeholder:createDest.placeholder" autocomplete="off" spellcheck="false" enterkeyhint="search" autocapitalize="words" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="trip-dest-list" aria-describedby="trip-dest-status trip-dest-error">
+          <ul class="create-dest-list" id="trip-dest-list" role="listbox" aria-label="Places found" data-i18n-attr="aria-label:createDest.listLabel" hidden></ul>
+          <p class="create-dest-status" id="trip-dest-status" role="status"></p>
+          <p class="field-error" id="trip-dest-error" role="alert" hidden></p>
+        </div>
         <div class="form-group">
           <label for="trip-name" data-i18n="create.name">Trip name *</label>
           <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Summer in Portugal" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" enterkeyhint="next" autocapitalize="sentences" aria-describedby="trip-name-error">

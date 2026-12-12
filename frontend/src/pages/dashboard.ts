@@ -48,7 +48,8 @@ import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOptimisticCreateEnabled } from '@/modules/optimisticCreateFlag';
-import { stashPendingTrip } from '@/modules/pendingTrip';
+import { isDestFirstEnabled } from '@/modules/destFirstFlag';
+import { stashPendingTrip, firstStopBody, type PendingDestination } from '@/modules/pendingTrip';
 import { tripCache } from '@/modules/tripCache';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
@@ -510,6 +511,30 @@ function renderUserGreeting(user: ApiUser | null): void {
  */
 let createSheet: SheetHandle | null = null;
 let createOpening = false;
+type DestinationModule = typeof import('@/pages/createTripDestination');
+/** REF-03: the "Where are you going?" field and its module, once its chunk loaded (switch on); null: the name-first form. */
+let destStep: { field: import('@/pages/createTripDestination').DestinationField; mod: DestinationModule } | null = null;
+
+/**
+ * REF-03, switch on: show "Where are you going?" above the name and make the name optional (it is filled in from the place).
+ * Left as it was (the name-first form) when the switch is off or the field's chunk could not load.
+ */
+function mountDestinationStep(holder: HTMLElement, mod: DestinationModule | null): void {
+  if (!mod || destStep) return;
+  const group = holder.querySelector<HTMLElement>('#trip-dest-group');
+  const input = holder.querySelector<HTMLInputElement>('#trip-dest');
+  const list = holder.querySelector<HTMLElement>('#trip-dest-list');
+  const status = holder.querySelector<HTMLElement>('#trip-dest-status');
+  const error = holder.querySelector<HTMLElement>('#trip-dest-error');
+  const nameInput = holder.querySelector<HTMLInputElement>('#trip-name');
+  const startInput = holder.querySelector<HTMLInputElement>('#trip-start');
+  if (!group || !input || !list || !status || !error || !nameInput || !startInput) return;
+  destStep = { field: mod.mountDestinationField({ input, list, status, error, nameInput, startInput }), mod };
+  group.hidden = false;
+  nameInput.required = false;
+  const label = holder.querySelector<HTMLElement>('label[for="trip-name"]');
+  if (label) { label.dataset['i18n'] = 'createDest.name'; label.textContent = t('createDest.name'); }
+}
 
 function openCreateForm(): void {
   const holder = document.getElementById('create-trip-content');
@@ -518,8 +543,10 @@ function openCreateForm(): void {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   // The date shortcuts load with the dialog (their own chunk); if that chunk cannot load the dates still work by hand.
   const shortcuts = import('@/modules/dateShortcuts').catch(() => null);
-  void Promise.all([import('@/modules/sheet'), shortcuts]).then(
-    ([{ openSheet }, quick]) => {
+  // REF-03: so does the destination field; if it cannot load, the dialog is the name-first form.
+  const destination = isDestFirstEnabled() ? import('@/pages/createTripDestination').catch(() => null) : Promise.resolve(null);
+  void Promise.all([import('@/modules/sheet'), shortcuts, destination]).then(
+    ([{ openSheet }, quick, dest]) => {
       createOpening = false;
       if (createSheet) return;
       const host = holder.querySelector('#trip-quick-dates');
@@ -529,13 +556,14 @@ function openCreateForm(): void {
       if (quick && host && start && end && panel && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end, panel }));
       // Without the shortcuts chunk the native fields are the only way in: show them.
       else if (panel) panel.hidden = false;
+      mountDestinationStep(holder, dest);
       const content = document.createElement('div');
       content.append(...Array.from(holder.childNodes));
       createSheet = openSheet({
         title: t('create.title'),
         body: content,
         role: 'dialog',
-        initialFocus: () => document.getElementById('trip-name'),
+        initialFocus: () => document.getElementById(destStep ? 'trip-dest' : 'trip-name'),
         opener,
         canClose: () => !creatingTrip,
         onClose: () => {
@@ -582,8 +610,11 @@ function setFormError(message: string | null): void {
   if (message) el.scrollIntoView?.({ block: 'nearest' });
 }
 
-/** Show `errors` on their fields, clear the rest, focus the first invalid control. Returns true if any. */
-function showFieldErrors(errors: FieldErrors<TripFormField>): boolean {
+/**
+ * Show `errors` on their fields, clear the rest, focus the first invalid control (unless `focus` is false: a field above them,
+ * the destination, takes it). Returns true if any.
+ */
+function showFieldErrors(errors: FieldErrors<TripFormField>, focus = true): boolean {
   let first: HTMLElement | null = null;
   for (const f of CREATE_FIELDS) {
     const message = errors[f.field];
@@ -592,7 +623,7 @@ function showFieldErrors(errors: FieldErrors<TripFormField>): boolean {
   }
   // A date error sits in the folded date fields: open them before the focus goes there.
   if (first?.id === 'trip-start' || first?.id === 'trip-end') document.querySelector('.qd')?.dispatchEvent(new Event('qd-open'));
-  first?.focus();
+  if (focus) first?.focus();
   return first !== null;
 }
 
@@ -600,6 +631,32 @@ function readCreateForm(form: HTMLFormElement): TripFormInput {
   const data = Object.fromEntries(new FormData(form));
   const str = (k: string): string => (typeof data[k] === 'string' ? (data[k] as string) : '');
   return { name: str('name'), description: str('description'), start_date: str('start_date'), end_date: str('end_date'), cover: '' };
+}
+
+/**
+ * Check the form as the API would, plus the destination step (REF-03, switch on): a place chosen from the list gives the name when
+ * none was typed; with no place, a name is still enough (a trip that is not about one place); text typed but no place chosen asks
+ * for a choice. Shows every error and focuses the first in page order (the destination is first). Null: something to fix.
+ */
+function checkCreateForm(form: HTMLFormElement): { payload: ReturnType<typeof validateTripForm>['payload']; destination: PendingDestination | null } | null {
+  const input = readCreateForm(form);
+  const step = destStep;
+  const place = step?.field.chosen() ?? null;
+  let checked = validateTripForm(input);
+  if (step && place && checked.payload.name === '') {
+    checked = validateTripForm({ ...input, name: step.mod.tripNameFor(place.name, checked.payload.start_date) });
+  }
+  const { errors, payload } = checked;
+  let destError: string | null = null;
+  if (step && !place) {
+    if (step.field.text() !== '') destError = t('createDest.pickFromList');
+    else if (payload.name === '') { destError = t('createDest.required'); delete errors.name; }
+  }
+  step?.field.setError(destError);
+  const invalid = showFieldErrors(errors, destError === null);
+  if (destError) step?.field.focus();
+  if (destError || invalid) return null;
+  return { payload, destination: step && place ? step.mod.toPendingDestination(place) : null };
 }
 
 /**
@@ -636,13 +693,14 @@ export async function handleCreateTrip(e: Event): Promise<void> {
   // The same rules the API applies (validateTripForm mirrors CreateTripSchema), so a form that
   // passes here is never answered with a 422. Typed values stay in the fields on failure.
   setFormError(null);
-  const { errors, payload } = validateTripForm(readCreateForm(form));
-  if (showFieldErrors(errors)) return;
+  const checked = checkCreateForm(form);
+  if (!checked) return;
+  const { payload, destination } = checked;
 
   creatingTrip = true;
   // Optimistic (V4-05): hand the values to the editor and go there now; it creates the trip and shows a retry if that fails.
   // With the in-document handoff on (off by default) the trip is created first and the editor opens in this same document instead.
-  if (!isInDocHandoffEnabled() && isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null })) {
+  if (!isInDocHandoffEnabled() && isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null, destination })) {
     window.location.href = 'trip-edit.html?pending=1';
     return;
   }
@@ -659,7 +717,14 @@ export async function handleCreateTrip(e: Event): Promise<void> {
       end_date: payload.end_date,
       is_public: false,
     });
-    const editor = `trip-edit.html?tripId=${newTrip.id}`;
+    let editor = `trip-edit.html?tripId=${newTrip.id}`;
+    // REF-03: the chosen place becomes the first stop and the editor opens on it. The trip exists already, so a failure here is
+    // not a failed create (Try again would make a second trip): the editor opens on the route, where the place can be added.
+    if (destination) {
+      const { createDestination } = await import('@/api/client');
+      const stop = await createDestination(String(newTrip.id), firstStopBody(destination, payload)).catch(() => null);
+      if (stop) editor += `#city/${encodeURIComponent(String(stop.id))}`;
+    }
     // The trip exists now: nothing is half done, so the dialog being open does not keep the document from being handed over.
     if (!goInDocument(editor, { skipSettle: true })) window.location.href = editor;
   } catch (err) {
@@ -1187,6 +1252,8 @@ export function teardownDashboard(): void {
   createSheet?.close();
   createSheet = null;
   createOpening = false;
+  destStep?.field.dispose();
+  destStep = null;
   otpSheet?.close();
   otpSheet = null;
   otpHandle = null;

@@ -1,0 +1,29 @@
+/* REF-03: the "Where are you going?" field of the create-trip dialog (pages/createTripDestination.ts). The list sits in the flow
+   under the field (it pushes the dates down, never covers them), square corners, one 44 px row per place; the row the arrow keys
+   are on is told by an inset bar and the background, never by colour alone. */
+.create-dest-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-surface);
+}
+.create-dest-list[hidden] { display: none; }
+.create-dest-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--jp-border);
+  cursor: pointer;
+}
+.create-dest-option:last-child { border-bottom: 0; }
+.create-dest-option.is-active { background: var(--jp-accent-subtle); box-shadow: inset 3px 0 0 var(--jp-accent-solid); }
+@media (hover: hover) { .create-dest-option:hover { background: var(--jp-accent-subtle); } }
+.create-dest-option strong { font-size: var(--jp-text-base); font-weight: 600; color: var(--jp-text); overflow-wrap: anywhere; }
+.create-dest-option small { font-size: var(--jp-text-xs); color: var(--jp-text-tertiary); overflow-wrap: anywhere; }
+.create-dest-status { margin: 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); overflow-wrap: anywhere; }
+.create-dest-status:empty { display: none; }
