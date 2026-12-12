@@ -210,7 +210,10 @@ function operation(route: RouteDoc): Json {
     const response: Json = { description: ok.description };
     const content = SUCCESS_CONTENT[ok.kind];
     if (content !== undefined) response.content = content;
-    if (route.etag && ok.status < 300) response.headers = { ETag: { $ref: '#/components/headers/ETag' } };
+    const headers: Json = {};
+    if (route.etag && ok.status < 300) headers.ETag = { $ref: '#/components/headers/ETag' };
+    if (ok.status === 201 && route.noLocation === undefined) headers.Location = { $ref: '#/components/headers/Location' };
+    if (Object.keys(headers).length > 0) response.headers = headers;
     responses[String(ok.status)] = response;
   }
   const problems = sharedProblems(route);
@@ -293,6 +296,10 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       headers: {
         ETag: { description: 'The new version of the row, quoted.', schema: { type: 'string' } },
         RetryAfter: { description: 'Seconds to wait.', schema: { type: 'integer', minimum: 0 } },
+        Location: {
+          description: 'The path of the created row (BE-08 point 5). A replay with the same Idempotency-Key sends it again.',
+          schema: { type: 'string' },
+        },
       },
       responses: {
         ...Object.fromEntries(Object.entries(SHARED_RESPONSES).map(([status, { name, codes }]) => [name, problemResponse(Number(status), codes)])),

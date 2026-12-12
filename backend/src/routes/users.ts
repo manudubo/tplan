@@ -87,7 +87,11 @@ usersRoute.get('/me', async (c) => {
   const response: ApiResponse = { success: true, data: { ...publicUser(user), email_verified, onboarding } };
   // BE-08 point 4: a GET reads, so with API_STATUS_V2 it is always 200 (that the row was just made is
   // `onboarding.is_new`). Off, the first call stays 201, as before.
-  return c.json(response, created && !apiStatusV2(c.env) ? 201 : 200);
+  if (created && !apiStatusV2(c.env)) {
+    c.header('Location', '/api/users/me'); // point 5: every 201 names what it created
+    return c.json(response, 201);
+  }
+  return c.json(response, 200);
 });
 
 /**

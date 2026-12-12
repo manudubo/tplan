@@ -28,7 +28,7 @@ import {
 import { parseId } from '../validation/ids';
 import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
+import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import { optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { problem, problemBody } from '../http/problem';
@@ -205,8 +205,9 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
       if (body.transit_id != null && !(await getTransit(t, tripId, body.transit_id))) {
         return { status: 422, body: invalidBody(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
       }
-      const response: ApiResponse = { success: true, data: await createExpense(t, tripId, body) };
-      return { status: 201, body: response };
+      const expense = await createExpense(t, tripId, body);
+      const response: ApiResponse = { success: true, data: expense };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'expenses', expense.id) };
     });
     if (out.kind === 'gone') return { status: 409, body: problemBody(409, 'conflict', { error: 'Conflict' }) };
     if (out.kind === 'not_writer') return { status: 404, body: problemBody(404, 'not_found', { error: 'Trip not found' }) };

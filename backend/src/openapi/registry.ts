@@ -93,6 +93,11 @@ export interface RouteDoc {
    * The document describes the flag-off answers; this sentence goes into the operation's description.
    */
   statusV2?: string;
+  /**
+   * BE-08 point 5: every 201 carries `Location` with the created row, except a route that names here why it has none
+   * (it creates nothing a client can address; RFC 9110 section 15.3.2 then takes the target URI as the resource).
+   */
+  noLocation?: string;
 }
 
 /** Mounted, but not part of the public API document. Each one says why. */
@@ -171,6 +176,7 @@ export const ROUTES: readonly RouteDoc[] = [
     path: '/api/auth/otp-request',
     summary: 'Mail a sign-in code to the verified address.',
     tag: AUTH,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.')],
     problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'] },
   },
@@ -181,6 +187,7 @@ export const ROUTES: readonly RouteDoc[] = [
     summary: 'Mail a code that verifies the address.',
     tag: AUTH,
     anyEmail: true,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.'), json('The address was already verified.')],
     problems: { 422: ['no_email'], 429: ['otp_pending', 'otp_rate_limited'] },
   },
@@ -217,6 +224,7 @@ export const ROUTES: readonly RouteDoc[] = [
     path: '/api/auth/password-change/request',
     summary: 'Mail a code that allows a password change.',
     tag: AUTH,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.')],
     problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'], 503: ['service_unavailable'] },
   },
