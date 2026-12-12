@@ -214,7 +214,8 @@ describeDb('JWT success paths (real DB)', () => {
     expect([200, 201]).toContain(res.status);
     expect(res.body.data.keycloak_id).toBe('kc-ok-3');
     expect(res.body.data.email).toBe('');
-    expect(res.body.data.name).toBe('kc-ok-3');
+    // SV-05: the opaque subject is no longer used as a visible name; the profile starts empty.
+    expect(res.body.data.name).toBe('');
   });
 
   it('non-ASCII name/email claims are stored exactly (UTF-8, not mojibake)', async () => {
