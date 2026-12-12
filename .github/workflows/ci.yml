@@ -121,6 +121,8 @@ jobs:
       # QA audit scripts (audit 2026-12-12 AI-01, AI-02, OPS-06): findings schema, inert issue text, allowed
       # targets and IdP host, Gemini key in a header. Node built-ins only, nothing to install.
       - run: node --test scripts/qa/*.test.mjs
+      # Repository agents (audit 2026-12-12, annex 13): PR reviewer schema and comment, deps update guard and opener.
+      - run: node --test scripts/agents/*.test.mjs
 
   typecheck-frontend:
     runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
