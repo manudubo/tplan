@@ -316,10 +316,11 @@ case "$reg:$want" in
   *) bad "REGISTRATION_ENABLED='$want' must be true or false" "fix .env" ;;
 esac
 
-# Admin console and master realm (OWNER-ADMIN-02). Gate state (resolve_kc_admin_gate; ON by default):
-# off / no-login / unsupported: 403/404 for everyone. on: reachable only with the owner's
-# Tailscale-User-Login header, which `tailscale serve` adds for tailnet users and Funnel traffic
-# must never carry.
+# Admin console and master realm (OWNER-ADMIN-02, A3). The public URL answers 403/404 for them in
+# EVERY gate state, with or without a Tailscale-User-Login header (the forged-header probe runs on
+# every smoke test). Gate state (resolve_kc_admin_gate; ON by default): on = served only on the
+# tailnet-only admin listener (admin_proxy_url, behind `tailscale serve --https=9443`) to the
+# owner's Tailscale-User-Login; off / no-login / unsupported: 404 there too.
 ADMIN_PATHS=("/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master")
 owner_login="${KC_ADMIN_TAILSCALE_LOGIN:-}"; owner_login="${owner_login%%,*}"
 if [ "$PUBLIC_ONLY" = 1 ]; then resolve_kc_admin_gate "${HOST_MODE:-}" ""; fi   # full mode: load_config did it
@@ -345,6 +346,7 @@ if [ "$admin_via" = true ] && [ -n "$forged_done" ]; then
 elif [ "$admin_via" = true ]; then
   note "MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
 fi
+probe_login="${owner_login:-probe@example.invalid}"
 if [ "$admin_via" != true ]; then
   blocked=()
   for path in "${ADMIN_PATHS[@]}"; do
@@ -353,8 +355,10 @@ if [ "$admin_via" != true ]; then
       403|404) ;;
       *) blocked+=("$path=$R_CODE") ;;
     esac
+    fetch "$PUBLIC_BASE$path" -H "Tailscale-User-Login: $probe_login"
+    case "$R_CODE" in 403|404) ;; *) blocked+=("$path with FORGED header=$R_CODE") ;; esac
   done
-  if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
+  if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404), with and without a forged Tailscale-User-Login"
   else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
 elif [ "$PUBLIC_ONLY" = 1 ]; then
   # Run this from OUTSIDE the tailnet (phone on mobile data, Tailscale off): from a tailnet device the
@@ -367,18 +371,35 @@ elif [ "$PUBLIC_ONLY" = 1 ]; then
   if [ "${#leaks[@]}" -eq 0 ]; then good "admin console and master realm: 404 on the public URL without the header AND with a forged Tailscale-User-Login (run from outside the tailnet)"
   else bad "admin console reachable from the public URL: ${leaks[*]}" "if you ran this from a tailnet device or the server itself, repeat from OUTSIDE the tailnet (phone on mobile data, Tailscale off). If it still fails the identity header can be forged: set KC_ADMIN_VIA_TAILSCALE=false, ./scripts/deploy.sh and report it"; fi
 else
-  # On the server a request to the public name goes through the tailnet and may legitimately carry an
-  # identity, so the header-required behaviour is checked on the local proxy, where Funnel is not involved.
-  say "  KC_ADMIN_VIA_TAILSCALE=true: checking the LOCAL proxy $(local_proxy_url) (the public name is not a valid probe from the server)"
+  # Full mode on the server. The public URL and the public proxy must answer 404 even WITH the owner's
+  # identity (A3: no header exception there); the console is served only by the tailnet-only admin
+  # listener, and there only with the owner's identity.
+  say "  KC_ADMIN_VIA_TAILSCALE=true: the public URL and the LOCAL proxy $(local_proxy_url) must refuse the owner's header; the tailnet admin listener $(admin_proxy_url) must require it"
   gate=()
   for path in "${ADMIN_PATHS[@]}"; do
-    fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https'
-    case "$R_CODE" in 403|404) ;; *) gate+=("$path without header=$R_CODE (expected 404)") ;; esac
+    fetch "$PUBLIC_BASE$path" -H "Tailscale-User-Login: $owner_login"
+    case "$R_CODE" in 403|404) ;; *) gate+=("public URL $path with the owner header=$R_CODE (expected 404)") ;; esac
     fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https' -H "Tailscale-User-Login: $owner_login"
-    case "$R_CODE" in 200|301|302|303) ;; *) gate+=("$path with the owner header=$R_CODE (expected 200 or a redirect)") ;; esac
+    case "$R_CODE" in 403|404) ;; *) gate+=("local proxy $path with the owner header=$R_CODE (expected 404)") ;; esac
+    fetch "$(admin_proxy_url)$path" -H "Host: $PUBLIC_HOST:${KC_ADMIN_TAILNET_PORT:-9443}"
+    case "$R_CODE" in 403|404) ;; *) gate+=("admin listener $path without header=$R_CODE (expected 404)") ;; esac
+    fetch "$(admin_proxy_url)$path" -H "Host: $PUBLIC_HOST:${KC_ADMIN_TAILNET_PORT:-9443}" -H "Tailscale-User-Login: $owner_login"
+    case "$R_CODE" in 200|301|302|303) ;; *) gate+=("admin listener $path with the owner header=$R_CODE (expected 200 or a redirect)") ;; esac
   done
-  if [ "${#gate[@]}" -eq 0 ]; then good "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's"
-  else bad "admin gate on the local proxy: ${gate[*]}" "./scripts/deploy.sh --no-build (Caddy reads the generated gate only at start); check KC_ADMIN_TAILSCALE_LOGIN in .env"; fi
+  if [ "${#gate[@]}" -eq 0 ]; then good "admin console and master realm: 404 on the public URL and the local proxy even with the owner's Tailscale-User-Login; on the tailnet admin listener 404 without it, served with it"
+  else bad "admin gate: ${gate[*]}" "./scripts/deploy.sh --no-build (Caddy reads the generated gate only at start); check KC_ADMIN_TAILSCALE_LOGIN in .env, and that \`tailscale serve --https=${KC_ADMIN_TAILNET_PORT:-9443}\` points at $(admin_proxy_url) (never Funnel)"; fi
+  # The console logs in on its realm's FRONTEND URL (authServerUrl), not on KC_HOSTNAME_ADMIN: while the master
+  # realm's issuer is the public URL, the console page loads on the tailnet port and its login hits the public
+  # 404. The fix is the master realm's Frontend URL (docs/security/ola3-infra-runbook.md). A warning, not a
+  # failure: the site and the scripts work either way, only the browser console does not.
+  tailnet_admin="https://$PUBLIC_HOST:${KC_ADMIN_TAILNET_PORT:-9443}/auth"
+  fetch "$(admin_proxy_url)/auth/realms/master/.well-known/openid-configuration" -H "Host: $PUBLIC_HOST:${KC_ADMIN_TAILNET_PORT:-9443}" -H "Tailscale-User-Login: $owner_login"
+  master_iss="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("issuer", ""))' "$T/b" 2>/dev/null || true)"
+  if [ "$master_iss" = "$tailnet_admin/realms/master" ]; then
+    good "master realm issuer is the tailnet admin URL ($tailnet_admin): the console logs in on the tailnet port"
+  else
+    note "master realm issuer is '${master_iss:-unreadable, HTTP $R_CODE}', not $tailnet_admin/realms/master: the browser console cannot log in until the master realm's Frontend URL is $tailnet_admin (docs/security/ola3-infra-runbook.md)"
+  fi
   say "  the PUBLIC side is not proven by this run (see the MANDATORY reminder above)."
 fi
 

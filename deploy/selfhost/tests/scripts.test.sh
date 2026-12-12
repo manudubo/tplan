@@ -441,6 +441,11 @@ grep -q '"127.0.0.1:${KC_ADMIN_PORT:-28081}:8080"' "$HERE/../docker-compose.prod
 grep -q '@kc_admin path /auth/admin /auth/admin/\* /auth/realms/master /auth/realms/master/\*' "$HERE/../caddy/snippets.caddy" \
   && t_ok "snippets.caddy: /auth/admin and the master realm are matched and never proxied" \
   || t_fail "snippets.caddy: /auth/admin and the master realm are matched and never proxied"
+# A3: the tailnet-only admin listener is published on loopback only.
+# shellcheck disable=SC2016  # the literal ${KC_ADMIN_PROXY_PORT...} is the compose text
+grep -q '"127.0.0.1:${KC_ADMIN_PROXY_PORT:-28082}:8081"' "$HERE/../docker-compose.prod.yml" \
+  && t_ok "docker-compose.prod.yml: the tailnet admin listener is published on 127.0.0.1 only" \
+  || t_fail "docker-compose.prod.yml: the tailnet admin listener is published on 127.0.0.1 only"
 
 # --- Open sign-up WITHOUT reCAPTCHA is a supported setup -----------------------------------------
 : > "$TF_LOG"
@@ -951,7 +956,7 @@ import json, sys
 c = json.load(sys.stdin)
 print(" ".join(sorted("%s:%s" % (p.get("host_ip") or "0.0.0.0", p["published"]) for s in c["services"].values() for p in s.get("ports", []))))'
   )"
-  expect_eq "single-host publishes only on 127.0.0.1" "127.0.0.1:28080 127.0.0.1:28081" "$published"
+  expect_eq "single-host publishes only on 127.0.0.1 (proxy, Keycloak, tailnet admin listener)" "127.0.0.1:28080 127.0.0.1:28081 127.0.0.1:28082" "$published"
   # HOST-FE-01: with FRONTEND_MODE=selfhost the proxy is BUILT from the frontend Dockerfile (same services,
   # same ports); in pages mode it stays the stock Caddy image.
   check_compose "single-host selfhost" "backend keycloak postgres proxy " FRONTEND_MODE=selfhost
@@ -969,10 +974,13 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
   ",".join(sorted("%s:%s" % (x.get("host_ip") or "0.0.0.0", x["published"]) for x in p.get("ports", [])))]))'
     )
   }
+  # A3: the proxy also publishes the tailnet-only admin listener, on 127.0.0.1 too.
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
-    "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080" "$(proxy_json FRONTEND_MODE=selfhost)"
+    "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json FRONTEND_MODE=selfhost)"
   expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080" "$(proxy_json)"
+    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
+  expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
+    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -1267,16 +1275,47 @@ kcadm_vars() { # KEY=VAL... -> "<gate state>|<login>|<KC_HOSTNAME_ADMIN_URL>" or
   ) 2>&1
 }
 base_env
-KCU=https://legion-server.tailad4a36.ts.net/auth
+# A3: with the gate on, hostname-admin is the tailnet-only listener (public name, tailnet port), never the public URL.
+KCU=https://legion-server.tailad4a36.ts.net:9443/auth
 expect_eq "admin gate: default (variable unset) is ON but without a login it is closed, no abort" "no-login||http://localhost:28081/auth" "$(kcadm_vars)"
 expect_eq "admin gate: empty variable is the same as unset" "no-login||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=)"
 expect_eq "admin gate: explicit true without a login is closed too (no abort)" "no-login||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=true)"
 expect_eq "admin gate: explicit false is OFF" "off||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=false)"
 expect_eq "admin gate: KC_ADMIN_PORT follows into the closed URL" "no-login||http://localhost:39000/auth" "$(kcadm_vars KC_ADMIN_PORT=39000)"
-expect_eq "admin gate: a login with the variable unset turns it ON (hostname-admin = public URL)" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
+expect_eq "admin gate: a login with the variable unset turns it ON (hostname-admin = tailnet listener)" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_eq "admin gate: explicit true + login is ON" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_eq "admin gate: several logins, a name@provider login" "on|me@example.com,you+x@provider|$KCU" \
   "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider)"
+expect_eq "admin gate: KC_ADMIN_TAILNET_PORT follows into hostname-admin" "on|me@example.com|https://legion-server.tailad4a36.ts.net:9444/auth" \
+  "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=9444)"
+for fp in 443 8443 10000; do
+  expect_has "admin gate: KC_ADMIN_TAILNET_PORT=$fp (a Funnel port) is refused" "a port Tailscale Funnel can open" \
+    "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=$fp)"
+done
+expect_has "admin gate: a non-numeric KC_ADMIN_TAILNET_PORT is refused" "is not a TCP port" \
+  "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=94x3)"
+expect_has "admin gate: a non-numeric KC_ADMIN_PROXY_PORT is refused" "KC_ADMIN_PROXY_PORT '2808x' is not a TCP port" \
+  "$(kcadm_vars KC_ADMIN_PROXY_PORT=2808x)"
+# A3: deploy.sh's port check knows the tailnet admin listener and refuses one port for two settings.
+ports_check() { # KEY=VAL... -> planned ports on one line, then check_port_conflicts output and status
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
+    . "$SCRIPTS/lib/checks.sh"
+    # Stubs for the host probes (called by check_port_conflicts): nothing is listening, nothing is ours yet.
+    # shellcheck disable=SC2317
+    our_published_ports() { :; }; port_in_use() { return 1; }; listening_ports() { :; }
+    load_config >/dev/null 2>&1
+    printf 'planned:%s\n' "$(planned_host_ports | tr '\n' ' ')"
+    check_port_conflicts && echo "ports ok" || echo "ports refused"
+  ) 2>&1
+}
+expect_has "port check: single-host plans the tailnet admin listener port" "planned:28081 28080 28082 " "$(ports_check)"
+expect_has "port check: distinct ports pass" "ports ok" "$(ports_check)"
+expect_has "port check: KC_ADMIN_PROXY_PORT equal to PROXY_PORT is refused" "ports refused" "$(ports_check KC_ADMIN_PROXY_PORT=28080)"
+expect_has "  and says which port" "Port(s) 28080 planned twice" "$(ports_check KC_ADMIN_PROXY_PORT=28080)"
 expect_has "admin gate: a login with false is OFF and says so" "off|me@example.com|http://localhost:28081/auth" \
   "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=false KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_has "admin gate: ...with a warning" "KC_ADMIN_TAILSCALE_LOGIN is set but KC_ADMIN_VIA_TAILSCALE=false" \
@@ -1320,18 +1359,61 @@ kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider >/dev/null
 gate="$(cat "$KC_ADMIN_GATE_DIR/kc-admin.caddy")"
 expect_has "caddy gate ON: header match on the first login" $'\theader Tailscale-User-Login me@example.com' "$gate"
 expect_has "caddy gate ON: header match on the second login" $'\theader Tailscale-User-Login you+x@provider' "$gate"
-expect_has "caddy gate ON: the same paths as the 404 matcher" $'\tpath /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*' "$gate"
+expect_has "caddy gate ON: the admin paths plus the console's static resources" $'\tpath /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/* /auth/resources/*' "$gate"
 # shellcheck disable=SC2016  # literal Caddy placeholder
-expect_eq "caddy gate ON: one handle per login, each proxying to Keycloak" 2 "$(grep -c '^	import keycloak_proxy {\$PUBLIC_HOST}$' <<<"$gate")"
+expect_eq "caddy gate ON: one handle per login, each proxying to Keycloak with the tailnet port" 2 "$(grep -c '^	import keycloak_admin_proxy {\$PUBLIC_HOST} {\$KC_ADMIN_TAILNET_PORT:9443}$' <<<"$gate")"
 hash_on="$(KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider gate_hash)"
 [ -n "$hash_on" ] && [ "$hash_on" != "$hash_off" ] && t_ok "KC_ADMIN_GATE_HASH changes with the gate (recreates the proxy container)" || t_fail "KC_ADMIN_GATE_HASH changes with the gate" "$hash_off / $hash_on"
 kcadm_vars >/dev/null
 expect_has "caddy gate: back to closed rewrites the file" "admin gate no-login" "$(cat "$KC_ADMIN_GATE_DIR/kc-admin.caddy")"
 # Wiring in the static files.
 snip="$(cat "$HERE/../caddy/snippets.caddy")"
-expect_has "snippets.caddy imports the generated gate before the 404" "import /etc/caddy/generated/*.caddy" "$snip"
-case "${snip%%@kc_admin path*}" in *"import /etc/caddy/generated/*.caddy"*) t_ok "snippets.caddy: the gate import precedes the @kc_admin 404 handle" ;; *) t_fail "snippets.caddy: the gate import precedes the @kc_admin 404 handle" ;; esac
-expect_eq "snippets.caddy: identity headers are stripped on the backend and Keycloak proxies" 2 "$(grep -c '^\s*import strip_tailscale_headers' "$HERE/../caddy/snippets.caddy")"
+# A3 (updated: these checks used to pin the generated gate INSIDE keycloak_routes, the public site).
+expect_eq "snippets.caddy imports the generated gate exactly once" 1 "$(grep -c 'import /etc/caddy/generated/\*.caddy' <<<"$snip")"
+kc_routes="$(awk '/^\(keycloak_routes\)/{p=1} p{print} p&&/^}/{exit}' <<<"$snip")"
+case "$kc_routes" in *"generated"*) t_fail "snippets.caddy: keycloak_routes (the public site) never imports the generated gate" ;; *) t_ok "snippets.caddy: keycloak_routes (the public site) never imports the generated gate" ;; esac
+kc_tailnet="$(awk '/^\(kc_admin_tailnet\)/{p=1} p{print} p&&/^}/{exit}' <<<"$snip")"
+case "${kc_tailnet%%respond*}" in *"import /etc/caddy/generated/*.caddy"*) t_ok "snippets.caddy: kc_admin_tailnet imports the gate before its 404" ;; *) t_fail "snippets.caddy: kc_admin_tailnet imports the gate before its 404" "$kc_tailnet" ;; esac
+sh_file="$(cat "$HERE/../caddy/single-host.Caddyfile")"
+expect_eq "single-host.Caddyfile: kc_admin_tailnet is imported once, by the :8081 site" 1 "$(grep -c 'import kc_admin_tailnet' <<<"$sh_file")"
+site80="$(awk '/^:80 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+case "$site80" in *kc_admin_tailnet*) t_fail "single-host.Caddyfile: the public :80 site does not import kc_admin_tailnet" ;; *) t_ok "single-host.Caddyfile: the public :80 site does not import kc_admin_tailnet" ;; esac
+expect_has "single-host.Caddyfile: the :8081 site imports kc_admin_tailnet" "import kc_admin_tailnet" "$(awk '/^:8081 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+for f in subdomains-https subdomains-tunnel; do
+  case "$(cat "$HERE/../caddy/$f.Caddyfile")" in *kc_admin_tailnet*|*generated*) t_fail "$f.Caddyfile: no admin gate" ;; *) t_ok "$f.Caddyfile: no admin gate" ;; esac
+done
+# A3 regression, static (runs without a caddy binary): nothing on a public site can serve the admin paths,
+# whatever header a request carries. The live checks with a real Caddy are below and in frontend-static.test.sh.
+adm_handle="$(awk '/^\thandle @kc_admin \{/{p=1} p{print} p&&/^\t\}/{exit}' <<<"$kc_routes")"
+expect_eq "A3: keycloak_routes answers the admin paths with a bare 404 and nothing else" \
+  $'\thandle @kc_admin {\n\t\trespond "Not found" 404\n\t}' "$adm_handle"
+expect_has "A3: keycloak_routes refuses JAX-RS matrix parameters under /auth (/auth/admin;x/)" \
+  $'@kc_matrix {\n\t\tpath /auth/*\n\t\tpath_regexp kc_matrix ;\n\t}\n\thandle @kc_matrix {\n\t\trespond "Not found" 404\n\t}' "$kc_routes"
+expect_eq "A3: the public @kc_admin matcher is a path matcher only (no header exception)" \
+  "@kc_admin path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*" "$(grep -E '^\s*@kc_admin\b' <<<"$kc_routes" | sed 's/^[[:space:]]*//')"
+for f in snippets.caddy single-host.Caddyfile subdomains-https.Caddyfile subdomains-tunnel.Caddyfile frontend-pages.caddy frontend-selfhost.caddy; do
+  stray="$(grep -n 'Tailscale-User-Login' "$HERE/../caddy/$f" | grep -vE '^[0-9]+:[[:space:]]*#|header_up -Tailscale-User-Login$|request>headers>Tailscale-User-Login delete$' || true)"
+  [ -z "$stray" ] && t_ok "A3: $f reads Tailscale-User-Login nowhere (it only deletes it)" || t_fail "A3: $f reads Tailscale-User-Login nowhere (it only deletes it)" "$stray"
+done
+for f in single-host subdomains-https subdomains-tunnel; do
+  # Every site block but the tailnet-only :8081 one is public.
+  pub="$(awk '/^[^#[:space:](].*\{$/ && $0 != "{" {site=$0} site!="" && site!=":8081 {" {print} /^}$/{site=""}' "$HERE/../caddy/$f.Caddyfile")"
+  case "$pub" in *_routes*) ;; *) t_fail "A3: the public sites of $f.Caddyfile were found (test parser)" "$pub" ;; esac
+  case "$pub" in *kc_admin_tailnet*|*keycloak_admin_proxy*|*generated*) t_fail "A3: no public site of $f.Caddyfile imports the admin gate or the admin upstream" "$pub" ;;
+    *) t_ok "A3: no public site of $f.Caddyfile imports the admin gate or the admin upstream" ;; esac
+done
+site8081="$(awk '/^:8081 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+expect_eq "A3: the :8081 site imports only the log, the header hiding and the tailnet gate" \
+  "import access_log|import hide_server|import kc_admin_tailnet" "$(grep -E '^\s*import ' <<<"$site8081" | sed 's/^[[:space:]]*//' | paste -sd'|' -)"
+expect_eq "A3: keycloak_admin_proxy is only defined in snippets.caddy, never imported there" 0 "$(grep -c 'import keycloak_admin_proxy' <<<"$snip")"
+gate_on_txt="$(KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN=me@example.com bash -c '. "$1/lib/common.sh" && kc_admin_gate_content' _ "$SCRIPTS")"
+case "$gate_on_txt" in *"import keycloak_proxy "*) t_fail "A3: the generated gate uses the admin upstream, not the public one" "$gate_on_txt" ;;
+  *) t_ok "A3: the generated gate uses the admin upstream, not the public one" ;; esac
+grep -A6 '^  proxy-public:' "$HERE/../docker-compose.prod.yml" | grep -q '8081' \
+  && t_fail "A3: proxy-public (0.0.0.0:80/443) never publishes the admin listener" \
+  || t_ok "A3: proxy-public (0.0.0.0:80/443) never publishes the admin listener"
+expect_eq "A3: every published :8081 is bound to 127.0.0.1" "" "$(grep -E ':8081"' "$HERE/../docker-compose.prod.yml" | grep -v '"127.0.0.1:' || true)"
+expect_eq "snippets.caddy: identity headers are stripped on the backend, Keycloak and admin proxies" 3 "$(grep -c '^\s*import strip_tailscale_headers' "$HERE/../caddy/snippets.caddy")"
 for hname in User-Login User-Name User-Profile-Pic Headers-Info; do
   expect_has "snippets.caddy strips Tailscale-$hname" "header_up -Tailscale-$hname" "$snip"
 done
@@ -1347,6 +1429,7 @@ expect_eq ".env.example: KC_ADMIN_TAILSCALE_LOGIN is empty by default" 1 "$(grep
 expect_has "deploy.sh reports the tailnet console setting" "Admin console from the tailnet" "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "deploy.sh warns for no-login/unsupported" "kc_admin_gate_warnings" "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "status.sh warns for no-login/unsupported" "kc_admin_gate_warnings" "$(cat "$SCRIPTS/status.sh")"
+expect_has "status.sh (gate on) checks the public proxy refuses the owner's identity (A3)" "404 for the admin console even with the owner's identity" "$(cat "$SCRIPTS/status.sh")"
 if docker compose version >/dev/null 2>&1; then
   for on in false true; do
     kcenv="$(
@@ -1358,7 +1441,7 @@ if docker compose version >/dev/null 2>&1; then
 import json, sys
 c = json.load(sys.stdin)["services"]
 print(c["keycloak"]["environment"]["KC_HOSTNAME_ADMIN"], bool(c["proxy"]["environment"]["KC_ADMIN_GATE_HASH"]))')"
-    if [ "$on" = true ]; then expect_eq "compose config ON: KC_HOSTNAME_ADMIN is the public URL" "$KCU True" "$kcenv"
+    if [ "$on" = true ]; then expect_eq "compose config ON: KC_HOSTNAME_ADMIN is the tailnet listener URL" "$KCU True" "$kcenv"
     else expect_eq "compose config OFF: KC_HOSTNAME_ADMIN is the loopback URL" "http://localhost:28081/auth True" "$kcenv"; fi
   done
 fi
@@ -1373,7 +1456,8 @@ name = sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        body = ("%s %s tsl=%s tsn=%s\n" % (name, self.path, self.headers.get("Tailscale-User-Login"), self.headers.get("Tailscale-User-Name"))).encode()
+        body = ("%s %s tsl=%s tsn=%s xfh=%s xfp=%s\n" % (name, self.path, self.headers.get("Tailscale-User-Login"), self.headers.get("Tailscale-User-Name"),
+                 self.headers.get("X-Forwarded-Host"), self.headers.get("X-Forwarded-Port"))).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 s = ThreadingHTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(s.server_port)); s.serve_forever()
@@ -1381,7 +1465,11 @@ PY
   python3 -I "$CG/echo.py" "$CG/kc.port" keycloak & kc_pid=$!
   python3 -I "$CG/echo.py" "$CG/be.port" backend & be_pid=$!
   for _ in $(seq 50); do [ -s "$CG/kc.port" ] && [ -s "$CG/be.port" ] && break; sleep 0.1; done
-  KCP="$(cat "$CG/kc.port")"; BEP="$(cat "$CG/be.port")"; LP=$((KCP + 1))
+  KCP="$(cat "$CG/kc.port")"; BEP="$(cat "$CG/be.port")"
+  # Ports for the public site and the tailnet admin listener from the kernel, not KCP+1/+2 (a port next to an
+  # ephemeral one may already be taken by another process, and then the probes talk to it).
+  cg_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  LP="$(cg_port)"; AP="$(cg_port)"; [ "$AP" != "$LP" ] || AP="$(cg_port)"
   caddy_pid=""
   cu() { curl -s -o "$CG/body" -w '%{http_code}' --max-time 5 "$@"; }
   for mode in off on; do
@@ -1394,25 +1482,36 @@ PY
     fi
     sed -e "s#/etc/caddy/generated#$CG/gen#" -e "s#keycloak:8080#127.0.0.1:$KCP#" -e "s#backend:8787#127.0.0.1:$BEP#g" "$HERE/../caddy/snippets.caddy" > "$CG/snippets.caddy"
     cp "$HERE/../caddy/frontend-pages.caddy" "$CG/frontend-pages.caddy"
-    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
+    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" -e "s#^:8081 {#:$AP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
     PUBLIC_HOST=x.ts.net "$cb" adapt --config "$CG/Caddyfile" --adapter caddyfile >/dev/null 2>"$CG/adapt.err" \
       && t_ok "caddy adapt ($mode): snippets + generated gate parse" || t_fail "caddy adapt ($mode)" "$(head -3 "$CG/adapt.err")"
     PUBLIC_HOST=x.ts.net "$cb" run --config "$CG/Caddyfile" --adapter caddyfile >"$CG/caddy.log" 2>&1 & caddy_pid=$!
     for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$LP/x" && break; sleep 0.2; done
-    P="http://127.0.0.1:$LP"
+    P="http://127.0.0.1:$LP"; A="http://127.0.0.1:$AP"
+    # A3 (updated: "caddy ON: owner header on /auth/admin/ = 200" on the PUBLIC site pinned the old
+    # header exception). The public site is 404 for the admin paths in both modes, header or not.
+    expect_eq "caddy $mode: public /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
+    expect_eq "caddy $mode: public /auth/admin/ WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
+    expect_eq "caddy $mode: public master realm WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+    expect_eq "caddy $mode: public admin API WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/realms/japan-trip/users")"
+    expect_eq "caddy $mode: public admin console behind a matrix parameter WITH the owner header = 404" 404 "$(cu --path-as-is -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin;x/master/console/")"
+    expect_eq "caddy $mode: tailnet listener, a non-admin path = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/japan-trip/.well-known/openid-configuration")"
+    expect_eq "caddy $mode: tailnet listener, anything else = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/api/health")"
     if [ "$mode" = off ]; then
-      expect_eq "caddy OFF: /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
-      expect_eq "caddy OFF: /auth/admin/ WITH the owner header = still 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
-      expect_eq "caddy OFF: master realm with the header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy OFF: tailnet listener /auth/admin/ no header = 404" 404 "$(cu "$A/auth/admin/")"
+      expect_eq "caddy OFF: tailnet listener /auth/admin/ WITH the owner header = still 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/admin/")"
+      expect_eq "caddy OFF: tailnet listener master realm with the header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
     else
-      expect_eq "caddy ON: /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
-      expect_eq "caddy ON: master realm no header = 404" 404 "$(cu "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
-      expect_eq "caddy ON: another login = 404" 404 "$(cu -H 'Tailscale-User-Login: evil@example.com' "$P/auth/admin/")"
-      expect_eq "caddy ON: an extension of the login = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com.evil' "$P/auth/admin/master/console/")"
-      expect_eq "caddy ON: owner header on /auth/admin/ = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener /auth/admin/ no header = 404" 404 "$(cu "$A/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener master realm no header = 404" 404 "$(cu "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy ON: tailnet listener, another login = 404" 404 "$(cu -H 'Tailscale-User-Login: evil@example.com' "$A/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener, an extension of the login = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com.evil' "$A/auth/admin/master/console/")"
+      expect_eq "caddy ON: tailnet listener, owner header on /auth/admin/ = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/admin/")"
       expect_has "caddy ON: Keycloak never sees the identity header" "tsl=None" "$(cat "$CG/body")"
-      expect_eq "caddy ON: owner header on the master realm = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
-      expect_eq "caddy ON: the second owner login = 200" 200 "$(cu -H 'Tailscale-User-Login: you+x@provider' "$P/auth/admin/")"
+      expect_has "caddy ON: Keycloak sees the public name and the tailnet port (hostname-admin)" "xfh=x.ts.net xfp=9443" "$(cat "$CG/body")"
+      expect_eq "caddy ON: tailnet listener, owner header on the master realm = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy ON: tailnet listener, owner header on the console resources = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/resources/v1/admin/keycloak.v2/x.js")"
+      expect_eq "caddy ON: tailnet listener, the second owner login = 200" 200 "$(cu -H 'Tailscale-User-Login: you+x@provider' "$A/auth/admin/")"
     fi
     expect_eq "caddy $mode: the japan-trip realm is still public" 200 "$(cu "$P/auth/realms/japan-trip/.well-known/openid-configuration")"
     cu -H 'Tailscale-User-Login: me@example.com' -H 'Tailscale-User-Name: Me' "$P/auth/realms/japan-trip/x" >/dev/null
@@ -1451,7 +1550,7 @@ smoke() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SM/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
-    PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+    PROXY_PORT="$SP" KC_ADMIN_PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 }
 smoke_fails() { # name flag expected-text [VAR=value...]
   local name="$1" flag="$2" want="$3"; shift 3
@@ -1493,7 +1592,9 @@ smoke_fails "the admin console reachable publicly" admin_open "reachable on the 
 ON_VARS=(KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test)
 smoke kc_gated -- "${ON_VARS[@]}"
 expect_eq "smoke ON (server): healthy gate passes" 0 "$rc"
-expect_has "  header-required behaviour is checked on the LOCAL proxy" "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's" "$out"
+expect_has "  public URL and local proxy refuse the owner header; the tailnet listener requires it (A3)" "admin console and master realm: 404 on the public URL and the local proxy even with the owner's Tailscale-User-Login; on the tailnet admin listener 404 without it, served with it" "$out"
+expect_has "  the tailnet listener is probed with the public name and the tailnet port" "Host: smoke.example.test:9443" "$(cat "$SM/curl.log")"
+expect_has "  the master realm issuer is checked on the tailnet port" "master realm issuer is the tailnet admin URL (https://smoke.example.test:9443/auth)" "$out"
 expect_has "  the owner is told the exact external spoof test" "KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test PUBLIC_HOST=smoke.example.test ./scripts/smoke.sh --public-only" "$out"
 expect_has "  as a fixed WARN, mandatory until run" "[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet" "$out"
 smoke kc_gated -- KC_ADMIN_VIA_TAILSCALE= KC_ADMIN_TAILSCALE_LOGIN=owner@example.test
@@ -1501,6 +1602,12 @@ expect_eq "smoke default-on (variable empty) + login: gate checks pass" 0 "$rc"
 expect_has "  the mandatory WARN is there too" "MANDATORY until you have run it" "$out"
 smoke_fails "ON (server): console open without the header" "admin_open" "without header=200 (expected 404)" "${ON_VARS[@]}"
 smoke_fails "ON (server): the owner header is refused" "gate_denies_owner" "with the owner header=404" "${ON_VARS[@]}"
+smoke_fails "ON (server): the public proxy honours the owner header (pre-A3 behaviour)" "public_gate" "local proxy /auth/admin/ with the owner header=200 (expected 404)" "${ON_VARS[@]}"
+smoke_fails "ON (server): a forged header works on the public URL" "spoof_accepted" "public URL /auth/admin/ with the owner header=200 (expected 404)" "${ON_VARS[@]}"
+smoke_fails "OFF: a forged header works on the public URL" "spoof_accepted" "/auth/admin/ with FORGED header=200" KC_ADMIN_TAILSCALE_LOGIN=owner@example.test
+smoke kc_gated master_iss_public -- "${ON_VARS[@]}"
+expect_eq "smoke ON: master realm Frontend URL not set is a warning, not a failure" 0 "$rc"
+expect_has "  and says what to set" "the browser console cannot log in until the master realm's Frontend URL is https://smoke.example.test:9443/auth" "$out"
 smoke kc_gated -- KC_ADMIN_VIA_TAILSCALE=
 expect_eq "smoke default-on without a login does not fail (console closed)" 0 "$rc"
 expect_has "  but warns that the login is missing" "KC_ADMIN_TAILSCALE_LOGIN is empty: the console stays CLOSED for everyone" "$out"
@@ -1573,10 +1680,11 @@ expect_has "  keeps the usual message" "public http://127.0.0.1:$SP/api/health/r
 expect_eq "  and each of the 2 public health checks tried exactly 3 times (2 retries each)" 6 "$(hits /api/health/ready)"
 fake_reset; pub transient=99 -- KC_ADMIN_VIA_TAILSCALE=false SMOKE_MAX_RETRIES=1
 expect_eq "smoke retry: the per-run cap limits the retries (1 retry in all, the next check gets one attempt)" 3 "$(hits /api/health/ready)"
+# 2 requests, not 1: smoke.sh asks each admin path once without and once with a forged Tailscale-User-Login (A3).
 fake_reset; pub -- KC_ADMIN_VIA_TAILSCALE=false
-expect_eq "smoke retry: a real 404 is never retried" 1 "$(hits /auth/admin/)"
+expect_eq "smoke retry: a real 404 is never retried (one request without, one with the forged header)" 2 "$(hits /auth/admin/)"
 fake_reset; pub admin_open -- KC_ADMIN_VIA_TAILSCALE=false
-expect_eq "smoke retry: a real 200 where 404 is expected is not retried either" 1 "$(hits /auth/admin/)"
+expect_eq "smoke retry: a real 200 where 404 is expected is not retried either" 2 "$(hits /auth/admin/)"
 fake_reset; smoke transient=2 --
 expect_eq "smoke retry: full mode with a flaky local proxy passes" 0 "$rc"
 expect_has "  reports the retries" "(after 2 retries)" "$out"

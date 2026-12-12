@@ -32,6 +32,8 @@ x-proxy: &proxy
     # Hash of caddy/generated/kc-admin.caddy (scripts/lib/common.sh): Caddy reads its
     # snippets only at start, so a changed admin gate must recreate this container.
     KC_ADMIN_GATE_HASH: ${KC_ADMIN_GATE_HASH:-}
+    # Port of `tailscale serve` for the tailnet-only admin listener (A3): Keycloak must see it.
+    KC_ADMIN_TAILNET_PORT: ${KC_ADMIN_TAILNET_PORT:-9443}
   volumes:
     - ./caddy:/etc/caddy:ro
     - caddy_data:/data
@@ -219,9 +221,10 @@ services:
       # Public URL (issuer, login pages, emails), path included.
       KC_HOSTNAME: ${KC_PUBLIC_URL:?run via scripts/compose.sh}
       # Admin console base URL. Default http://localhost:KC_ADMIN_PORT/auth (OFF); with
-      # KC_ADMIN_VIA_TAILSCALE=true it is the public URL, so the console page, its
-      # login and the 3p-cookies iframe all use ONE origin (OWNER-ADMIN-02).
-      # Scripts keep using the 127.0.0.1 port below.
+      # KC_ADMIN_VIA_TAILSCALE=true it is the tailnet-only listener,
+      # https://PUBLIC_HOST:KC_ADMIN_TAILNET_PORT/auth (A3), so the console page, its
+      # login and the 3p-cookies iframe all use ONE origin that Funnel never serves
+      # (OWNER-ADMIN-02). Scripts keep using the 127.0.0.1 port below.
       KC_HOSTNAME_ADMIN: ${KC_HOSTNAME_ADMIN_URL:?run via scripts/compose.sh}
       # TLS ends at the proxy; trust its X-Forwarded-* (only the proxy and
       # 127.0.0.1 can reach this container).
@@ -258,6 +261,9 @@ services:
     profiles: [local-proxy]
     ports:
       - "127.0.0.1:${PROXY_PORT:-28080}:80"
+      # Tailnet-only admin listener (Caddy :8081, A3): loopback only, reached through
+      # `tailscale serve --https=9443`, never Funnel. 404 for everything unless the gate is on.
+      - "127.0.0.1:${KC_ADMIN_PROXY_PORT:-28082}:8081"
 
   # INGRESS=caddy: public 80/443 with automatic Let's Encrypt certificates.
   proxy-public:

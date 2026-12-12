@@ -5,7 +5,7 @@
 
 Binds a free port on 127.0.0.1, writes it to PORT_FILE and answers every request with a small JSON
 document naming itself (header X-Upstream: NAME) and echoing what the proxy forwarded: path, method,
-Host, X-Forwarded-Proto/-For and Tailscale-User-Login ("tsl", must always be empty behind the proxy). Special cases:
+Host, X-Forwarded-Proto/-Host/-Port/-For and Tailscale-User-Login ("tsl", must always be empty behind the proxy). Special cases:
 
     /api/missing              404 JSON (an upstream 404 must reach the client untouched)
     /internal/signup-gate     200, and the call is appended to LOG_FILE (the sign-up gate was asked)
@@ -35,6 +35,7 @@ class Handler(BaseHTTPRequestHandler):
             "host": self.headers.get("Host", ""),
             "xfp": self.headers.get("X-Forwarded-Proto", ""),
             "xfh": self.headers.get("X-Forwarded-Host", ""),
+            "xfport": self.headers.get("X-Forwarded-Port", ""),
             "xff": self.headers.get("X-Forwarded-For", ""),
             "tsl": self.headers.get("Tailscale-User-Login", ""),
         }).encode()

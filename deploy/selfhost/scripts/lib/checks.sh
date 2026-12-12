@@ -34,13 +34,19 @@ planned_host_ports() {
   echo "$KC_ADMIN_PORT"
   case "$COMPOSE_PROFILES" in
     *public-proxy*) echo 80; echo 443 ;;
-    *local-proxy*) echo "$PROXY_PORT" ;;
+    *local-proxy*) echo "$PROXY_PORT"; echo "$KC_ADMIN_PROXY_PORT" ;;
   esac
 }
 
 # Fail when a planned port is taken by something that is not this stack.
 check_port_conflicts() {
-  local port ours conflicts=0
+  local port ours dup conflicts=0
+  # Two settings on one port (e.g. KC_ADMIN_PROXY_PORT = PROXY_PORT): compose would fail half-way.
+  dup="$(planned_host_ports | sort | uniq -d | tr '\n' ' ')"
+  if [ -n "$dup" ]; then
+    fail "Port(s) ${dup% } planned twice: PROXY_PORT, KC_ADMIN_PORT and KC_ADMIN_PROXY_PORT must all differ."
+    return 1
+  fi
   ours="$(our_published_ports)"
   for port in $(planned_host_ports); do
     if printf '%s\n' "$ours" | grep -qx "$port"; then
@@ -52,7 +58,7 @@ check_port_conflicts() {
     fi
   done
   if [ "$conflicts" = 1 ]; then
-    say "  Pick free ports in .env (PROXY_PORT, KC_ADMIN_PORT). Used ports: $(listening_ports | cut -f1 | tr '\n' ' ')"
+    say "  Pick free ports in .env (PROXY_PORT, KC_ADMIN_PORT, KC_ADMIN_PROXY_PORT). Used ports: $(listening_ports | cut -f1 | tr '\n' ' ')"
     return 1
   fi
   return 0
