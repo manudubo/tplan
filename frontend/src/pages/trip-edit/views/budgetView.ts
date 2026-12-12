@@ -13,7 +13,7 @@
 
 import { formatDay, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
 import '@/styles/budget.css';
-import { ApiError } from '@/api/client';
+import { saveErrorText } from '@/modules/serverIssues';
 import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
 import {
   formatAmountInput,
@@ -75,13 +75,13 @@ const PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = lazyMessages<Parse
   not_positive: 'editor.budget.parse.positive',
 });
 
+/** A failed budget call: the shared 422 translation (FP-15) and the budget's own sentences for 404 and 429. */
 function serverMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 422 && err.issues.length > 0 && activeLocale() === 'en') return err.issues.map((i) => i.message).join(' ');
-    if (err.status === 404) return tr('editor.budget.err404');
-    if (err.status === 429) return tr('editor.budget.err429');
-  }
-  return genericSaveError();
+  return saveErrorText(err, {
+    invalid: (details) => `${details}.`,
+    status: { 404: tr('editor.budget.err404'), 429: tr('editor.budget.err429') },
+    other: genericSaveError(),
+  });
 }
 
 export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): MountedView {

@@ -124,6 +124,10 @@ describe('editor views in Spanish', () => {
     expect(genericSaveError()).toBe('No se pudo guardar. Revisá tu conexión e intentá de nuevo.');
     const msg = saveErrorMessage(new ApiError(422, 'validation_error', 'Server text', [{ path: 'name', message: 'Server text' }]));
     expect(msg).not.toContain('Server text');
+    const coded = new ApiError(422, 'validation_error', 'x', [
+      { path: 'name', code: 'too_small', params: { minimum: 1, type: 'string' }, message: 'String must contain at least 1 character(s)' },
+    ]);
+    expect(saveErrorMessage(coded)).toBe('Revisá el formulario: Completá este campo.');
     expect(inviteErrorText(429)).toBe('Enviaste muchas invitaciones. Esperá un rato e intentá de nuevo.');
     expect(inviteSentText()).toContain('Invitación guardada');
     expect(deleteTripErrorMessage(new ApiError(409, 'conflict', 'x'))).toBe('El viaje se estaba modificando en ese mismo momento. Intentá de nuevo.');
@@ -164,8 +168,8 @@ describe('editor in English is unchanged', () => {
     expect(genericSaveError()).toBe('Could not save. Check your connection and try again.');
   });
 
-  it('shows the server 422 details in English only', () => {
-    const err = new ApiError(422, 'validation_error', 'x', [{ path: 'name', message: 'Name is too long' }]);
-    expect(saveErrorMessage(err)).toContain('Name is too long');
+  it('shows the server 422 details translated by code, never the server text (FP-15)', () => {
+    const err = new ApiError(422, 'validation_error', 'x', [{ path: 'name', code: 'too_big', params: { maximum: 255, type: 'string' }, message: 'Name is too long' }]);
+    expect(saveErrorMessage(err)).toBe('Please check the form: Keep it under 255 characters.');
   });
 });

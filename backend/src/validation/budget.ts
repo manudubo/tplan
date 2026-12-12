@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EXPENSE_CATEGORIES, EXPENSE_KINDS } from '../db/schema';
+import { rule } from './issues';
 
 /**
  * Current ISO 4217 alphabetic codes the budget accepts (no funds, metals or retired codes such as
@@ -41,7 +42,7 @@ export const currencyCode = z
     z
       .string()
       .regex(/^[A-Z]{3}$/, 'must be an ISO 4217 currency code (three letters)')
-      .refine((c) => KNOWN.has(c), 'unknown currency code'),
+      .refine((c) => KNOWN.has(c), { message: 'unknown currency code', params: rule('unknown_currency') }),
   );
 
 const text = () => z.string().regex(/^[^\u0000]*$/, 'must not contain NUL characters');
@@ -50,7 +51,7 @@ const isoDate = () =>
   z
     .string()
     .date()
-    .refine((d) => !d.startsWith('0000-'), 'year must be 0001 or later');
+    .refine((d) => !d.startsWith('0000-'), { message: 'year must be 0001 or later', params: rule('year_min') });
 
 const ExpenseFields = z.object({
   kind: z.enum(EXPENSE_KINDS),
@@ -71,6 +72,7 @@ export const UpdateExpenseSchema = ExpenseFields.partial().superRefine((data, ct
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: 'Request body must include at least one field to update',
+      params: rule('empty_patch'),
     });
   }
 });

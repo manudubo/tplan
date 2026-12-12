@@ -2,13 +2,15 @@ import { zValidator as baseZValidator } from '@hono/zod-validator';
 import type { ValidationTargets } from 'hono';
 import type { ZodSchema } from 'zod';
 import { setValidationIssues, toLoggedIssues } from '../middleware/request-context';
+import { fromZodIssue, type ApiIssue } from './issues';
 
 /** Body returned when a request fails schema validation. */
 export interface ValidationErrorResponse {
   success: false;
   error: 'Validation failed';
   code: 'validation_error';
-  issues: { path: string; message: string }[];
+  /** Each with a stable `code` and its `params` to translate; `message` is English, kept for older clients (FP-15). */
+  issues: ApiIssue[];
 }
 
 /**
@@ -16,7 +18,7 @@ export interface ValidationErrorResponse {
  * validation failures with 422 Unprocessable Entity (the request is
  * well-formed JSON but semantically invalid — e.g. start after end, lat out
  * of range, or an empty PATCH) instead of the library's default 400, plus a
- * flat `issues` list a form can map onto its fields.
+ * flat `issues` list a form can map onto its fields and translate by `code`.
  */
 export function zValidator<T extends ZodSchema, Target extends keyof ValidationTargets>(
   target: Target,
@@ -28,10 +30,7 @@ export function zValidator<T extends ZodSchema, Target extends keyof ValidationT
         success: false,
         error: 'Validation failed',
         code: 'validation_error',
-        issues: result.error.issues.map((issue) => ({
-          path: issue.path.join('.'),
-          message: issue.message,
-        })),
+        issues: result.error.issues.map(fromZodIssue),
       };
       setValidationIssues(c, toLoggedIssues(result.error.issues));
       return c.json(body, 422);

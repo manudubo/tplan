@@ -10,6 +10,7 @@ import { addDays, daysBetween, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { formatDay, plural, t } from '@/i18n';
+import { fieldErrorsFromIssues, type ServerIssue } from '@/modules/serverIssues';
 
 // One ordering for the editor and the viewers: modules/destinationOrder.ts.
 export { isUndatedDestination, sortDestinationsChronologically, findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
@@ -502,31 +503,38 @@ const SERVER_FIELD: Record<string, TripFormField> = {
 };
 
 /**
- * Plain-language field messages for the `issues` of a 422 from POST/PATCH /trips. Issues whose
+ * Plain-language field messages for the `issues` of a 422 from POST/PATCH /trips, read by code and params through
+ * the shared translator (modules/serverIssues.ts, FP-15): never by the English text of the message. Issues whose
  * path is not a field of this form are dropped, so an empty result means "nothing to point at".
  */
-export function mapServerIssues(issues: ReadonlyArray<{ path: string; message: string }> | undefined): FieldErrors<TripFormField> {
-  const out: FieldErrors<TripFormField> = {};
-  for (const issue of issues ?? []) {
-    const field = SERVER_FIELD[issue.path];
-    if (!field || out[field]) continue;
-    const m = String(issue.message).toLowerCase();
-    if (field === 'name') {
-      out.name = m.includes('at least 1') ? t('validation.nameRequired')
-        : m.includes('at most') ? t('validation.nameTooLong', { max: LIMITS.tripName })
-          : m.includes('nul') ? t('validation.nameNul')
-            : t('validation.nameCheck');
-    } else if (field === 'start_date' || field === 'end_date') {
-      out[field] = m.includes('on or after') ? t('validation.endBeforeStart')
-        : m.includes('year') ? yearMessage()
-          : t(field === 'start_date' ? 'validation.startInvalid' : 'validation.endInvalid');
-    } else if (field === 'cover') {
-      out.cover = m.includes('at most') ? t('editor.v.maxChars', { max: TEXT_LIMITS.url }) : t('validation.coverScheme');
-    } else {
-      out.description = m.includes('at most') ? t('editor.v.maxChars', { max: TEXT_LIMITS.description }) : t('validation.descriptionNul');
-    }
+export function mapServerIssues(issues: readonly ServerIssue[] | undefined): FieldErrors<TripFormField> {
+  return fieldErrorsFromIssues(issues, SERVER_FIELD, tripFieldText);
+}
+
+/** The trip form's own wording for the codes its fields can get; null keeps the shared text. */
+function tripFieldText(field: TripFormField, issue: ServerIssue): string | null {
+  const max = typeof issue.params?.['maximum'] === 'number' ? (issue.params['maximum'] as number) : null;
+  switch (field) {
+    case 'name':
+      if (issue.code === 'too_small') return t('validation.nameRequired');
+      if (issue.code === 'too_big') return t('validation.nameTooLong', { max: max ?? LIMITS.tripName });
+      if (issue.code === 'invalid_string') return t('validation.nameNul'); // the name's only pattern is "no NUL"
+      return t('validation.nameCheck');
+    case 'start_date':
+    case 'end_date':
+      if (issue.code === 'date_order') return t('validation.endBeforeStart');
+      if (issue.code === 'date_conflict') return null; // the trip's dates against its stops: the shared text
+      if (issue.code === 'year_min') return yearMessage();
+      return t(field === 'start_date' ? 'validation.startInvalid' : 'validation.endInvalid');
+    case 'cover':
+      if (issue.code === 'too_big') return t('editor.v.maxChars', { max: max ?? TEXT_LIMITS.url });
+      return t('validation.coverScheme');
+    case 'description':
+      if (issue.code === 'too_big') return t('editor.v.maxChars', { max: max ?? TEXT_LIMITS.description });
+      return t('validation.descriptionNul');
+    default:
+      return null;
   }
-  return out;
 }
 
 export function validateDestinationFields(f: {

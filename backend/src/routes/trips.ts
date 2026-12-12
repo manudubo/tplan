@@ -93,6 +93,7 @@ import {
   ProposeTransferSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
+import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
@@ -1013,7 +1014,7 @@ tripsRoute.post(
           success: false,
           error: 'Validation failed',
           code: 'validation_error',
-          issues: [{ path: 'target_day_id', message: 'Must be a different day than the current one' }],
+          issues: [apiIssue('target_day_id', 'same_day', 'Must be a different day than the current one')],
         },
         422,
       );
@@ -1173,12 +1174,12 @@ const TRANSIT_NOT_FOUND = 'Transit not found';
 const withoutReference = withoutOwnerFields;
 
 /** 422 in the validation-error shape, so the editor can show it next to the field. */
-function transitInvalid(path: string, message: string) {
+function transitInvalid(path: string, code: RuleCode, message: string, params?: IssueParams) {
   return {
     success: false as const,
     error: 'Validation failed',
     code: 'validation_error' as const,
-    issues: [{ path, message }],
+    issues: [apiIssue(path, code, message, params)],
   };
 }
 
@@ -1222,7 +1223,7 @@ tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), as
   const access = await resolveTrip(db, tripId, userId, 'edit_content');
   if ('error' in access) return denied(c, access, 'Trip not found');
   if (!(await stopsBelongToTrip(db, tripId, [body.from_destination_id, body.to_destination_id]))) {
-    return c.json(transitInvalid('from_destination_id', 'both stops must belong to this trip'), 422);
+    return c.json(transitInvalid('from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip'), 422);
   }
 
   const owner = can(access.role, 'owner_data');
@@ -1258,11 +1259,11 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const fromId = body.from_destination_id ?? current.from_destination_id;
   const toId = body.to_destination_id ?? current.to_destination_id;
   if (fromId === toId) {
-    return c.json(transitInvalid('to_destination_id', 'a leg must connect two different stops'), 422);
+    return c.json(transitInvalid('to_destination_id', 'same_stop', 'a leg must connect two different stops'), 422);
   }
   const moved = [body.from_destination_id, body.to_destination_id].filter((id): id is number => id !== undefined);
   if (moved.length > 0 && !(await stopsBelongToTrip(db, tripId, moved))) {
-    return c.json(transitInvalid('from_destination_id', 'both stops must belong to this trip'), 422);
+    return c.json(transitInvalid('from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip'), 422);
   }
 
   // Stored times read back with a space; the schema normalises input to 'T'. Compare on one format.
@@ -1270,7 +1271,7 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const departAt = body.depart_at !== undefined ? body.depart_at : stored(current.depart_at);
   const arriveAt = body.arrive_at !== undefined ? body.arrive_at : stored(current.arrive_at);
   if (departAt && arriveAt && arriveAt < departAt) {
-    return c.json(transitInvalid('arrive_at', 'arrive_at must be on or after depart_at'), 422);
+    return c.json(transitInvalid('arrive_at', 'date_order', 'arrive_at must be on or after depart_at', { start: 'depart_at', end: 'arrive_at' }), 422);
   }
 
   // COLLAB-02: a save says which version of the leg it saw (If-Match); a different one is somebody else's change.

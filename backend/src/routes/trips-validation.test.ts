@@ -174,7 +174,9 @@ describe('date order over HTTP (BIZ-06)', () => {
     const res = await send('POST', '/api/trips', { name: 'T', start_date: '2026-03-24', end_date: '2026-02-22' });
     expect(res.status).toBe(422);
     const body = (await res.json()) as ErrorBody;
-    expect(body.issues).toEqual([{ path: 'end_date', message: 'end_date must be on or after start_date' }]);
+    expect(body.issues).toEqual([
+      { path: 'end_date', code: 'date_order', params: { start: 'start_date', end: 'end_date' }, message: 'end_date must be on or after start_date' },
+    ]);
     expect(db.createTrip).not.toHaveBeenCalled();
   });
 

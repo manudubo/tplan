@@ -115,7 +115,7 @@ describe.each(['pg', 'neon'] as const)('cross-phase on the %s driver', (driver) 
         body: { date: '2026-03-06' },
       });
       expect(r.status).toBe(422);
-      expect(r.body.issues).toEqual([{ path: 'date', message: r.body.error }]);
+      expect(r.body.issues).toEqual([{ path: 'date', code: 'date_conflict', message: r.body.error }]);
       expect((await req('GET', `/api/public/trips/${slug}`)).text).toBe(pubBefore);
     });
 

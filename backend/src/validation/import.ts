@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rule, type IssueParams, type RuleCode } from './issues';
 import {
   CreateActivitySchema,
   CreateDaySchema,
@@ -58,8 +59,8 @@ const Base = TripFields.pick({
  * path before anything is written.
  */
 function coherence(draft: z.infer<typeof Base>, ctx: z.RefinementCtx): void {
-  const issue = (path: (string | number)[], message: string) =>
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  const issue = (path: (string | number)[], message: string, code: RuleCode, params?: IssueParams) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message, params: rule(code, params) });
 
   let totalDays = 0;
   let totalActivities = 0;
@@ -67,10 +68,10 @@ function coherence(draft: z.infer<typeof Base>, ctx: z.RefinementCtx): void {
 
   draft.destinations.forEach((dest, i) => {
     if (dest.start_date && draft.start_date && dest.start_date < draft.start_date) {
-      issue(['destinations', i, 'start_date'], 'start_date must not be before the trip start');
+      issue(['destinations', i, 'start_date'], 'start_date must not be before the trip start', 'before_trip');
     }
     if (dest.end_date && draft.end_date && dest.end_date > draft.end_date) {
-      issue(['destinations', i, 'end_date'], 'end_date must not be after the trip end');
+      issue(['destinations', i, 'end_date'], 'end_date must not be after the trip end', 'after_trip');
     }
     if (dest.start_date && dest.end_date) spans.push({ i, start: dest.start_date, end: dest.end_date });
 
@@ -79,24 +80,26 @@ function coherence(draft: z.infer<typeof Base>, ctx: z.RefinementCtx): void {
       totalDays++;
       totalActivities += day.activities.length;
       const path = ['destinations', i, 'days', j, 'date'];
-      if (seen.has(day.date)) issue(path, 'two days of one destination have the same date');
+      if (seen.has(day.date)) issue(path, 'two days of one destination have the same date', 'duplicate_date');
       seen.add(day.date);
-      if (dest.start_date && day.date < dest.start_date) issue(path, 'date is before the destination start');
-      if (dest.end_date && day.date > dest.end_date) issue(path, 'date is after the destination end');
-      if (!dest.start_date && draft.start_date && day.date < draft.start_date) issue(path, 'date is before the trip start');
-      if (!dest.end_date && draft.end_date && day.date > draft.end_date) issue(path, 'date is after the trip end');
+      if (dest.start_date && day.date < dest.start_date) issue(path, 'date is before the destination start', 'before_destination');
+      if (dest.end_date && day.date > dest.end_date) issue(path, 'date is after the destination end', 'after_destination');
+      if (!dest.start_date && draft.start_date && day.date < draft.start_date) issue(path, 'date is before the trip start', 'before_trip');
+      if (!dest.end_date && draft.end_date && day.date > draft.end_date) issue(path, 'date is after the trip end', 'after_trip');
     });
   });
 
   spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   let latestEnd = '';
   for (const span of spans) {
-    if (latestEnd && span.start < latestEnd) issue(['destinations', span.i, 'start_date'], 'destinations overlap in time');
+    if (latestEnd && span.start < latestEnd) issue(['destinations', span.i, 'start_date'], 'destinations overlap in time', 'overlap');
     if (span.end > latestEnd) latestEnd = span.end;
   }
-  if (totalDays > IMPORT_LIMITS.totalDays) issue(['destinations'], `at most ${IMPORT_LIMITS.totalDays} days in total`);
+  if (totalDays > IMPORT_LIMITS.totalDays) issue(['destinations'], `at most ${IMPORT_LIMITS.totalDays} days in total`, 'too_many_days', { maximum: IMPORT_LIMITS.totalDays });
   if (totalActivities > IMPORT_LIMITS.totalActivities) {
-    issue(['destinations'], `at most ${IMPORT_LIMITS.totalActivities} activities in total`);
+    issue(['destinations'], `at most ${IMPORT_LIMITS.totalActivities} activities in total`, 'too_many_activities', {
+      maximum: IMPORT_LIMITS.totalActivities,
+    });
   }
 }
 

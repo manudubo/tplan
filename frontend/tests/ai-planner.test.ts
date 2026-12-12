@@ -307,12 +307,12 @@ describe('saving', () => {
   });
 
   it('a failed save keeps the draft and says why', async () => {
-    importTrip.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 422, issues: [{ message: 'date is after the destination end' }] }));
+    importTrip.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 422, issues: [{ path: 'destinations.0.days.0.date', code: 'after_destination', message: 'date is after the destination end' }] }));
     await previewed();
     await save();
     expect(visiblePane()).toBe('preview');
     expect(byId('ai-save-error').hidden).toBe(false);
-    expect(byId('ai-save-error').textContent).toContain('date is after the destination end');
+    expect(byId('ai-save-error').textContent).toContain('This day is after its city ends'); // by code, not the server text (FP-15)
     expect(byId<HTMLButtonElement>('ai-save').disabled).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
     await save();

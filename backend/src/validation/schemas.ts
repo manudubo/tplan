@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { COLLABORATOR_ROLES } from '../db/queries/access';
 import { currencyCode, MAX_AMOUNT_MINOR } from './budget';
+import { rule } from './issues';
 
 // ---------------------------------------------------------------------------
 // Shared field helpers
@@ -48,7 +49,7 @@ const isoDate = () =>
     .string()
     .trim()
     .date()
-    .refine((d) => !d.startsWith('0000-'), 'year must be 0001 or later');
+    .refine((d) => !d.startsWith('0000-'), { message: 'year must be 0001 or later', params: rule('year_min') });
 
 /** order_index column is int4: larger values failed at INSERT with a 500. */
 const orderIndex = () => z.number().int().min(0).max(2_147_483_647);
@@ -101,13 +102,14 @@ function coordinate(axis: 'lat' | 'lng') {
     const str = typeof raw === 'string' ? raw.trim() : String(raw);
     const value = typeof raw === 'number' ? raw : DECIMAL_RE.test(str) ? Number(str) : NaN;
     if (!Number.isFinite(value)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${axis} must be a decimal number` });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${axis} must be a decimal number`, params: rule('coordinate_format', { axis }) });
       return z.NEVER;
     }
     if (value < -limit || value > limit) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: `${axis} must be between -${limit} and ${limit}`,
+        params: rule('coordinate_range', { axis, minimum: -limit, maximum: limit }),
       });
       return z.NEVER;
     }
@@ -132,7 +134,7 @@ const httpUrl = field()
         return true; // not a URL at all — already reported by .url()
       }
     },
-    { message: 'URL must start with http:// or https://' },
+    { message: 'URL must start with http:// or https://', params: rule('url_scheme') },
   );
 
 /** 24-hour clock time as produced by <input type="time">: HH:MM or HH:MM:SS. */
@@ -151,6 +153,7 @@ function atLeastOneField(data: Record<string, unknown>, ctx: z.RefinementCtx): v
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: 'Request body must include at least one field to update',
+      params: rule('empty_patch'),
     });
   }
 }
@@ -170,6 +173,7 @@ export function dateOrder<K extends string>(startKey: K, endKey: K) {
         code: z.ZodIssueCode.custom,
         path: [endKey],
         message: `${endKey} must be on or after ${startKey}`,
+        params: rule('date_order', { start: startKey, end: endKey }),
       });
     }
   };
@@ -324,7 +328,7 @@ export const localDateTime = z
     /^\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/,
     'must be a local date and time like 2026-03-01T09:30',
   )
-  .refine((v) => isoDate().safeParse(v.slice(0, 10)).success, 'must be a real calendar date')
+  .refine((v) => isoDate().safeParse(v.slice(0, 10)).success, { message: 'must be a real calendar date', params: rule('invalid_date') })
   .transform((v) => {
     const time = v.slice(11);
     return `${v.slice(0, 10)}T${time.length === 5 ? `${time}:00` : time}`;
@@ -340,6 +344,7 @@ export function transitTimesOrder(
       code: z.ZodIssueCode.custom,
       path: ['arrive_at'],
       message: 'arrive_at must be on or after depart_at',
+      params: rule('date_order', { start: 'depart_at', end: 'arrive_at' }),
     });
   }
 }
@@ -379,6 +384,7 @@ function priceTogether(
       code: z.ZodIssueCode.custom,
       path: [hasAmount ? 'price_currency' : 'price_minor'],
       message: 'price_minor and price_currency must be sent together (both null clears the price)',
+      params: rule('price_pair'),
     });
   }
 }
@@ -392,6 +398,7 @@ function distinctStops(
       code: z.ZodIssueCode.custom,
       path: ['to_destination_id'],
       message: 'a leg must connect two different stops',
+      params: rule('same_stop'),
     });
   }
 }
@@ -418,7 +425,7 @@ export const UpdateUserSchema = z
       .record(z.unknown())
       .superRefine((p, ctx) => {
         const problem = preferencesProblem(p);
-        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem, params: rule('preferences') });
       })
       .optional(),
   })
@@ -503,4 +510,4 @@ export const InvitationSettingsSchema = z
     email_notifications: z.boolean().optional(),
   })
   .strict()
-  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change', params: rule('empty_patch') });

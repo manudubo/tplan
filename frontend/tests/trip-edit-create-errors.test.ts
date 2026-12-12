@@ -48,7 +48,7 @@ function setup(createTrip: ViewCtx['createTrip']) {
 beforeEach(() => { document.body.innerHTML = ''; });
 
 class ApiErr extends Error {
-  constructor(public status: number, public issues: Array<{ path: string; message: string }> = []) { super('x'); }
+  constructor(public status: number, public issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }> = []) { super('x'); }
 }
 
 describe('guided editor: create trip', () => {
@@ -86,7 +86,7 @@ describe('guided editor: create trip', () => {
   });
 
   it('a 422 with issues marks the named fields instead of the generic sentence', async () => {
-    const createTrip = vi.fn(async () => { throw new ApiErr(422, [{ path: 'end_date', message: 'end_date must be on or after start_date' }]); });
+    const createTrip = vi.fn(async () => { throw new ApiErr(422, [{ path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' }]); });
     const { $, type, submit } = setup(createTrip);
     type('trip-name', 'Japan');
     await submit();

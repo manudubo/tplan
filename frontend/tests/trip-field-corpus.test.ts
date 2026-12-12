@@ -76,10 +76,10 @@ describe('trip create corpus (client side)', () => {
 describe('mapServerIssues', () => {
   it('turns server issues into plain messages on the matching fields', () => {
     expect(mapServerIssues([
-      { path: 'start_date', message: 'Invalid date' },
-      { path: 'end_date', message: 'end_date must be on or after start_date' },
-      { path: 'name', message: 'String must contain at least 1 character(s)' },
-      { path: 'cover_image_url', message: 'Invalid url' },
+      { path: 'start_date', code: 'invalid_string', params: { validation: 'date' }, message: 'Invalid date' },
+      { path: 'end_date', code: 'date_order', params: { start: 'start_date', end: 'end_date' }, message: 'end_date must be on or after start_date' },
+      { path: 'name', code: 'too_small', params: { minimum: 1, type: 'string' }, message: 'String must contain at least 1 character(s)' },
+      { path: 'cover_image_url', code: 'invalid_string', params: { validation: 'url' }, message: 'Invalid url' },
     ])).toEqual({
       start_date: 'Enter a valid start date.',
       end_date: 'The trip cannot end before it starts.',
@@ -88,12 +88,14 @@ describe('mapServerIssues', () => {
     });
   });
 
-  it('maps the remaining server messages', () => {
-    expect(mapServerIssues([{ path: 'name', message: 'String must contain at most 255 character(s)' }]).name).toMatch(/under 255/);
-    expect(mapServerIssues([{ path: 'name', message: 'must not contain NUL characters' }]).name).toMatch(/cannot be saved/);
-    expect(mapServerIssues([{ path: 'end_date', message: 'year must be 0001 or later' }]).end_date).toMatch(/four digits/);
-    expect(mapServerIssues([{ path: 'description', message: 'must not contain NUL characters' }]).description).toMatch(/cannot be saved/);
+  it('maps the remaining codes, never reading the English message (FP-15)', () => {
+    expect(mapServerIssues([{ path: 'name', code: 'too_big', params: { maximum: 255, type: 'string' }, message: 'x' }]).name).toMatch(/under 255/);
+    expect(mapServerIssues([{ path: 'name', code: 'invalid_string', params: { validation: 'regex' }, message: 'x' }]).name).toMatch(/cannot be saved/);
+    expect(mapServerIssues([{ path: 'end_date', code: 'year_min', message: 'x' }]).end_date).toMatch(/four digits/);
+    expect(mapServerIssues([{ path: 'description', code: 'invalid_string', params: { validation: 'regex' }, message: 'x' }]).description).toMatch(/cannot be saved/);
     expect(mapServerIssues([{ path: 'name', message: 'weird' }]).name).toBe('Check the trip name.');
+    // The old text-matching is gone: an English message alone no longer decides the field text.
+    expect(mapServerIssues([{ path: 'name', message: 'String must contain at least 1 character(s)' }]).name).toBe('Check the trip name.');
   });
 
   it('ignores paths that are not fields of the form, and missing issues', () => {
@@ -103,8 +105,8 @@ describe('mapServerIssues', () => {
 
   it('keeps the first message per field', () => {
     expect(mapServerIssues([
-      { path: 'start_date', message: 'Invalid date' },
-      { path: 'start_date', message: 'year must be 0001 or later' },
+      { path: 'start_date', code: 'invalid_string', params: { validation: 'date' }, message: 'Invalid date' },
+      { path: 'start_date', code: 'year_min', message: 'year must be 0001 or later' },
     ]).start_date).toBe('Enter a valid start date.');
   });
 });

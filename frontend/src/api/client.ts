@@ -97,10 +97,12 @@ interface ApiEnvelope<T> {
   message?: string;
 }
 
-/** One field problem from a 422 validation response. */
+/** One field problem from a 422 validation response. Shown by `code` and `params` (modules/serverIssues.ts, FP-15), never by `message`. */
 export interface ApiValidationIssue {
   path: string;
   message: string;
+  code?: string;
+  params?: Record<string, unknown>;
 }
 
 export class ApiError extends Error {

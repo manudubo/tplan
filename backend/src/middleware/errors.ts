@@ -6,6 +6,7 @@ import { EmailConflictError } from '../db/queries/users';
 import { KeycloakAdminError } from '../auth/keycloak-admin';
 import { log } from '../observability/logger';
 import { requestIdOf, routeLabel } from './request-context';
+import { apiIssue, type ApiIssue } from '../validation/issues';
 
 function where(c: Context) {
   return { request_id: requestIdOf(c), method: c.req.method, route: routeLabel(c) };
@@ -18,7 +19,7 @@ export interface DateConflictResponse {
   success: false;
   error: string;
   code: 'date_conflict';
-  issues: { path: string; message: string }[];
+  issues: ApiIssue[];
 }
 
 // Input the database itself rejected: the client sent something invalid that
@@ -82,7 +83,7 @@ export function errorHandler(err: Error, c: Context) {
       success: false,
       error: conflict.message,
       code: 'date_conflict',
-      issues: [{ path: conflict.column, message: conflict.message }],
+      issues: [apiIssue(conflict.column, 'date_conflict', conflict.message)],
     };
     return c.json(body, 422);
   }

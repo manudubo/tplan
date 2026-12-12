@@ -459,7 +459,7 @@ it('day date 0000-01-01 → 422, never 500', async () => {
       });
       expect(res.status).toBe(422);
       expect(res.body.code).toBe('date_conflict');
-      expect(res.body.issues).toEqual([{ path: 'date', message: expect.stringContaining('2026-03-01 to 2026-03-05') }]);
+      expect(res.body.issues).toEqual([{ path: 'date', code: 'date_conflict', message: expect.stringContaining('2026-03-01 to 2026-03-05') }]);
       expect(await sql(dbUrl, 'select count(*)::int as n from days where destination_id=$1', [tree.destId])).toEqual(before);
     });
 

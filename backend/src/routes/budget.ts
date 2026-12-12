@@ -26,6 +26,7 @@ import {
   UpdateExpenseSchema,
 } from '../validation/budget';
 import { parseId } from '../validation/ids';
+import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 import { refuseIfMatch } from './preconditions';
@@ -47,14 +48,15 @@ const notFound = (c: Ctx, what: string) => {
   return c.json(response, 404);
 };
 
-const invalidBody = (path: string, message: string) => ({
+const invalidBody = (path: string, code: RuleCode, message: string, params?: IssueParams) => ({
   success: false,
   error: 'Validation failed',
   code: 'validation_error',
-  issues: [{ path, message }],
+  issues: [apiIssue(path, code, message, params)],
 });
 
-const invalid = (c: Ctx, path: string, message: string) => c.json(invalidBody(path, message), 422);
+const invalid = (c: Ctx, path: string, code: RuleCode, message: string, params?: IssueParams) =>
+  c.json(invalidBody(path, code, message, params), 422);
 
 /** The trip id when the caller owns that trip; otherwise the response to return. */
 async function ownedTrip(c: Ctx): Promise<number | Response> {
@@ -113,16 +115,16 @@ budgetRoute.put('/budget/rates/:currency', writeLimit, refuseIfMatch, zValidator
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
-  if (!currency.success) return invalid(c, 'currency', 'must be a known ISO 4217 currency code');
+  if (!currency.success) return invalid(c, 'currency', 'unknown_currency', 'must be a known ISO 4217 currency code');
   const db = c.get('db');
   const budget = await getBudget(db, tripId);
-  if (budget.base_currency === null) return invalid(c, 'currency', 'choose the trip main currency first');
+  if (budget.base_currency === null) return invalid(c, 'currency', 'base_currency_missing', 'choose the trip main currency first');
   if (currency.data === budget.base_currency) {
-    return invalid(c, 'currency', 'the main currency has no rate (it is always 1)');
+    return invalid(c, 'currency', 'base_currency_rate', 'the main currency has no rate (it is always 1)');
   }
   const known = budget.rates.some((r) => r.currency === currency.data);
   if (!known && budget.rates.length >= MAX_RATES_PER_TRIP) {
-    return invalid(c, 'currency', `at most ${MAX_RATES_PER_TRIP} rates per trip`);
+    return invalid(c, 'currency', 'too_many_rates', `at most ${MAX_RATES_PER_TRIP} rates per trip`, { maximum: MAX_RATES_PER_TRIP });
   }
   const { rate_e8, as_of } = c.req.valid('json');
   const response: ApiResponse = { success: true, data: await upsertRate(db, tripId, currency.data, rate_e8, as_of) };
@@ -163,10 +165,10 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   const body = c.req.valid('json');
   const create = async (handle: Db): Promise<{ status: number; body: unknown }> => {
     if ((await countExpenses(handle, tripId)) >= MAX_EXPENSES_PER_TRIP) {
-      return { status: 422, body: invalidBody('', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`) };
+      return { status: 422, body: invalidBody('', 'too_many_expenses', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`, { maximum: MAX_EXPENSES_PER_TRIP }) };
     }
     if (body.transit_id != null && !(await getTransit(handle, tripId, body.transit_id))) {
-      return { status: 422, body: invalidBody('transit_id', 'must be a transit leg of this trip') };
+      return { status: 422, body: invalidBody('transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
     }
     const response: ApiResponse = { success: true, data: await createExpense(handle, tripId, body) };
     return { status: 201, body: response };
@@ -188,7 +190,7 @@ budgetRoute.patch('/expenses/:expenseId', writeLimit, refuseIfMatch, zValidator(
   const db = c.get('db');
   const body = c.req.valid('json');
   if (body.transit_id != null && !(await getTransit(db, tripId, body.transit_id))) {
-    return invalid(c, 'transit_id', 'must be a transit leg of this trip');
+    return invalid(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip');
   }
   const updated = await updateExpense(db, tripId, id, body);
   if (!updated) return notFound(c, 'Expense');
