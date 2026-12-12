@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
+import { dbMiddleware } from '../middleware/db';
+import { ensureUserProvisioned } from '../middleware/user';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { requireVerifiedEmail } from '../middleware/verified-email';
 import { log } from '../observability/logger';
@@ -153,7 +155,7 @@ async function fetchSuggestions(lat: number, lng: number): Promise<Suggestion[]>
 
 const suggestions = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
-suggestions.use('*', rateLimit(POLICIES.placeLookupPerIp), authMiddleware, requireVerifiedEmail, rateLimit(POLICIES.placeLookupPerUser));
+suggestions.use('*', rateLimit(POLICIES.placeLookupPerIp), authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail, rateLimit(POLICIES.placeLookupPerUser));
 
 suggestions.get('/', async (c) => {
   const latParam = c.req.query('lat');

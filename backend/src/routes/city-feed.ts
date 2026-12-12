@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
+import { dbMiddleware } from '../middleware/db';
+import { ensureUserProvisioned } from '../middleware/user';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { requireVerifiedEmail } from '../middleware/verified-email';
 import { isDevelopment } from '../config/environment';
@@ -320,7 +322,7 @@ async function fetchItems(p: FeedParams, env: Env): Promise<FeedItem[] | null> {
 
 const cityFeed = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
-cityFeed.use('*', rateLimit(POLICIES.cityFeedPerIp), authMiddleware, requireVerifiedEmail, rateLimit(POLICIES.cityFeedPerUser));
+cityFeed.use('*', rateLimit(POLICIES.cityFeedPerIp), authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail, rateLimit(POLICIES.cityFeedPerUser));
 
 cityFeed.get('/', async (c) => {
   const params = parseParams({ kind: c.req.query('kind'), city: c.req.query('city'), country: c.req.query('country'), lang: c.req.query('lang') });

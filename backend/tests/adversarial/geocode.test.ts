@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import app from '../../src/index';
 import { __resetGeocoderForTests, userAgent } from '../../src/routes/geocode';
 import { POLICIES, __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../../src/middleware/rate-limit';
-import { createSigner, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
+import { createSigner, createTestDatabase, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
 import type { Env } from '../../src/types';
 
 let signer: Signer;
@@ -16,8 +16,10 @@ let reply: () => Response | Promise<Response>;
 let waits: number[];
 let now: number;
 
+// SV-06: the route provisions the user (token epoch, deletion state), so it needs a real database.
+let dbUrl = '';
 const env = (extra: Record<string, string> = {}): Env =>
-  makeEnv('postgresql://unused@127.0.0.1:1/none', { ENVIRONMENT: 'production', NOMINATIM_CONTACT: 'owner@example.org', ...extra });
+  makeEnv(dbUrl, { ENVIRONMENT: 'production', NOMINATIM_CONTACT: 'owner@example.org', ...extra });
 
 const OK_BODY = [
   { lat: '35.0116', lon: '135.7681', display_name: 'Kyoto, Japan', osm_id: 1, extratags: { secret: 1 } },
@@ -38,6 +40,7 @@ async function geocode(q: string | null, opts: { token?: string | null; env?: En
 }
 
 beforeAll(async () => {
+  dbUrl = await createTestDatabase('geocode');
   signer = await createSigner();
 });
 
