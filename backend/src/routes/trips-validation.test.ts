@@ -57,6 +57,11 @@ vi.mock('../db/queries/trip-write-lock', () => ({
     value: await write(db),
   }),
 }));
+// SV-03: the per-trip quota counts rows the fake db does not hold; stubbed as under quota (trip-quotas.test.ts covers it).
+vi.mock('../db/queries/trip-quotas', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../db/queries/trip-quotas')>()),
+  withinTripQuota: async (_db: unknown, _trip: number, _resource: string, write: () => Promise<unknown>) => write(),
+}));
 
 // Ownership is a single-JOIN query since M-02 (db/queries/ownership.ts); the
 // real cascade is covered on Postgres by trips.test.ts, so it is stubbed as
