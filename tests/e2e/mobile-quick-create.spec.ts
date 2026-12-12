@@ -221,7 +221,7 @@ test.describe('date shortcuts', () => {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(m.count).toBe(8); // 3 lengths, Pick dates, 3 starts, typed days
+    expect(m.count).toBe(9); // 4 lengths (3, 5, 7 and 14 days since UX-03), Pick dates, 3 starts, typed days
     expect(m.small).toBe(0);
     expect(m.round).toBe(0);
     expect(m.over).toBeLessThanOrEqual(0);
