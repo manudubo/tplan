@@ -48,7 +48,7 @@ export const apiContract = readJson<ApiContract>('api-fidelity.json');
 // backend/src/routes/precondition-contract.test.ts and against the fakes by fake-preconditions.spec.ts.
 // ---------------------------------------------------------------------------
 
-export type PreconditionRow = 'trip' | 'destination' | 'day' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+export type PreconditionRow = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
 export type PreconditionHeader = null | 'current' | 'weak' | 'stale' | 'malformed';
 
 export interface PreconditionWrite {
@@ -57,7 +57,7 @@ export interface PreconditionWrite {
   path: string;
   body?: Record<string, unknown>;
   row: PreconditionRow;
-  policy: 'required' | 'optional' | 'refused';
+  policy: 'required' | 'optional' | 'honoured';
   etag?: boolean;
   deletes?: boolean;
 }
@@ -91,11 +91,11 @@ export const publicTripShape: Skeleton = (() => {
   return withoutVersionKeys({ ...rest, transits: [publicLeg] }) as Skeleton;
 })();
 
-/** The row `version` is an internal counter (backend WITHOUT_VERSION): the public payload has none, at any depth. */
+/** The row `version` and the day's `order_version` are internal counters (backend WITHOUT_VERSION): the public payload has none, at any depth. */
 function withoutVersionKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutVersionKeys);
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'version').map(([k, v]) => [k, withoutVersionKeys(v)]));
+    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'version' && k !== 'order_version').map(([k, v]) => [k, withoutVersionKeys(v)]));
   }
   return value;
 }

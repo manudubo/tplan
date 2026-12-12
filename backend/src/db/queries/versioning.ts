@@ -14,6 +14,8 @@ import { tripCollaborators } from '../schema';
 
 /** Columns to leave out of any payload the public or a calendar client reads: the counter is internal. */
 export const WITHOUT_VERSION = { version: false } as const;
+/** The same for a day, which also carries the version of its places' order (0037, SV-04). */
+export const WITHOUT_DAY_VERSIONS = { version: false, order_version: false } as const;
 
 /** What `If-Match` said: a version, nothing, or something this API does not accept. */
 export type IfMatch = { kind: 'none' } | { kind: 'version'; version: number } | { kind: 'invalid' };

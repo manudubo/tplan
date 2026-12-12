@@ -197,10 +197,10 @@ describe('expenses CRUD', () => {
 describe('main currency and manual rates', () => {
   it('starts empty, then stores the currency (upper-cased)', async () => {
     const { trip } = await world();
-    expect((await call('GET', B(trip), { sub: 'owner' })).body['data']).toEqual({ base_currency: null, rates: [] });
+    expect((await call('GET', B(trip), { sub: 'owner' })).body['data']).toEqual({ base_currency: null, rates: [], version: null });
     const put = await call('PUT', B(trip), { sub: 'owner', body: { base_currency: 'eur' } });
     expect(put.status).toBe(200);
-    expect(put.body['data']).toEqual({ base_currency: 'EUR', rates: [] });
+    expect(put.body['data']).toEqual({ base_currency: 'EUR', rates: [], version: 1 });
   });
 
   it('rejects a bad main currency', async () => {
@@ -218,7 +218,7 @@ describe('main currency and manual rates', () => {
     expect(first.body['data']).toEqual({ currency: 'JPY', rate_e8: 660000, as_of: '2026-03-01' });
     await call('PUT', `${B(trip)}/rates/JPY`, { sub: 'owner', body: { rate_e8: 670000, as_of: '2026-03-05' } });
     const budget = (await call('GET', B(trip), { sub: 'owner' })).body['data'];
-    expect(budget).toEqual({ base_currency: 'USD', rates: [{ currency: 'JPY', rate_e8: 670000, as_of: '2026-03-05' }] });
+    expect(budget).toEqual({ base_currency: 'USD', rates: [{ currency: 'JPY', rate_e8: 670000, as_of: '2026-03-05' }], version: 3 });
     expect((await call('DELETE', `${B(trip)}/rates/JPY`, { sub: 'owner' })).status).toBe(200);
     expect((await call('DELETE', `${B(trip)}/rates/JPY`, { sub: 'owner' })).status).toBe(404);
   });
@@ -245,7 +245,7 @@ describe('main currency and manual rates', () => {
     await call('PUT', B(trip), { sub: 'owner', body: { base_currency: 'USD' } });
     expect(await rows('trip_fx_rates')).toHaveLength(1);
     const changed = await call('PUT', B(trip), { sub: 'owner', body: { base_currency: 'EUR' } });
-    expect(changed.body['data']).toEqual({ base_currency: 'EUR', rates: [] });
+    expect(changed.body['data']).toEqual({ base_currency: 'EUR', rates: [], version: 4 });
   });
 });
 

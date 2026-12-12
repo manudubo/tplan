@@ -60,23 +60,12 @@ export function setEtag(c: Ctx, version: number): void {
   c.header('ETag', etagOf(version));
 }
 
-// ---------------------------------------------------------------------------
-// Rows without a version yet (audit 2026-12-12, SV-04): the trip's own facts, its expenses, its base currency and its
-// exchange rates. An If-Match on them used to be accepted and ignored, so a client believed it had concurrency control
-// it did not have. Until those rows carry a version, a request that sends one is refused with 400 and nothing is
-// written; a request without the header works as before. Versioning them is pending (15-estado-ejecucion.md).
-// ---------------------------------------------------------------------------
-
-export async function refuseIfMatch(c: Ctx, next: () => Promise<void>): Promise<Response | void> {
-  if (c.req.header('if-match') !== undefined) {
-    return problem(c, 400, 'if_match_not_supported', { error: 'This resource has no version yet, so If-Match cannot be honoured' });
-  }
-  await next();
-}
-
 /**
- * An If-Match that is honoured when sent but not required (a move of a place to another day, SV-02): a malformed one is
- * 400 `invalid_if_match`, a well-formed one is the version the write must still match, none means unconditional.
+ * An If-Match that is honoured when sent but not required: a malformed one is 400 `invalid_if_match`, a well-formed one is
+ * the version the write must still match (the write statement compares it), none means unconditional. Used by a move of
+ * a place to another day (SV-02) and by the rows only the owner writes (SV-04, 0037): the trip's own facts, the budget
+ * (base currency and rates, one version) and each expense. Those once answered any If-Match with 400
+ * `if_match_not_supported` (f221ee3), because they had no version to compare.
  */
 export function optionalIfMatch(c: Ctx): Response | { expected: number | null } {
   const header = parseIfMatch(c.req.header('if-match'));

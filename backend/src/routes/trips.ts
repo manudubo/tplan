@@ -97,7 +97,8 @@ import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues'
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
-import { checkPrecondition, optionalIfMatch, refuseIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { claimDayOrder } from '../db/queries/activities';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
@@ -417,7 +418,6 @@ tripsRoute.get('/:tripId', async (c) => {
  */
 tripsRoute.patch(
   '/:tripId',
-  refuseIfMatch,
   zValidator('json', UpdateTripSchema),
   async (c) => {
     const db = c.get('db');
@@ -438,13 +438,20 @@ tripsRoute.patch(
       if ('error' in access) return denied(c, access, 'Trip not found');
     }
 
+    // SV-04: the trip's facts carry a version (0037). Only the owner writes them, so If-Match is honoured, not required:
+    // a stale one is 409 `stale_trip` and writes nothing, none writes as before.
+    const pre = optionalIfMatch(c);
+    if (pre instanceof Response) return pre;
+
     // Sharing is the moment is_public turns on, not every save of an already shared trip.
     const wasPublic = body.is_public === true ? await getTripIsPublic(db, tripId, userId) : undefined;
-    const updated = await updateTrip(db, tripId, userId, body);
+    const updated =
+      pre.expected === null ? await updateTrip(db, tripId, userId, body) : await updateTrip(db, tripId, userId, body, pre.expected);
     if (!updated) {
-      return problem(c, 404, 'not_found', { error: 'Trip not found' });
+      return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
     }
     if (wasPublic === false) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -481,7 +488,7 @@ tripsRoute.post('/:tripId/share/revoke', async (c) => {
  * DELETE /api/trips/:tripId
  * Deletes a trip (and, with it, its collaborators). Owner only.
  */
-tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
+tripsRoute.delete('/:tripId', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
@@ -494,7 +501,12 @@ tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
   const access = await resolveTrip(db, tripId, userId, 'delete_trip');
   if ('error' in access) return denied(c, access, 'Trip not found');
 
-  await deleteTrip(db, tripId, userId);
+  // SV-04: If-Match honoured, like the PATCH: a delete based on an old view of the trip removes nothing.
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
+  if (!(await deleteTrip(db, tripId, userId, pre.expected ?? undefined))) {
+    return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
+  }
   recordEvent(c, 'trip_deleted', { sub: c.get('user').sub });
   const response: ApiResponse<never> = { success: true, message: 'Trip deleted' };
   return c.json(response);
@@ -906,7 +918,6 @@ tripsRoute.delete(
  */
 tripsRoute.post(
   '/:tripId/destinations/:destId/days/:dayId/activities/reorder',
-  refuseIfMatch,
   zValidator('json', ReorderActivitiesSchema),
   async (c) => {
     const db = c.get('db');
@@ -920,15 +931,30 @@ tripsRoute.post(
       return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
-    try {
-      const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
-      if ('error' in result) return denied(c, result, 'Day not found');
+    const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
+    if ('error' in result) return denied(c, result, 'Day not found');
 
-      const reordered = await reorderActivities(db, dayId, body.ordered_ids, { writer: { tripId, userId } });
+    // SV-04: the order of the day's places has its own version (days.order_version, 0037), required like the rows people
+    // edit together: a reorder based on an old order is 409 `stale_trip`, none from an editor is 428. Its own counter, so
+    // a drag never stales a label edit of the day, nor the trip.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.day.order_version);
+    if (pre instanceof Response) return pre;
+
+    try {
+      const out = await withTripWriteLock(db, tripId, userId, 'content', async (t) => {
+        const version = await claimDayOrder(t, dayId, pre.expected);
+        if (version === null) return null;
+        const reordered = await reorderActivities(t, dayId, body.ordered_ids, { writer: { tripId, userId } });
+        return { version, reordered };
+      });
+      if (out.kind !== 'ok') return sendCreated(c, lostAccess(out.kind, 'Day not found'));
+      if (out.value === null) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Day not found');
+      const { version, reordered } = out.value;
       if (reordered.length === 0 && body.ordered_ids.length > 0) {
         // The caller lost the right to edit between the role check and the write (DB-03): nothing was reordered.
         return denied(c, { error: 'not_found' }, 'Day not found');
       }
+      setEtag(c, version);
       const response: ApiResponse<typeof reordered> = { success: true, data: reordered };
       return c.json(response);
     } catch (err) {

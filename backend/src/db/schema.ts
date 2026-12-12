@@ -113,6 +113,8 @@ export const trips = pgTable(
     public_slug: uuid('public_slug')
       .default(sql`gen_random_uuid()`)
       .$defaultFn(() => crypto.randomUUID()),
+    // 0037 (SV-04): bumped by every PATCH of the trip's own facts and by revoking the share link; If-Match on PATCH and DELETE.
+    version: integer('version').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -408,6 +410,9 @@ export const days = pgTable(
     label: varchar('label', { length: 255 }),
     color_hex: varchar('color_hex', { length: 7 }),
     order_index: integer('order_index').notNull().default(0),
+    // 0037 (SV-04): the version of the ORDER of the day's places, bumped by every reorder; If-Match on reorder. Its own
+    // counter, not `version` (a label edit and a drag are independent) nor the trip's (one drag would stale the trip).
+    order_version: integer('order_version').notNull().default(1),
   },
   (table) => ({
     destinationIdFk: foreignKey({ name: 'days_destination_id_fkey', columns: [table.destination_id], foreignColumns: [destinations.id] }).onDelete('cascade'),
@@ -602,6 +607,8 @@ export const tripBudgets = pgTable(
   {
     trip_id: integer('trip_id').primaryKey(),
     base_currency: char('base_currency', { length: 3 }).notNull(),
+    // 0037 (SV-04): one version for the base currency and the exchange rates, bumped by every write of either.
+    version: integer('version').notNull().default(1),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
@@ -625,6 +632,8 @@ export const tripExpenses = pgTable(
     // 0030: the leg this expense pays for. The leg is deleted, the expense stays (SET NULL); that it is a leg
     // of the same trip is checked by the route.
     transit_id: integer('transit_id'),
+    // 0037 (SV-04): bumped by every PATCH of the expense; If-Match on PATCH and DELETE.
+    version: integer('version').notNull().default(1),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

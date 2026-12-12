@@ -29,7 +29,7 @@ import { parseId } from '../validation/ids';
 import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
-import { refuseIfMatch } from './preconditions';
+import { optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { problem, problemBody } from '../http/problem';
 
@@ -97,42 +97,78 @@ budgetRoute.get('/budget', async (c) => {
   return c.json(response);
 });
 
+// SV-04: the base currency, the rates and each expense carry a version (0037). These are the owner's own data (no
+// collaborator writes them), so If-Match is honoured, not required: with it, a write based on an old view is 409
+// `stale_trip` and writes nothing; without it the write goes through as before (older clients, the offline queue). Every
+// successful write answers the new version in ETag (and, for the budget and an expense, in the body's `version`).
+// Budget writes compare, write and bump under the trip's write lock (trip-write-lock.ts).
+
+/** The trip's write lock was not granted: the trip went away, or it changed hands, since the ownership check. */
+function lockLost(c: Ctx, kind: 'gone' | 'not_writer'): Response {
+  return kind === 'gone' ? problem(c, 409, 'conflict', { error: 'Conflict' }) : notFound(c, 'Trip');
+}
+
 /** PUT /api/trips/:tripId/budget { base_currency }. A different currency clears the stored rates. */
-budgetRoute.put('/budget', writeLimit, refuseIfMatch, zValidator('json', SetBaseCurrencySchema), async (c) => {
+budgetRoute.put('/budget', writeLimit, zValidator('json', SetBaseCurrencySchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
   const { base_currency } = c.req.valid('json');
-  const response: ApiResponse = { success: true, data: await setBaseCurrency(c.get('db'), tripId, base_currency) };
+  const out = await withTripWriteLock(c.get('db'), tripId, c.get('dbUserId'), 'owner', (t) =>
+    setBaseCurrency(t, tripId, base_currency, pre.expected),
+  );
+  if (out.kind !== 'ok') return lockLost(c, out.kind);
+  if (out.value.kind === 'stale') return staleTripResponse(c);
+  setEtag(c, out.value.version);
+  const response: ApiResponse = { success: true, data: out.value.value };
   return c.json(response);
 });
 
 /** PUT /api/trips/:tripId/budget/rates/:currency { rate_e8, as_of }: base units per one unit of :currency, times 1e8. */
-budgetRoute.put('/budget/rates/:currency', writeLimit, refuseIfMatch, zValidator('json', SetRateSchema), async (c) => {
+budgetRoute.put('/budget/rates/:currency', writeLimit, zValidator('json', SetRateSchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
   const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
   if (!currency.success) return invalid(c, 'currency', 'unknown_currency', 'must be a known ISO 4217 currency code');
-  const db = c.get('db');
-  const budget = await getBudget(db, tripId);
-  if (budget.base_currency === null) return invalid(c, 'currency', 'base_currency_missing', 'choose the trip main currency first');
-  if (currency.data === budget.base_currency) {
-    return invalid(c, 'currency', 'base_currency_rate', 'the main currency has no rate (it is always 1)');
-  }
-  const known = budget.rates.some((r) => r.currency === currency.data);
-  if (!known && budget.rates.length >= MAX_RATES_PER_TRIP) {
-    return invalid(c, 'currency', 'too_many_rates', `at most ${MAX_RATES_PER_TRIP} rates per trip`, { maximum: MAX_RATES_PER_TRIP });
-  }
   const { rate_e8, as_of } = c.req.valid('json');
-  const response: ApiResponse = { success: true, data: await upsertRate(db, tripId, currency.data, rate_e8, as_of) };
-  return c.json(response);
+  const out = await withTripWriteLock(c.get('db'), tripId, c.get('dbUserId'), 'owner', async (t): Promise<Response> => {
+    const budget = await getBudget(t, tripId);
+    if (pre.expected !== null && budget.version !== pre.expected) return staleTripResponse(c);
+    if (budget.base_currency === null) return invalid(c, 'currency', 'base_currency_missing', 'choose the trip main currency first');
+    if (currency.data === budget.base_currency) {
+      return invalid(c, 'currency', 'base_currency_rate', 'the main currency has no rate (it is always 1)');
+    }
+    const known = budget.rates.some((r) => r.currency === currency.data);
+    if (!known && budget.rates.length >= MAX_RATES_PER_TRIP) {
+      return invalid(c, 'currency', 'too_many_rates', `at most ${MAX_RATES_PER_TRIP} rates per trip`, { maximum: MAX_RATES_PER_TRIP });
+    }
+    const written = await upsertRate(t, tripId, currency.data, rate_e8, as_of, budget, pre.expected);
+    if (written.kind === 'stale') return staleTripResponse(c);
+    setEtag(c, written.version);
+    const response: ApiResponse = { success: true, data: written.value };
+    return c.json(response);
+  });
+  return out.kind === 'ok' ? out.value : lockLost(c, out.kind);
 });
 
 /** DELETE /api/trips/:tripId/budget/rates/:currency */
-budgetRoute.delete('/budget/rates/:currency', writeLimit, refuseIfMatch, async (c) => {
+budgetRoute.delete('/budget/rates/:currency', writeLimit, async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
   const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
-  if (!currency.success || !(await deleteRate(c.get('db'), tripId, currency.data))) return notFound(c, 'Rate');
+  if (!currency.success) return notFound(c, 'Rate');
+  const out = await withTripWriteLock(c.get('db'), tripId, c.get('dbUserId'), 'owner', (t) =>
+    deleteRate(t, tripId, currency.data, pre.expected),
+  );
+  if (out.kind !== 'ok') return lockLost(c, out.kind);
+  if (out.value.kind === 'stale') return staleTripResponse(c);
+  if (!out.value.value) return notFound(c, 'Rate');
+  setEtag(c, out.value.version);
   const response: ApiResponse<never> = { success: true, message: 'Rate deleted' };
   return c.json(response);
 });
@@ -184,30 +220,37 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   return sendCreateResult(c, result);
 });
 
-/** PATCH /api/trips/:tripId/expenses/:expenseId */
-budgetRoute.patch('/expenses/:expenseId', writeLimit, refuseIfMatch, zValidator('json', UpdateExpenseSchema), async (c) => {
+/** PATCH /api/trips/:tripId/expenses/:expenseId. If-Match honoured (SV-04). */
+budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateExpenseSchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const id = expenseId(c);
   if (typeof id !== 'number') return id;
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
   const db = c.get('db');
   const body = c.req.valid('json');
   if (body.transit_id != null && !(await getTransit(db, tripId, body.transit_id))) {
     return invalid(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip');
   }
-  const updated = await updateExpense(db, tripId, id, body);
-  if (!updated) return notFound(c, 'Expense');
+  const updated = await updateExpense(db, tripId, id, body, pre.expected);
+  if (!updated) return pre.expected !== null ? staleTripResponse(c) : notFound(c, 'Expense');
+  setEtag(c, updated.version);
   const response: ApiResponse = { success: true, data: updated };
   return c.json(response);
 });
 
-/** DELETE /api/trips/:tripId/expenses/:expenseId */
-budgetRoute.delete('/expenses/:expenseId', writeLimit, refuseIfMatch, async (c) => {
+/** DELETE /api/trips/:tripId/expenses/:expenseId. If-Match honoured (SV-04). */
+budgetRoute.delete('/expenses/:expenseId', writeLimit, async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const id = expenseId(c);
   if (typeof id !== 'number') return id;
-  if (!(await deleteExpense(c.get('db'), tripId, id))) return notFound(c, 'Expense');
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
+  if (!(await deleteExpense(c.get('db'), tripId, id, pre.expected))) {
+    return pre.expected !== null ? staleTripResponse(c) : notFound(c, 'Expense');
+  }
   const response: ApiResponse<never> = { success: true, message: 'Expense deleted' };
   return c.json(response);
 });

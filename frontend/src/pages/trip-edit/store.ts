@@ -288,7 +288,9 @@ export class EditorStore {
       this.op({
         label: tr('editor.op.saveTrip'),
         run: async () => {
-          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1]);
+          // SV-04: say which version of the trip this edit is based on (a save from another tab is then 409, shown like any stale save).
+          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1], ...versionArg(this.trip));
+          keepVersion(this.trip, res);
           // F8: the slug rotates on every visibility change, so the one the server returns for a private
           // trip is never a live link; keep none rather than a stale one.
           const saved = res as { public_slug?: string | null; is_public?: boolean } | undefined;
@@ -324,6 +326,7 @@ export class EditorStore {
     const updated = await this.api.revokeTripShare(this.tripId());
     this.trip.is_public = updated.is_public;
     this.trip.public_slug = updated.public_slug;
+    keepVersion(this.trip, updated); // the revoke bumps the trip's version (SV-04)
     this.emit('trip');
   }
 
@@ -745,7 +748,9 @@ export class EditorStore {
         this.reorderQueued.delete(day._key);
         if (!this.locate(day._key)) throw new SkipOp('deleted');
         const ids = this.serverMembers(day).map((a) => Number(this.liveId(a.id)));
-        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids);
+        // SV-04: the order has its own version (`order_version`), so a label edit of the same day never makes a drag stale.
+        const seen = day.order_version;
+        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids, seen, (v) => { day.order_version = v; });
       },
     });
   }

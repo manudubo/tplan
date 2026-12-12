@@ -121,6 +121,8 @@ export interface ApiDay {
   activities: ApiActivity[];
   /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
   version?: number;
+  /** The version of the order of its places (SV-04), apart from `version`: sent as If-Match with a reorder. */
+  order_version?: number;
 }
 
 export interface ApiHotel {
@@ -217,6 +219,8 @@ export interface ApiTrip {
   countries?: string[];
   is_public: boolean;
   public_slug: string | null;
+  /** Bumped by the server on every save of the trip's own facts; sent back as If-Match (SV-04, honoured, not required). */
+  version?: number;
   destinations: ApiDestination[];
   /** Legs between stops. Missing on older backends and on the list (GET /trips). */
   transits?: ApiTransit[];

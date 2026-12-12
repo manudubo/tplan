@@ -100,11 +100,9 @@ function sharedProblems(route: RouteDoc): Map<number, Set<string>> {
     add(400, 'invalid_if_match');
     add(409, 'stale_trip');
     add(428, 'precondition_required');
-  } else if (route.ifMatch === 'optional') {
+  } else if (route.ifMatch === 'optional' || route.ifMatch === 'honoured') {
     add(400, 'invalid_if_match');
     add(409, 'stale_trip');
-  } else if (route.ifMatch === 'refused') {
-    add(400, 'if_match_not_supported');
   }
   if (route.idempotent) {
     add(400, 'invalid_idempotency_key');
@@ -178,7 +176,7 @@ function operation(route: RouteDoc): Json {
   for (const q of route.query ?? []) {
     parameters.push({ name: q.name, in: 'query', required: q.required === true, description: q.description, schema: { type: 'string' } });
   }
-  if (route.ifMatch === 'required' || route.ifMatch === 'optional') {
+  if (route.ifMatch !== undefined) {
     parameters.push({ $ref: route.ifMatch === 'required' ? '#/components/parameters/IfMatchRequired' : '#/components/parameters/IfMatchOptional' });
   }
   if (route.idempotent) parameters.push({ $ref: '#/components/parameters/IdempotencyKey' });
@@ -188,7 +186,7 @@ function operation(route: RouteDoc): Json {
     summary: route.summary,
     tags: [route.tag],
   };
-  if (route.ifMatch === 'refused') op.description = 'This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.';
+  if (route.ifMatch === 'honoured') op.description = 'Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.';
   if (parameters.length > 0) op.parameters = parameters;
   op.security = auth === 'bearer' ? [{ bearer: [] }] : [];
 
