@@ -21,11 +21,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.15",
+    "@hono/node-server": "^2.1.11",
     "@hono/zod-validator": "^0.9.1",
     "@neondatabase/serverless": "^0.10.4",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.14",
+    "hono": "^4.13.24",
     "pg": "^8.23.1",
     "resend": "^6.35.0",
     "zod": "^3.23.8"
