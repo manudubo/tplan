@@ -128,6 +128,11 @@ const FEEDS = 'Feeds';
 const DEST = '/api/trips/{tripId}/destinations/{destId}';
 const DAY = `${DEST}/days/{dayId}`;
 
+/** BE-08 point 8: the lists that can grow, paged on request with API_STATUS_V2 (http/pagination.ts). */
+const PAGINATED =
+  'Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the ' +
+  'envelope and `Link: rel="next"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).';
+
 const OTP_FAILURES = { 400: ['invalid_code', 'otp_not_found'], 429: ['max_attempts'] } as const;
 
 export const ROUTES: readonly RouteDoc[] = [
@@ -243,7 +248,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
 
   // Trips
-  { method: 'get', path: '/api/trips', summary: 'The trips the user owns.', tag: TRIP },
+  { method: 'get', path: '/api/trips', summary: 'The trips the user owns.', tag: TRIP, statusV2: PAGINATED },
   { method: 'post', path: '/api/trips', summary: 'Create a trip.', tag: TRIP, body: CreateTripSchema, ok: [created('The new trip.')] },
   {
     method: 'post',
@@ -253,7 +258,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: ImportTripSchema,
     ok: [created('The new trip.')],
   },
-  { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING },
+  { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING, statusV2: PAGINATED },
   { method: 'get', path: '/api/trips/{tripId}', summary: 'One trip with everything in it.', tag: TRIP },
   { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'honoured', etag: true, summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
   { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'honoured', summary: 'Delete a trip.', tag: TRIP },
@@ -454,7 +459,14 @@ export const ROUTES: readonly RouteDoc[] = [
     body: SetRateSchema,
   },
   { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'honoured', etag: true, summary: 'Remove a rate.', tag: BUDGET },
-  { method: 'get', path: '/api/trips/{tripId}/expenses', summary: 'The expenses of a trip.', tag: BUDGET, problems: { 403: ['insufficient_role'] } },
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/expenses',
+    summary: 'The expenses of a trip.',
+    tag: BUDGET,
+    problems: { 403: ['insufficient_role'] },
+    statusV2: PAGINATED,
+  },
   {
     method: 'post',
     path: '/api/trips/{tripId}/expenses',

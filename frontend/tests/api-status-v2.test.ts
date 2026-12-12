@@ -89,3 +89,14 @@ describe('point 6: an invalid reorder is 400 invalid_order today; 409 ordering_m
     expect(answers[2]).toEqual(answers[0]);
   });
 });
+
+describe('point 8: pages are opt-in; the app asks for whole lists and reads them as before', async () => {
+  const { getMyTrips } = await import('@/api/client');
+
+  it('getMyTrips sends no limit or cursor, so the answer stays the whole list under API_STATUS_V2 too', async () => {
+    const fetch = vi.spyOn(global, 'fetch').mockResolvedValue(json(200, { success: true, data: [{ id: 2 }, { id: 1 }] }));
+    await expect(getMyTrips()).resolves.toEqual([{ id: 2 }, { id: 1 }]);
+    const url = String(fetch.mock.calls[0]![0]);
+    expect(url).not.toMatch(/[?&](limit|cursor)=/);
+  });
+});

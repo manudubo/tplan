@@ -28,6 +28,7 @@ import {
 import { parseId } from '../validation/ids';
 import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
 import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import { optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
@@ -181,7 +182,15 @@ budgetRoute.delete('/budget/rates/:currency', writeLimit, async (c) => {
 budgetRoute.get('/expenses', async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
-  const response: ApiResponse = { success: true, data: await listExpenses(c.get('db'), tripId) };
+  // BE-08 point 8: `limit` and `cursor` with API_STATUS_V2, oldest first like the whole list; without them, everything.
+  const page = readPage(c);
+  if (page instanceof Response) return page;
+  const expenses = await listExpenses(c.get('db'), tripId);
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(expenses, createdKey, false), createdKey, page, false);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
+  const response: ApiResponse = { success: true, data: expenses };
   return c.json(response);
 });
 
