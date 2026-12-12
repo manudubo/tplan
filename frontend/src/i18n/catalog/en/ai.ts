@@ -358,6 +358,9 @@ export const en = {
   'ai.resume.label': 'Unfinished plan',
   'ai.resume.route': 'The route for {name} is still here. Resume it, or start over with a new request.',
   'ai.resume.draft': 'The draft of {name} is still here. Resume it, or start over with a new request.',
+  // FP-09 (second part): the questions and the stops being drafted are kept too.
+  'ai.resume.questions': 'Your answers to the planner\'s questions are still here. Resume them, or start over with a new request.',
+  'ai.resume.stops': 'The stops of {name} drafted so far ({done} of {total}) are still here. Resume, or start over with a new request.',
   'ai.resume.resume': 'Resume',
   'ai.resume.startOver': 'Start over',
   'ai.review.tripName': 'Trip name',
