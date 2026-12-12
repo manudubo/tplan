@@ -250,6 +250,10 @@
 .ai-key-saved { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); border-radius: var(--jp-radius); background: var(--jp-surface); }
 .ai-key-saved-text { margin: 0; font-size: var(--jp-text-sm); font-weight: 500; overflow-wrap: anywhere; }
 .ai-key-saved .btn { justify-self: start; min-height: 44px; }
+/* A route or draft kept in this tab (FP-09): the same panel as the saved key, above the request. */
+.ai-resume { display: grid; gap: 8px; margin: 0 0 16px; padding: 12px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); border-radius: var(--jp-radius); background: var(--jp-surface); }
+.ai-resume-text { margin: 0; overflow-wrap: anywhere; }
+.ai-resume .form-actions { margin: 0; }
 .ai-remember { margin: 8px 0 0; }
 .ai-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; font-size: var(--jp-text-base); font-weight: 500; cursor: pointer; }
 .ai-switch input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--jp-accent-solid); }

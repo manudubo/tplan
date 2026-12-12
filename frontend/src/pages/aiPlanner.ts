@@ -5,6 +5,9 @@
  * Flow: setup form -> working (cancellable) -> preview (edit / discard) -> save -> trip editor.
  * Nothing reaches our server before the person presses "Save as new trip", and then it is the checked
  * draft only (POST /api/trips/import). The key stays in this tab's memory (modules/ai/keyStore.ts).
+ * The route and the draft, never the key, are kept in this tab's sessionStorage so a reload or a stray Back
+ * does not lose them (aiPlannerResume.ts); the dialog holds one history entry so the system Back steps
+ * inside it as Escape does (FP-09).
  *
  * Loaded on demand from dashboard.ts when "Plan with AI" is pressed.
  */
@@ -64,6 +67,7 @@ import {
   renderTastesCard,
   type HotelMode,
 } from './aiPlannerCards';
+import { clearSnapshot, readSnapshot, writeSnapshot, type PlannerSnapshot } from './aiPlannerResume';
 
 /** Seams for tests; production uses fetch, the API client and a real navigation. */
 export interface PlannerDeps {
@@ -124,6 +128,7 @@ function paneEl(name: Pane): HTMLElement {
 function show(name: Pane, focusId?: string): void {
   if (!state) return;
   state.pane = name;
+  if (name === 'setup') refreshResume();
   const root = state.root;
   // The swap may run on the next frame inside a View Transition; focus moves to the new heading once it is visible.
   withStageTransition(() => {
@@ -467,11 +472,24 @@ function buildSetup(): HTMLElement {
     form.append(promptField, daysRow, startNote, daysNote, connection, privacyTo, more, setupError, actions);
   }
 
+  // A route or draft kept in this tab (FP-09): offered here, above the request, until it is resumed or dropped.
+  const resumeBlock = el(
+    'div',
+    { class: 'ai-resume', id: 'ai-resume', role: 'group', 'aria-label': t('ai.resume.label'), hidden: true },
+    el('p', { class: 'ai-resume-text', id: 'ai-resume-text' }),
+    el(
+      'div',
+      { class: 'form-actions' },
+      el('button', { type: 'button', class: 'btn-link', id: 'ai-resume-drop' }, t('ai.resume.startOver')),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-resume-go' }, t('ai.resume.resume')),
+    ),
+  );
   return el(
     'section',
     { 'data-pane': 'setup' },
     el('h2', { id: 'ai-title', tabindex: '-1', 'data-heading': true }, t('ai.title')),
     el('p', { class: 'ai-hint ai-lead' }, t('ai.lead')),
+    resumeBlock,
     form,
   );
 }
@@ -778,6 +796,8 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
   state.run = run;
   state.window = run.window;
   state.retryQuestions = false;
+  // A new run replaces whatever an earlier one left to resume.
+  clearSnapshot();
   show('working');
 
   if (opts.reuseQuestions || opts.express) {
@@ -911,6 +931,7 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     }
     lastPreferences = run.preferences;
     showRoute(run);
+    keepRun();
     sayIn('ai-route-status', adjusting ? t('ai.route.adjusted', { used: run.adjustments, max: MAX_ADJUSTMENTS }) : t('ai.route.ready', { stops: plural('ai.count.stops', run.outline.stops.length) }));
   } catch (err) {
     if (!runIsLive(run)) return;
@@ -969,6 +990,7 @@ function showRoute(run: Run): void {
       const gone = run.outline!.stops[i]!.city_name;
       run.outline = r.outline;
       showRoute(run);
+      keepRun();
       sayIn('ai-route-status', t('ai.route.removed', { city: gone, left: plural('ai.count.stopsLeft', r.outline.stops.length) }));
       document.getElementById('ai-route-title')?.focus();
     },
@@ -981,6 +1003,7 @@ function showRoute(run: Run): void {
       run.invalidStops.delete(i);
       const reordered = r.outline.stops.some((s, k) => s.city_name !== run.outline!.stops[k]!.city_name);
       run.outline = r.outline;
+      keepRun();
       if (reordered) {
         showRoute(run);
         sayIn('ai-route-status', t('ai.route.datesChanged'));
@@ -991,6 +1014,7 @@ function showRoute(run: Run): void {
     },
     onNote: (i, note) => {
       run.outline = setStopNote(run.outline!, i, note);
+      keepRun();
     },
   });
   refreshRouteControls(run);
@@ -1355,6 +1379,7 @@ function finalize(run: Run): void {
   state!.warnings = res.warnings;
   renderPreviewPane();
   show('preview');
+  keepRun();
 }
 
 const slowMark = (): string => ` ${t('ai.models.slow')}`;
@@ -1549,6 +1574,7 @@ function mutate(fn: (d: TripDraft) => unknown): void {
   if (!state?.draft || state.saving) return;
   fn(state.draft);
   renderPreviewPane();
+  keepRun();
   document.getElementById('ai-preview-title')?.focus();
 }
 
@@ -1564,6 +1590,7 @@ function onPreviewInput(e: Event): void {
     const act = state.draft.destinations[di]?.days[yi]?.activities[ai];
     if (act) act.name = input.value;
   }
+  keepRun();
 }
 
 async function save(): Promise<void> {
@@ -1604,8 +1631,10 @@ async function save(): Promise<void> {
   try {
     const importTrip = deps.importTrip ?? (await import('@/api/client')).importTrip;
     const trip = await importTrip(checked.draft);
+    clearSnapshot();
     const url = `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`;
-    (deps.navigate ?? ((u: string) => { window.location.href = u; }))(url);
+    // The editor takes the place of the dialog's history entry, so Back from it lands on the dashboard in one step.
+    (deps.navigate ?? ((u: string) => (ownsEntry() ? window.location.replace(u) : void (window.location.href = u))))(url);
   } catch (e) {
     if (!state) return;
     state.saving = false;
@@ -1618,11 +1647,208 @@ async function save(): Promise<void> {
 
 function discard(): void {
   if (!state) return;
+  clearSnapshot();
   state.draft = null;
   state.warnings = [];
   document.getElementById('ai-discard-confirm')!.setAttribute('hidden', '');
   document.getElementById('ai-preview-actions')!.removeAttribute('hidden');
   show('setup');
+}
+
+// ---------------------------------------------------------------------------
+// Kept in this tab, and the system Back (FP-09)
+// ---------------------------------------------------------------------------
+
+/** Keep the route or the draft on screen for this tab (aiPlannerResume.ts). Never the key. */
+function keepRun(): void {
+  if (!state) return;
+  const run = state.run;
+  const base = { v: 1 as const, savedAt: Date.now(), account: accountId(), warnings: [] as DraftWarning[], draft: null, original: null, outline: null };
+  let snap: PlannerSnapshot | null = null;
+  if (state.pane === 'preview' && state.draft && state.window) {
+    const { language: _language, ...request } = run?.request ?? readRequest().request;
+    snap = {
+      ...base,
+      stage: 'preview',
+      provider: run?.provider.id ?? readRequest().provider.id,
+      model: run?.model ?? '',
+      request,
+      window: state.window,
+      preferences: run?.preferences ?? '',
+      globalTastes: run?.globalTastes ?? [],
+      express: run?.express ?? false,
+      adjustments: run?.adjustments ?? 0,
+      draft: state.draft,
+      warnings: state.warnings,
+    };
+  } else if (run?.original && run.outline) {
+    const { language: _language, ...request } = run.request;
+    snap = {
+      ...base,
+      stage: 'route',
+      provider: run.provider.id,
+      model: run.model,
+      request,
+      window: run.window,
+      preferences: run.preferences,
+      globalTastes: run.globalTastes,
+      express: run.express,
+      original: run.original,
+      outline: run.outline,
+      adjustments: run.adjustments,
+    };
+  }
+  if (snap) writeSnapshot(snap);
+}
+
+/** The offer above the request: shown while something is kept and no run is on screen. */
+function refreshResume(): void {
+  const box = document.getElementById('ai-resume');
+  if (!box) return;
+  const snap = state && !state.run ? readSnapshot(accountId()) : null;
+  box.toggleAttribute('hidden', !snap);
+  if (!snap) return;
+  const name = (snap.stage === 'preview' ? snap.draft?.name : snap.outline?.name)?.trim() || t('ai.title');
+  document.getElementById('ai-resume-text')!.textContent = t(snap.stage === 'preview' ? 'ai.resume.draft' : 'ai.resume.route', { name });
+}
+
+/** Put the request of `snap` back in the form, so "Change the request" and "Try again" start from it. */
+function restoreForm(snap: PlannerSnapshot): void {
+  const set = (id: string, value: string, event: string): void => {
+    const node = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (!node) return;
+    node.value = value;
+    node.dispatchEvent(new Event(event));
+  };
+  const key = document.getElementById('ai-key') as HTMLInputElement;
+  // A key already in the field belongs to the provider shown; the kept provider is used only when there is none.
+  if (key.value.trim() === '') set('ai-provider', snap.provider, 'change');
+  set('ai-prompt', snap.request.prompt, 'input');
+  set('ai-days', String(snap.request.days), 'input');
+  set('ai-start', snap.request.startDate, 'input');
+  set('ai-model', snap.model, 'input');
+  for (const pace of Array.from(document.querySelectorAll<HTMLInputElement>('input[name="ai-pace"]'))) pace.checked = pace.value === PACE_LABEL[snap.request.style];
+}
+
+/** "Resume": the kept route (with the key in the form) or the kept draft, as it was left. */
+function resumeRun(): void {
+  if (!state) return;
+  const snap = readSnapshot(accountId());
+  if (!snap) {
+    refreshResume();
+    return;
+  }
+  try {
+    restoreForm(snap);
+    if (snap.stage === 'preview') {
+      state.draft = snap.draft;
+      state.warnings = snap.warnings;
+      state.window = snap.window;
+      renderPreviewPane();
+      show('preview');
+      return;
+    }
+    // The route needs the provider again for its next step: the key is never kept, so it comes from the form.
+    const key = (document.getElementById('ai-key') as HTMLInputElement).value.trim();
+    if (showSetupErrors([], key === '')) return;
+    setAiKey(key);
+    const provider = providerById(snap.provider) ?? AI_PROVIDERS[0]!;
+    const run: Run = {
+      provider,
+      model: snap.model,
+      request: { ...snap.request },
+      window: snap.window,
+      abort: new AbortController(),
+      cancelled: false,
+      questions: [],
+      preferences: snap.preferences,
+      carousel: null,
+      globalTastes: snap.globalTastes,
+      express: snap.express,
+      plan: null,
+      cityView: null,
+      hotelAbort: null,
+      skipQuestions: null,
+      original: snap.original,
+      outline: snap.outline,
+      adjustments: snap.adjustments,
+      invalidStops: new Set(),
+      session: null,
+      models: runModels(provider, snap.model),
+      diag: [],
+    };
+    state.run = run;
+    state.window = run.window;
+    state.retryQuestions = false;
+    lastPreferences = run.preferences;
+    showRoute(run);
+  } catch {
+    // Something kept that this page cannot show any more: drop it and stay on the request.
+    clearSnapshot();
+    state.run = null;
+    show('setup');
+  }
+}
+
+/** The dialog's own history entry: one while it is open, so the system Back steps inside it instead of leaving the page. */
+const HISTORY_MARK = 'aiPlanner';
+/** Steps back this module asked for (closing the dialog) whose popstate has not arrived yet. */
+let historyUnwinds = 0;
+let listeningToHistory = false;
+
+function ownsEntry(): boolean {
+  const st: unknown = window.history.state;
+  return isRecord(st) && st[HISTORY_MARK] === true;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null;
+}
+
+function pushEntry(): void {
+  if (ownsEntry()) return;
+  try {
+    const st: unknown = window.history.state;
+    window.history.pushState({ ...(isRecord(st) ? st : {}), [HISTORY_MARK]: true }, '');
+  } catch {
+    // No history API (or it refused): the dialog still works, Back just leaves the page as before.
+  }
+}
+
+/** Closing by its own buttons or Escape: take the dialog's entry off again, so Back does not stop at a dead step. */
+function dropEntry(): void {
+  if (!ownsEntry()) return;
+  historyUnwinds += 1;
+  window.history.back();
+}
+
+/** The system Back while the dialog is open does what Escape does: one step back, never a draft thrown away. */
+function onPopState(): void {
+  if (historyUnwinds > 0) {
+    historyUnwinds -= 1;
+    // A step back asked for by an earlier close took the entry of a dialog opened since: put it back.
+    if (state) pushEntry();
+    return;
+  }
+  if (!state || ownsEntry()) return;
+  if (state.pane === 'setup' || state.pane === 'error') {
+    closeAiPlanner();
+    return;
+  }
+  // The dialog stays open, so it keeps an entry for the next Back.
+  pushEntry();
+  if (state.pane === 'preview') {
+    // As with Escape the draft is never dropped by Back: the person is asked, with "Keep draft" focused.
+    if (!state.saving) askDiscard();
+    return;
+  }
+  cancelRun();
+}
+
+function askDiscard(): void {
+  document.getElementById('ai-preview-actions')!.setAttribute('hidden', '');
+  document.getElementById('ai-discard-confirm')!.removeAttribute('hidden');
+  document.getElementById('ai-discard-no')!.focus();
 }
 
 // ---------------------------------------------------------------------------
@@ -1643,6 +1869,7 @@ export function closeAiPlanner(): void {
   state.focus.release();
   state.root.remove();
   state = null;
+  dropEntry();
 }
 
 export function isAiPlannerOpen(): boolean {
@@ -1684,6 +1911,14 @@ export function openAiPlanner(): HTMLElement {
     if (d.stage !== 'connection test') state?.run?.diag.push(d);
   });
   refreshModelPlan();
+  refreshResume();
+  if (!listeningToHistory) {
+    window.addEventListener('popstate', onPopState);
+    listeningToHistory = true;
+  }
+  // Without the dialog's entry on top no earlier step back is still on its way (one that had nowhere to go never arrives).
+  if (!ownsEntry()) historyUnwinds = 0;
+  pushEntry();
 
   root.addEventListener('click', (e) => {
     if (e.target === root && state && (state.pane === 'setup' || state.pane === 'error')) closeAiPlanner();
@@ -1767,11 +2002,12 @@ export function openAiPlanner(): HTMLElement {
   document.getElementById('ai-retry')!.addEventListener('click', () => void generate(state?.retryQuestions ? {} : { reuseQuestions: true }));
   document.getElementById('ai-edit-request')!.addEventListener('click', () => show('setup'));
   document.getElementById('ai-save')!.addEventListener('click', () => void save());
-  document.getElementById('ai-discard')!.addEventListener('click', () => {
-    document.getElementById('ai-preview-actions')!.setAttribute('hidden', '');
-    const c = document.getElementById('ai-discard-confirm')!;
-    c.removeAttribute('hidden');
-    document.getElementById('ai-discard-no')!.focus();
+  document.getElementById('ai-discard')!.addEventListener('click', askDiscard);
+  document.getElementById('ai-resume-go')!.addEventListener('click', resumeRun);
+  document.getElementById('ai-resume-drop')!.addEventListener('click', () => {
+    clearSnapshot();
+    refreshResume();
+    document.getElementById('ai-title')?.focus();
   });
   document.getElementById('ai-discard-no')!.addEventListener('click', () => {
     document.getElementById('ai-discard-confirm')!.setAttribute('hidden', '');
@@ -1786,6 +2022,7 @@ export function openAiPlanner(): HTMLElement {
 /** For the sign-out path and tests: forget the key and close. */
 export function resetAiPlanner(): void {
   clearAiKey();
+  clearSnapshot();
   if (state) {
     state.saving = false;
     closeAiPlanner();

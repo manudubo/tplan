@@ -70,6 +70,12 @@ export function deleteOfflineDb(): void {
  */
 export const DRAFT_KEY_PREFIX = 'travelmap.tripDraft.';
 
+/**
+ * sessionStorage key of the "Plan with AI" route or draft kept in this tab (FP-09, pages/aiPlannerResume.ts). It holds the
+ * request and the trip text, never the provider key or a token, lives only as long as the tab and is removed at sign-out.
+ */
+export const AI_RUN_KEY = 'travelmap.aiPlannerRun';
+
 /** Name prefix of the per-device passkey-nudge cookie: `pnk_<sub>`. */
 export const PASSKEY_NUDGE_COOKIE_PREFIX = 'pnk_';
 const PASSKEY_NUDGE_MAX_AGE_S = 30 * 24 * 60 * 60;
@@ -96,7 +102,7 @@ export function clearUserStorage(): number {
     const keys: string[] = [];
     for (let i = 0; i < ss.length; i++) {
       const key = ss.key(i);
-      if (key !== null && key.startsWith(DRAFT_KEY_PREFIX)) keys.push(key);
+      if (key !== null && (key.startsWith(DRAFT_KEY_PREFIX) || key === AI_RUN_KEY)) keys.push(key);
     }
     for (const key of keys) {
       ss.removeItem(key);
