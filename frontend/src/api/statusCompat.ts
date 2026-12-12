@@ -17,3 +17,13 @@ export function isStaleTrip(err: unknown): boolean {
   const { status, code } = statusAndCode(err);
   return (status === 409 && code === 'stale_trip') || status === 412;
 }
+
+/**
+ * Point 6: a reorder whose list is not the day's places. 400 `invalid_order` today (for a changed day and for a repeated id
+ * alike); with API_STATUS_V2, 409 `ordering_mismatch` when the day's places changed and 422 `invalid_order` for a repeated
+ * id. Each means the same to the editor: its picture of the day is out of date, and a reload fixes it.
+ */
+export function isOrderingMismatch(err: unknown): boolean {
+  const { status, code } = statusAndCode(err);
+  return (status === 409 && code === 'ordering_mismatch') || ((status === 400 || status === 422) && code === 'invalid_order');
+}

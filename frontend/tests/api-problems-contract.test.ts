@@ -21,8 +21,8 @@ import { authPost } from '@/api/authFlows';
 interface Case {
   id: string;
   status: number;
-  /** BE-08: the status with API_STATUS_V2 on, when it differs. */
-  statusV2?: number;
+  /** BE-08: what changes with API_STATUS_V2 on. */
+  v2?: { status?: number; body?: Record<string, unknown>; nonEmpty?: string[]; frontend?: Case['frontend'] };
   headers?: Record<string, string>;
   body: Record<string, unknown>;
   nonEmpty?: string[];
@@ -35,9 +35,11 @@ const contract = JSON.parse(readFileSync(join(__dirname, '../../contracts/api-pr
 };
 
 /** The answer as the server sends it: placeholders filled, one sample issue, 42 seconds. */
-function answer(c: Case, status = c.status): Response {
-  const body: Record<string, unknown> = { ...JSON.parse(JSON.stringify(c.body).replace(/\{(trip|dest)\}/g, '7')), status };
-  for (const m of c.nonEmpty ?? []) body[m] = [{ path: 'name', code: 'too_small', params: { minimum: 1, type: 'string' }, message: 'x' }];
+function answer(c: Case, v2 = false): Response {
+  const status = (v2 ? c.v2?.status : undefined) ?? c.status;
+  const merged = { ...c.body, ...(v2 ? c.v2?.body : {}), status };
+  const body: Record<string, unknown> = JSON.parse(JSON.stringify(merged).replace(/\{(trip|dest|day|act)\}/g, '7'));
+  for (const m of (v2 ? c.v2?.nonEmpty : undefined) ?? c.nonEmpty ?? []) body[m] = [{ path: 'name', code: 'too_small', params: { minimum: 1, type: 'string' }, message: 'x' }];
   for (const m of c.numbers ?? []) body[m] = 42;
   const headers: Record<string, string> = { 'Content-Type': contract.contentType };
   for (const [h, v] of Object.entries(c.headers ?? {})) headers[h] = v === '<seconds>' ? '42' : v;
@@ -65,13 +67,15 @@ describe('api/client.ts reads application/problem+json errors as before', () => 
   });
 
   // BE-08 phase A: the same answer with the status of API_STATUS_V2 reads as the same code and message.
-  it.each(contract.cases.filter((c) => c.statusV2 !== undefined).map((c) => [c.id, c] as const))('%s with API_STATUS_V2', async (_id, c) => {
-    vi.spyOn(global, 'fetch').mockResolvedValue(answer(c, c.statusV2));
+  it.each(contract.cases.filter((c) => c.v2 !== undefined).map((c) => [c.id, c] as const))('%s with API_STATUS_V2', async (_id, c) => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(answer(c, true));
     const e = (await request('/x').then(() => null, (err: unknown) => err)) as ApiError;
+    const want = c.v2?.frontend ?? c.frontend;
     expect(e).toBeInstanceOf(ApiError);
-    expect(e.status).toBe(c.statusV2);
-    expect(e.code).toBe(c.frontend.code);
-    expect(e.message).toBe(c.frontend.message);
+    expect(e.status).toBe(c.v2?.status ?? c.status);
+    expect(e.code).toBe(want.code);
+    expect(e.message).toBe(want.message);
+    expect(e.issues).toHaveLength(want.issues);
   });
 
   it('the code flows (api/authFlows.ts) read the code and the wait from a problem too', async () => {

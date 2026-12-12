@@ -65,3 +65,27 @@ describe('point 7: a stale If-Match is 409 stale_trip today, 412 with the same c
     expect(deleteTripErrorMessage(v2)).toBe(deleteTripErrorMessage(old));
   });
 });
+
+describe('point 6: an invalid reorder is 400 invalid_order today; 409 ordering_mismatch or 422 invalid_order with API_STATUS_V2', async () => {
+  const { ApiError } = await import('@/api/client');
+  const { isOrderingMismatch } = await import('@/api/statusCompat');
+  const { classifyError } = await import('@/pages/trip-edit/saveQueue');
+
+  const old = new ApiError(400, 'invalid_order', 'ordered_ids must list every activity of the day exactly once');
+  const changed = new ApiError(409, 'ordering_mismatch', 'The places of this day changed since this order was made. Reload and try again.');
+  const repeated = new ApiError(422, 'invalid_order', 'ordered_ids lists a place more than once');
+
+  it('the shared check reads the three answers alike, and no other 400, 409 or 422', () => {
+    for (const e of [old, changed, repeated]) expect(isOrderingMismatch(e)).toBe(true);
+    expect(isOrderingMismatch(new ApiError(409, 'stale_trip'))).toBe(false);
+    expect(isOrderingMismatch(new ApiError(422, 'validation_error'))).toBe(false);
+    expect(isOrderingMismatch(new ApiError(400, 'invalid_id'))).toBe(false);
+  });
+
+  it('the editor queue gives the three the same permanent answer: the day changed elsewhere, reload', () => {
+    const answers = [old, changed, repeated].map((e) => classifyError(e));
+    expect(answers[0]).toEqual({ kind: 'permanent', message: 'This trip changed elsewhere. Reload to see the latest.' });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+});

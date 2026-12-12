@@ -98,6 +98,7 @@ import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { apiStatusV2 } from '../http/status-v2';
 import { claimDayOrder } from '../db/queries/activities';
 import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
@@ -161,6 +162,19 @@ function lostAccess(kind: 'gone' | 'not_writer', notFound: string): CreateResult
 }
 
 const sendCreated = sendCreateResult;
+
+/** BE-08 point 6: said to the person when a reorder does not list the day's places (API_STATUS_V2). */
+export const ORDERING_MISMATCH_MESSAGE = 'The places of this day changed since this order was made. Reload and try again.';
+
+/** The first id that a list names twice, or undefined. */
+function firstRepeated(ids: readonly number[]): number | undefined {
+  const seen = new Set<number>();
+  for (const id of ids) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+}
 
 // ===========================================================================
 // TRIPS
@@ -944,6 +958,16 @@ tripsRoute.post(
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
       return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
+    // BE-08 point 6: with API_STATUS_V2 a list that names a place twice is a malformed body, 422 like any other, before
+    // anything is read. Off, it stays the 400 below.
+    const v2 = apiStatusV2(c.env);
+    const twice = v2 ? firstRepeated(body.ordered_ids) : undefined;
+    if (twice !== undefined) {
+      return problem(c, 422, 'invalid_order', {
+        error: 'ordered_ids lists a place more than once',
+        extensions: { issues: [{ path: 'ordered_ids', code: 'duplicate_id', message: 'lists a place more than once', params: { id: twice } }] },
+      });
+    }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
@@ -973,6 +997,9 @@ tripsRoute.post(
       return c.json(response);
     } catch (err) {
       if (err instanceof InvalidActivityOrderError) {
+        // BE-08 point 6: the list is not the day's places (one was added, removed or moved meanwhile, or is not of this
+        // day): with API_STATUS_V2 a 409 the client resolves by reloading. Off, the 400 with the raw message of before.
+        if (v2) return problem(c, 409, 'ordering_mismatch', { error: ORDERING_MISMATCH_MESSAGE, instance: true });
         return problem(c, 400, 'invalid_order', { error: err.message });
       }
       throw err; // M-09: logged by the global onError handler
