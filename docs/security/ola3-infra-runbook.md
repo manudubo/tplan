@@ -72,10 +72,9 @@ primera prueba de la sección 1: sus jobs tienen que correr en runners de GitHub
 ### Lo que no resuelve (OPS-03)
 
 Los PR ya no tocan el runner persistente, así que el camino realista para envenenar la caché de
-imágenes, `~/.cache/ms-playwright` o una unidad de usuario se cierra. Quedan pendientes, sin preparar
-en esta ola: verificar el digest al reusar imágenes en `scripts/ci/docker-pull-retry.sh`, un hook
-post-job que limpie `_work`, la caché y las imágenes, y el runner efímero con JIT config. Un push a
-`main` sigue corriendo en el host de producción.
+imágenes, `~/.cache/ms-playwright` o una unidad de usuario se cierra. Lo que faltaba (digests, limpieza
+post-job, runner efímero JIT, nftables y sacar el push a `main` del host de producción) quedó preparado
+sin aplicar en `docs/security/ops-03-runners-efimeros.md`.
 
 ---
 

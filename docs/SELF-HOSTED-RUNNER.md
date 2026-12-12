@@ -223,7 +223,9 @@ remove the two units, the script and the keep list. Removed images come back wit
 - **Persistent runner by default.** The registration token is single-use for registering, but the runner
   then stays registered and picks up jobs until removed. `RUNNER_EPHEMERAL=1` makes it exit after one
   job, but then a fresh registration token (or a JIT config via an API credential, deliberately not
-  stored here) is needed per job, so it is only practical with your own re-registration wrapper.
+  stored here) is needed per job, so it is only practical with your own re-registration wrapper. That
+  wrapper is `runner/jit-runner.sh` (JIT config per job, cleanup before and after, token in a root-only
+  file), prepared but not installed: `docs/security/ops-03-runners-efimeros.md`.
 - **Runner version.** The pinned release will age; GitHub refuses very old runners. Bump
   `RUNNER_VERSION` and `RUNNER_SHA256` together (hash from the release notes) and re-run the installer.
 - **Billing.** The $0.002/min self-hosted charge is postponed, not cancelled ([CI-COST.md](CI-COST.md)).
