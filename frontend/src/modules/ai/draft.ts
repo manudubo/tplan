@@ -6,6 +6,8 @@
  * same field rules. contracts/ai-draft-corpus.json holds both sides to the same verdicts.
  *
  * What it does, in order:
+ *  - checks the structure against the JSON Schema generated from the server's zod schema (planSchema.ts,
+ *    audit 2026-12-12 AI-07): types, nullability, required keys, list caps. No hand-written copy of those rules;
  *  - rebuilds the draft from known keys only (nothing the model adds survives), so no field it was not
  *    asked for can reach the preview or the API;
  *  - cleans every string (control and invisible characters out, length clamped to what the API stores);
@@ -20,8 +22,13 @@
 
 import { t } from '@/i18n';
 import { haversineKm, MAX_PLACE_DISTANCE_KM } from '../placeScope';
+import { validateJson, type SchemaIssue } from './jsonSchema';
+import { AI_PLAN_SCHEMA } from './planSchema';
 
-/** Same caps as backend/src/validation/import.ts (IMPORT_LIMITS). */
+/**
+ * Same caps as backend/src/validation/import.ts (IMPORT_LIMITS). The per-list ones are enforced by the generated
+ * schema (maxItems); tests/ai-plan-schema.test.ts holds these numbers to it. The totals are not in the schema.
+ */
 export const DRAFT_LIMITS = {
   destinations: 20,
   daysPerDestination: 31,
@@ -87,10 +94,6 @@ export function cleanNotes(v: unknown, max: number): string {
     .trim();
   const chars = Array.from(s);
   return chars.length <= max ? s : chars.slice(0, max).join('').trim();
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** A real calendar day, year 0001..9999 (the API refuses year 0000), exactly YYYY-MM-DD. */
@@ -179,15 +182,120 @@ export function parseModelJson(text: string): { ok: true; value: unknown } | { o
   }
 }
 
-function countryCodes(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
+/** Codes the schema let through (strings): trimmed, upper-cased, two letters, no repeats. */
+function countryCodes(v: readonly string[] | undefined): string[] {
   const out: string[] = [];
-  for (const c of v) {
-    const code = typeof c === 'string' ? c.trim().toUpperCase() : '';
+  for (const c of v ?? []) {
+    const code = c.trim().toUpperCase();
     if (/^[A-Z]{2}$/.test(code) && !out.includes(code)) out.push(code);
-    if (out.length >= 30) break;
   }
   return out;
+}
+
+// The structure the generated schema guarantees once validateJson found no issue. Strings and numbers are still
+// raw: cleaning, clamping and date checks below are the normalisation the schema does not express.
+type Coord = number | string | null | undefined;
+interface RawActivity {
+  name: string;
+  time?: string | null;
+  notes?: string | null;
+  is_optional?: boolean;
+  lat?: Coord;
+  lng?: Coord;
+}
+interface RawDay {
+  date: string;
+  label?: string | null;
+  activities?: RawActivity[];
+}
+interface RawDestination {
+  city_name: string;
+  country: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  lat?: Coord;
+  lng?: Coord;
+  hotel?: { name: string; lat?: Coord; lng?: Coord } | null;
+  days?: RawDay[];
+}
+interface RawTrip {
+  name: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  countries?: string[];
+  destinations: RawDestination[];
+}
+
+/**
+ * The plain-language reason for a schema issue: the messages the planner already showed for these cases, and one
+ * general sentence that names the field for anything else.
+ */
+function issueMessage(issue: SchemaIssue, raw: unknown): string {
+  const p = issue.path;
+  const k = issue.keyword;
+  const missing = (name: string): boolean => k === 'required' && issue.property === name;
+  const root = raw as Record<string, unknown>;
+  const dests = (Array.isArray(root?.['destinations']) ? root['destinations'] : []) as unknown[];
+  const field = (v: unknown, key: string): unknown => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[key] : undefined);
+  const cityOf = (i: number): string => cleanText(field(dests[i], 'city_name'), FIELD_MAX.city) || t('ai.draft.destination', { n: i + 1 });
+
+  if (p.length === 0) {
+    if (k === 'type') return t('ai.draft.notTrip');
+    if (missing('destinations')) return t('ai.draft.noDestinations');
+    if (missing('name')) return t('ai.draft.noName');
+  }
+  if (p.length === 1) {
+    if (p[0] === 'destinations') {
+      if (k === 'maxItems') return t('ai.draft.tooManyDestinations', { max: issue.limit });
+      return t('ai.draft.noDestinations');
+    }
+    if (p[0] === 'name') return t('ai.draft.noName');
+    if (p[0] === 'start_date') return t('ai.draft.badStart');
+    if (p[0] === 'end_date') return t('ai.draft.badEnd');
+  }
+  if (p[0] === 'destinations' && typeof p[1] === 'number') {
+    const i = p[1];
+    const n = i + 1;
+    if (p.length === 2) {
+      if (k === 'type') return t('ai.draft.destNotObject', { n });
+      if (missing('city_name')) return t('ai.draft.destNoCity', { n });
+      if (missing('country')) return t('ai.draft.destNoCountry', { n });
+    }
+    if (p.length === 3) {
+      if (p[2] === 'city_name') return t('ai.draft.destNoCity', { n });
+      if (p[2] === 'country') return t('ai.draft.destNoCountry', { n });
+      if (p[2] === 'start_date' || p[2] === 'end_date') return t('ai.draft.badDateKey', { city: cityOf(i), key: p[2] });
+      if (p[2] === 'days') {
+        if (k === 'maxItems') return t('ai.draft.tooManyDays', { city: cityOf(i), max: issue.limit });
+        return t('ai.draft.daysNotList', { n });
+      }
+    }
+    if (p[2] === 'days' && typeof p[3] === 'number') {
+      const j = p[3];
+      const city = cityOf(i);
+      const day = (field(dests[i], 'days') as unknown[] | undefined)?.[j];
+      const date = typeof field(day, 'date') === 'string' ? String(field(day, 'date')) : String(j + 1);
+      if (p.length === 4) {
+        if (k === 'type') return t('ai.draft.dayNotObject', { city, n: j + 1 });
+        if (missing('date')) return t('ai.draft.dayNoDate', { city, n: j + 1 });
+      }
+      if (p.length === 5 && p[4] === 'date') return t('ai.draft.dayNoDate', { city, n: j + 1 });
+      if (p.length === 5 && p[4] === 'activities') {
+        if (k === 'maxItems') return t('ai.draft.tooManyActs', { city, date, max: issue.limit });
+        return t('ai.draft.actsNotList', { city, date });
+      }
+    }
+  }
+  return t('ai.draft.shape', { field: p.length > 0 ? p.join('.') : '-' });
+}
+
+/** The text keys the checks below already handle when they are missing or not a string (see validateDraft). */
+const NAME_KEYS = new Set(['name', 'city_name', 'country']);
+
+function isNameIssue(i: SchemaIssue): boolean {
+  if (i.keyword === 'required') return NAME_KEYS.has(i.property);
+  return i.keyword === 'type' && NAME_KEYS.has(String(i.path[i.path.length - 1]));
 }
 
 /**
@@ -195,29 +303,28 @@ function countryCodes(v: unknown): string[] {
  * a draft whose dates leave it is rejected, not trimmed.
  */
 export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
+  const issues = validateJson(AI_PLAN_SCHEMA, raw);
+  if (issues.some((i) => !isNameIssue(i))) {
+    return { ok: false, errors: [...new Set(issues.map((i) => issueMessage(i, raw)))].slice(0, 12) };
+  }
+  // Only names are missing or not text: the checks below read them through cleanText, which gives '' for those, and
+  // report them as before (no trip name or city: rejected with the other problems; no activity or hotel name: dropped).
+  const trip = raw as RawTrip;
+
   const errors: string[] = [];
   const warnings: DraftWarning[] = [];
 
-  if (!isRecord(raw)) return { ok: false, errors: [t('ai.draft.notTrip')] };
-  const rawDests = raw['destinations'];
-  if (!Array.isArray(rawDests) || rawDests.length === 0) {
-    return { ok: false, errors: [t('ai.draft.noDestinations')] };
-  }
-  if (rawDests.length > DRAFT_LIMITS.destinations) {
-    return { ok: false, errors: [t('ai.draft.tooManyDestinations', { max: DRAFT_LIMITS.destinations })] };
-  }
-
-  const name = cleanText(raw['name'], FIELD_MAX.name);
+  const name = cleanText(trip.name, FIELD_MAX.name);
   if (!name) errors.push(t('ai.draft.noName'));
 
   let tripStart: string | null = null;
   let tripEnd: string | null = null;
-  if (raw['start_date'] != null) {
-    if (isCalendarDate(raw['start_date'])) tripStart = raw['start_date'];
+  if (trip.start_date != null) {
+    if (isCalendarDate(trip.start_date)) tripStart = trip.start_date;
     else errors.push(t('ai.draft.badStart'));
   }
-  if (raw['end_date'] != null) {
-    if (isCalendarDate(raw['end_date'])) tripEnd = raw['end_date'];
+  if (trip.end_date != null) {
+    if (isCalendarDate(trip.end_date)) tripEnd = trip.end_date;
     else errors.push(t('ai.draft.badEnd'));
   }
   tripStart ??= window.start;
@@ -231,36 +338,20 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
   let totalActivities = 0;
   const destinations: DraftDestination[] = [];
 
-  rawDests.forEach((rd, i) => {
+  trip.destinations.forEach((rd, i) => {
     const dp = `destinations.${i}`;
-    if (!isRecord(rd)) {
-      errors.push(t('ai.draft.destNotObject', { n: i + 1 }));
-      return;
-    }
-    const city = cleanText(rd['city_name'], FIELD_MAX.city);
-    const country = cleanText(rd['country'], FIELD_MAX.country);
+    const city = cleanText(rd.city_name, FIELD_MAX.city);
+    const country = cleanText(rd.country, FIELD_MAX.country);
     if (!city) errors.push(t('ai.draft.destNoCity', { n: i + 1 }));
     if (!country) errors.push(t('ai.draft.destNoCountry', { n: i + 1 }));
 
-    const destPoint = clampPoint(rd['lat'], rd['lng'], null, dp, city || t('ai.draft.destination', { n: i + 1 }), warnings);
-
-    const rawDays = rd['days'];
-    if (rawDays != null && !Array.isArray(rawDays)) errors.push(t('ai.draft.daysNotList', { n: i + 1 }));
-    const dayList = Array.isArray(rawDays) ? rawDays : [];
-    if (dayList.length > DRAFT_LIMITS.daysPerDestination) {
-      errors.push(t('ai.draft.tooManyDays', { city: city || t('ai.draft.destination', { n: i + 1 }), max: DRAFT_LIMITS.daysPerDestination }));
-      return;
-    }
+    const destPoint = clampPoint(rd.lat, rd.lng, null, dp, city || t('ai.draft.destination', { n: i + 1 }), warnings);
 
     const days: DraftDay[] = [];
     const seen = new Set<string>();
-    dayList.forEach((rday, j) => {
+    (rd.days ?? []).forEach((rday, j) => {
       const yp = `${dp}.days.${j}`;
-      if (!isRecord(rday)) {
-        errors.push(t('ai.draft.dayNotObject', { city, n: j + 1 }));
-        return;
-      }
-      const date = rday['date'];
+      const date = rday.date;
       if (!isCalendarDate(date)) {
         errors.push(t('ai.draft.dayNoDate', { city, n: j + 1 }));
         return;
@@ -271,24 +362,16 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
         errors.push(t('ai.draft.dayOutside', { city, date, start: window.start, end: window.end }));
       }
 
-      const rawActs = rday['activities'];
-      if (rawActs != null && !Array.isArray(rawActs)) errors.push(t('ai.draft.actsNotList', { city, date }));
-      const actList = Array.isArray(rawActs) ? rawActs : [];
-      if (actList.length > DRAFT_LIMITS.activitiesPerDay) {
-        errors.push(t('ai.draft.tooManyActs', { city, date, max: DRAFT_LIMITS.activitiesPerDay }));
-        return;
-      }
       const activities: DraftActivity[] = [];
-      actList.forEach((ra, k) => {
+      (rday.activities ?? []).forEach((ra, k) => {
         const ap = `${yp}.activities.${k}`;
-        if (!isRecord(ra)) return;
-        const aname = cleanText(ra['name'], FIELD_MAX.name);
+        const aname = cleanText(ra.name, FIELD_MAX.name);
         if (!aname) {
           warnings.push({ path: ap, message: t('ai.draft.actNoName') });
           return;
         }
-        const point = clampPoint(ra['lat'], ra['lng'], destPoint, ap, aname, warnings);
-        const rawTime = ra['time'];
+        const point = clampPoint(ra.lat, ra.lng, destPoint, ap, aname, warnings);
+        const rawTime = ra.time;
         const time = normalizeTime(rawTime);
         if (rawTime != null && rawTime !== '' && time === null) {
           warnings.push({ path: ap, message: t('ai.draft.badTime', { name: aname }) });
@@ -296,15 +379,15 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
         activities.push({
           name: aname,
           time,
-          notes: cleanNotes(ra['notes'], FIELD_MAX.notes) || null,
-          is_optional: ra['is_optional'] === true,
+          notes: cleanNotes(ra.notes, FIELD_MAX.notes) || null,
+          is_optional: ra.is_optional === true,
           lat: point.lat,
           lng: point.lng,
         });
       });
       totalDays++;
       totalActivities += activities.length;
-      days.push({ date, label: tidyLabel(cleanText(rday['label'], FIELD_MAX.label)) || null, activities });
+      days.push({ date, label: tidyLabel(cleanText(rday.label, FIELD_MAX.label)) || null, activities });
     });
 
     let start: string | null = null;
@@ -328,11 +411,11 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     }
 
     let hotel: DraftHotel | null = null;
-    const rh = rd['hotel'];
-    if (isRecord(rh)) {
-      const hname = cleanText(rh['name'], FIELD_MAX.name);
+    const rh = rd.hotel;
+    if (rh) {
+      const hname = cleanText(rh.name, FIELD_MAX.name);
       if (hname) {
-        const hp = clampPoint(rh['lat'], rh['lng'], destPoint, `${dp}.hotel`, hname, warnings);
+        const hp = clampPoint(rh.lat, rh.lng, destPoint, `${dp}.hotel`, hname, warnings);
         hotel = { name: hname, lat: hp.lat, lng: hp.lng };
       }
     }
@@ -373,10 +456,10 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     warnings,
     draft: {
       name,
-      description: cleanNotes(raw['description'], FIELD_MAX.description) || null,
+      description: cleanNotes(trip.description, FIELD_MAX.description) || null,
       start_date: tripStart,
       end_date: tripEnd,
-      countries: countryCodes(raw['countries']),
+      countries: countryCodes(trip.countries),
       destinations,
     },
   };

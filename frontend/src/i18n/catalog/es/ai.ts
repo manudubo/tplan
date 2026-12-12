@@ -463,6 +463,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.draft.tooManyTotalDays': 'La respuesta tiene más de {max} días en total.',
   'ai.draft.tooManyTotalActs': 'La respuesta tiene más de {max} actividades en total.',
   'ai.draft.overlap': '{city} se superpone en el tiempo con {other}.',
+  'ai.draft.shape': 'La respuesta no sigue el formato del viaje en {field}.',
   'ai.stop.notObject': 'La respuesta no es un objeto JSON.',
   'ai.stop.noDays': 'La respuesta no tiene días para {city}.',
   'ai.stop.notPlanned': '{city}: el {date} no se planeó.',

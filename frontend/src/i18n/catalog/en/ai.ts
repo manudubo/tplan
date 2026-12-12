@@ -468,6 +468,7 @@ export const en = {
   'ai.draft.tooManyTotalDays': 'The answer has more than {max} days in total.',
   'ai.draft.tooManyTotalActs': 'The answer has more than {max} activities in total.',
   'ai.draft.overlap': '{city} overlaps in time with {other}.',
+  'ai.draft.shape': 'The answer does not follow the trip format at {field}.',
   'ai.stop.notObject': 'The answer is not a JSON object.',
   'ai.stop.noDays': 'The answer has no days for {city}.',
   'ai.stop.notPlanned': '{city}: {date} was not planned.',
