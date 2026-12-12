@@ -24,6 +24,8 @@ import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
 import { describeBanner, describeStatus } from './status';
 import { formatHash, parseHash } from './nav';
+import { openingView } from './openingView';
+import { recallLastDay } from './lastDay';
 import { routeStops, tripSummary, type ETrip } from './model';
 import { cityPreview, visibleGroups } from './previewModel';
 import { PreviewMap } from './ui/previewMap';
@@ -145,7 +147,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const planPane = $('te-plan');
   const previewPane = $('te-preview');
 
-  let view: View = isNew ? { step: 'trip' } : viewFromHash(location.hash);
+  // An address without a place opens the trip where it is being worked on (openingView.ts, UX-03), not always on the Route.
+  let view: View = isNew ? { step: 'trip' } : parseHash(location.hash) ? viewFromHash(location.hash) : openingView(store.trip, { lastDay: recallLastDay(store.trip.id) });
   let showAll = false;
   /** The trip card of the Route: undefined until the first Route is drawn (then an empty trip opens it), after that the person's choice. */
   let detailsOpen: boolean | undefined;
