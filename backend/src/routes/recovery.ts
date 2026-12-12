@@ -10,7 +10,7 @@ import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
 import { requestEmailLang } from '../email/layout';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { passwordProblem } from '../auth/password-policy';
-import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword, findRecoveryIdentity } from '../auth/keycloak-admin';
+import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword, findRecoveryIdentity, type RecoveryOutcome } from '../auth/keycloak-admin';
 import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/schemas';
 import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
@@ -150,6 +150,27 @@ const invalidCode = (c: Context) => {
   return c.json(body, 400);
 };
 
+/** IDP-01: RECOVERY_PASSKEY_POLICY=password restores the old behaviour; anything else re-enrols a passkey. */
+const passkeyPolicy = (env: Env): 'reenrol' | 'password' =>
+  env.RECOVERY_PASSKEY_POLICY?.trim().toLowerCase() === 'password' ? 'password' : 'reenrol';
+
+/**
+ * The 200 of a successful confirm. A password set gets the PWD-NOTIFY-01 notice; a passkey-only account got
+ * Keycloak's re-enrolment e-mail instead (which is itself the notice) and the client is told so, because the
+ * password typed on the form was not used.
+ */
+function recovered(c: Context<{ Bindings: Env; Variables: ContextVariables }>, outcome: RecoveryOutcome, who: { userId: number; email: string }) {
+  c.header('Cache-Control', 'no-store');
+  if (outcome === 'passkey_email_sent') {
+    log.info('recovery.passkey_reenrol_sent', { request_id: c.get('requestId') });
+    return c.json({ success: true as const, data: { next: 'passkey_email' as const } }, 200);
+  }
+  // PWD-NOTIFY-01: tell the owner, in the background, whatever happens next.
+  notifyPasswordChanged(c, { kind: 'recovery', userId: who.userId, email: who.email });
+  const body: ApiResponse<never> = { success: true };
+  return c.json(body, 200);
+}
+
 recovery.post(
   '/confirm',
   zValidator('json', RecoveryConfirmSchema),
@@ -178,8 +199,9 @@ recovery.post(
     if (pendingSubject) {
       if (user && (user.keycloak_id !== pendingSubject || user.deletion_state)) return invalidCode(c);
       try {
-        await resetKeycloakPassword(c.env, email, password, {
+        const outcome = await resetKeycloakPassword(c.env, email, password, {
           expectedUserId: pendingSubject, purgeOtherCredentials: !user?.email_verified_at, requireCleanup: true,
+          passkeyOnly: passkeyPolicy(c.env),
         });
         // A first API request can provision this subject while Keycloak is being updated.
         // Never merge another identity when either unique key conflicts.
@@ -188,9 +210,7 @@ recovery.post(
         if (!local || local.deletion_state || local.email.trim().toLowerCase() !== email) return invalidCode(c);
         await revokeTokensIssuedBefore(db, local.id);
         await markEmailVerified(db, local.id);
-        notifyPasswordChanged(c, { kind: 'recovery', userId: local.id, email: local.email });
-        c.header('Cache-Control', 'no-store');
-        return c.json({ success: true as const }, 200);
+        return recovered(c, outcome, { userId: local.id, email: local.email });
       } catch (err) {
         // Never release a consumed challenge across a partial credential mutation.
         // A fresh request is safe and can retry the idempotent completion steps.
@@ -227,14 +247,16 @@ recovery.post(
 
     // 4. This request now owns the code: set the password. Of N parallel
     //    confirms with the right code exactly one reaches this line.
+    let outcome: RecoveryOutcome;
     try {
-      await resetKeycloakPassword(c.env, user.email, password, {
+      outcome = await resetKeycloakPassword(c.env, user.email, password, {
         // SV-01/BE-01: reset only the Keycloak subject this app row belongs to. The stored address can be
         // stale (changed in Keycloak, not yet synced) and now belong to another identity: that is
         // user_not_found (422 recovery_unavailable), never a reset of the other account.
         expectedUserId: user.keycloak_id,
         // Never proved the address (squatting): drop passkeys + sessions too.
         purgeOtherCredentials: user.email_verified_at === null,
+        passkeyOnly: passkeyPolicy(c.env),
       });
     } catch (err) {
       if (!(err instanceof KeycloakAdminError)) {
@@ -260,15 +282,9 @@ recovery.post(
     // address is about to count as verified: a session a squatter held must not inherit that). Set
     // before the verification, so a failure in between never leaves old tokens with new rights.
     await revokeTokensIssuedBefore(db, user.id);
-    // PWD-NOTIFY-01: tell the owner, in the background, whatever happens next.
-    notifyPasswordChanged(c, { kind: 'recovery', userId: user.id, email: user.email });
-
     // Controlling the mailbox is the proof the sign-up flow asks for.
     await markEmailVerified(db, user.id);
-
-    c.header('Cache-Control', 'no-store');
-    const body: ApiResponse<never> = { success: true };
-    return c.json(body, 200);
+    return recovered(c, outcome, { userId: user.id, email: user.email });
   },
 );
 

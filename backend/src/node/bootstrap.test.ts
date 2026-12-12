@@ -56,6 +56,7 @@ const SELFHOST: RawEnv = {
   KEYCLOAK_RECOVERY_CLIENT_SECRET: 'r'.repeat(32),
   RECOVERY_ALERT_THRESHOLD: '5',
   RECOVERY_ALERT_WINDOW_MIN: '60',
+  RECOVERY_PASSKEY_POLICY: 'reenrol',
   NOMINATIM_CONTACT: 'owner@example.com',
   NOMINATIM_URL: 'https://nominatim.openstreetmap.org/search',
   NOMINATIM_USER_AGENT: 'TravelMap-selfhost/1.0',

@@ -248,6 +248,19 @@ describe('recover view', () => {
       expect(document.querySelector('input[type="password"]')).toBeNull();
     });
 
+    it('passkey-only account (IDP-01): no password was saved, the screen says to check the email', async () => {
+      confirm.mockResolvedValue(ok({ status: 200, next: 'passkey_email' }));
+      await toCodeStep();
+      typeCode('123456');
+      typePasswords('correct horse battery');
+      submitForm();
+      await vi.waitFor(() => expect(handle.step()).toBe('done'));
+      expect(text('h1')).toBe('Check your email');
+      expect(text('.recover-intro')).toContain('the password you typed was not saved');
+      expect(text('.recover-intro')).toContain('15 minutes');
+      expect(document.querySelector('input[type="password"]')).toBeNull();
+    });
+
     it('double submit sends one confirm request', async () => {
       let release!: (r: AuthFlowResult) => void;
       confirm.mockReturnValue(new Promise<AuthFlowResult>((r) => { release = r; }));

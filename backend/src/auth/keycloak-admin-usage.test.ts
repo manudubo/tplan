@@ -25,6 +25,8 @@ function fakeKeycloak(tokenStatus = 200) {
     if (u.endsWith('/protocol/openid-connect/token')) return tokenStatus === 200 ? json(200, { access_token: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln' }) : json(tokenStatus, {});
     if (u.includes('/users?')) return json(200, [{ id: USER_ID, email: EMAIL, enabled: true, emailVerified: true }]);
     if (method === 'GET' && u.endsWith(`/users/${USER_ID}`)) return json(200, { id: USER_ID, enabled: true });
+    // IDP-01: the recovery reads the credentials first; this user has a password, so the password path runs.
+    if (method === 'GET' && u.endsWith(`/users/${USER_ID}/credentials`)) return json(200, [{ id: USER_ID, type: 'password' }]);
     if (u.endsWith('/reset-password')) return new Response(null, { status: 204 });
     if (u.endsWith('/logout')) return new Response(null, { status: 204 });
     return json(404, {});

@@ -37,7 +37,7 @@ export const SERVER_ENV_CONTRACT = [
   'ALLOWED_ORIGINS', 'APP_BASE_PATH', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
   'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
-  'RECOVERY_ALERT_THRESHOLD', 'RECOVERY_ALERT_WINDOW_MIN',
+  'RECOVERY_ALERT_THRESHOLD', 'RECOVERY_ALERT_WINDOW_MIN', 'RECOVERY_PASSKEY_POLICY',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
   'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN', 'OTP_TOKEN_HEADER',
   // Node server only
@@ -245,6 +245,10 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
   parseIntInRange(raw, 'SIGNUP_THROTTLE_WINDOW_MIN', 15, 1, 1440, problems);
   parseIntInRange(raw, 'RECOVERY_ALERT_THRESHOLD', 5, 0, 100000, problems);
   parseIntInRange(raw, 'RECOVERY_ALERT_WINDOW_MIN', 60, 1, 1440, problems);
+  const passkeyPolicy = trimmed(raw, 'RECOVERY_PASSKEY_POLICY').toLowerCase();
+  if (passkeyPolicy !== '' && passkeyPolicy !== 'reenrol' && passkeyPolicy !== 'password') {
+    problems.push(`RECOVERY_PASSKEY_POLICY must be reenrol or password (got "${passkeyPolicy}")`);
+  }
 
   // CORS origins: the CORS middleware's own rule (it would drop a bad entry and
   // lock the SPA out; here it stops the boot instead).

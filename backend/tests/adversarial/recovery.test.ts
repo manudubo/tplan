@@ -64,6 +64,10 @@ interface FakeKeycloak {
   reset: Behaviour | '400' | '404';
   /** POST /users/{id}/logout (best effort once the password is set). */
   logout: Behaviour;
+  /** GET /users/{id}/credentials and PUT /users/{id}/execute-actions-email (IDP-01). */
+  credentials: Behaviour;
+  actionsEmail: Behaviour;
+  actionEmails: { id: string; actions: unknown; lifespan: string | null }[];
   calls: KcCall[];
   loggedOut: string[];
   passwordSets: { id: string; body: Record<string, unknown> }[];
@@ -76,7 +80,7 @@ let uuidSeq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++uuidSeq).padStart(12, '0')}`;
 
 function installKeycloak(base: string): FakeKeycloak {
-  const state: FakeKeycloak = { users: [], token: 'ok', find: 'ok', reset: 'ok', logout: 'ok', calls: [], loggedOut: [], passwordSets: [], base };
+  const state: FakeKeycloak = { users: [], token: 'ok', find: 'ok', reset: 'ok', logout: 'ok', credentials: 'ok', actionsEmail: 'ok', actionEmails: [], calls: [], loggedOut: [], passwordSets: [], base };
   const prior = globalThis.fetch;
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -123,14 +127,20 @@ function installKeycloak(base: string): FakeKeycloak {
         return new Response(null, { status: 204 });
       });
     }
-    const u = /\/users\/([^/?]+)(\/.*)?$/.exec(url);
+    const u = /\/users\/([^/?]+)(\/[^?]*)?(?:\?.*)?$/.exec(url);
     const user = u && state.users.find((x) => x.id === u[1]);
     if (user) {
       if (method === 'PUT' && !u![2]) {
         Object.assign(user, JSON.parse(String(init.body)) as object);
         return new Response(null, { status: 204 });
       }
-      if (method === 'GET' && u![2] === '/credentials') return json(200, user.credentials ?? []);
+      if (method === 'GET' && u![2] === '/credentials') return apply(state.credentials, init, () => json(200, user.credentials ?? []));
+      if (method === 'PUT' && u![2] === '/execute-actions-email') {
+        return apply(state.actionsEmail, init, () => {
+          state.actionEmails.push({ id: user.id, actions: JSON.parse(String(init.body)), lifespan: new URL(url).searchParams.get('lifespan') });
+          return new Response(null, { status: 204 });
+        });
+      }
       const cred = /^\/credentials\/([^/]+)$/.exec(u![2] ?? '');
       if (method === 'DELETE' && cred) {
         user.credentials = (user.credentials ?? []).filter((c) => c.id !== cred[1]);
@@ -1002,16 +1012,17 @@ describe('after the password is set', () => {
     expect(kc.loggedOut).toEqual([a.kcId]);
   });
 
-  it('a verified account keeps its passkeys but loses every session (SESS-AUDIT-03)', async () => {
+  it('a verified account with a password keeps its passkeys but loses every session (SESS-AUDIT-03)', async () => {
     const a = await account();
     await sql(dbUrl, `update users set email_verified_at = now() where id = $1`, [a.userId]);
     const user = kc.users.find((u) => u.id === a.kcId)!;
-    user.credentials = [{ id: uuid(), type: 'webauthn-passwordless' }];
+    user.credentials = [{ id: uuid(), type: 'webauthn-passwordless' }, { id: uuid(), type: 'password' }];
     const code = await issue(a.email);
     expect((await confirm(a.email, code)).status).toBe(200);
-    expect(user.credentials).toHaveLength(1);
-    // Token, find, reset-password, then the logout of the whole account: no credential listing or deletion.
+    expect(user.credentials).toHaveLength(2);
+    // Token, find, the credential read (IDP-01), reset-password, then the logout of the whole account: no deletion.
     expect(kc.calls.map((c) => `${c.method} ${c.url.replace(ADMIN_BASE, '')}`).slice(2)).toEqual([
+      `GET /admin/realms/japan-trip/users/${a.kcId}/credentials`,
       `PUT /admin/realms/japan-trip/users/${a.kcId}/reset-password`,
       `POST /admin/realms/japan-trip/users/${a.kcId}/logout`,
     ]);
@@ -1273,5 +1284,80 @@ describe('security notice after a successful recovery (PWD-NOTIFY-01)', () => {
     net.failMail = false;
     expect((await confirm(a.email, code)).status).toBe(400);
     expect(noticesTo(a.email)).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// IDP-01 / M5: recovery never turns a passkey-only account into a password account
+// ---------------------------------------------------------------------------
+
+describe('IDP-01: a passkey-only account is recovered with a new passkey, not a password', () => {
+  async function passkeyOnly() {
+    const a = await account();
+    await sql(dbUrl, `update users set email_verified_at = now() where id = $1`, [a.userId]);
+    const user = kc.users.find((u) => u.id === a.kcId)!;
+    user.emailVerified = true;
+    user.credentials = [{ id: uuid(), type: 'webauthn-passwordless' }];
+    return { ...a, user };
+  }
+
+  it('no password is set: Keycloak e-mails a 15-minute passkey enrolment link and every session ends', async () => {
+    const a = await passkeyOnly();
+    const code = await issue(a.email);
+    const res = await confirm(a.email, code);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, data: { next: 'passkey_email' } });
+    expect(kc.passwordSets).toHaveLength(0);
+    expect(kc.actionEmails).toEqual([{ id: a.kcId, actions: ['webauthn-register-passwordless'], lifespan: '900' }]);
+    expect(kc.loggedOut).toEqual([a.kcId]);
+    expect(a.user.credentials).toHaveLength(1); // the passkeys stay; nothing was deleted
+    const [row] = await sql<{ tokens_valid_after: Date | null }>(dbUrl, 'select tokens_valid_after from users where id = $1', [a.userId]);
+    expect(row!.tokens_valid_after).toBeInstanceOf(Date);
+    // Keycloak's e-mail is the notice: no "your password was reset" mail, which would be false.
+    expect(net.mails.filter((m) => m.to === a.email && !/\b\d{6}\b/.test(m.text))).toHaveLength(0);
+    // The code is spent.
+    expect((await confirm(a.email, code)).status).toBe(400);
+  });
+
+  it('the old behaviour stays one switch away (RECOVERY_PASSKEY_POLICY=password)', async () => {
+    const a = await passkeyOnly();
+    const code = await issue(a.email);
+    const res = await confirm(a.email, code, NEW_PASSWORD, { ...envBase, RECOVERY_PASSKEY_POLICY: 'password' });
+    expect(res.status).toBe(200);
+    expect(kc.passwordSets.map((p) => p.id)).toEqual([a.kcId]);
+    expect(kc.actionEmails).toHaveLength(0);
+  });
+
+  it.each(['500', '403', 'throw', 'garbage'] as const)('a credential list that cannot be read (%s) sets nothing and keeps the code', async (failure) => {
+    const a = await passkeyOnly();
+    kc.credentials = failure;
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(503);
+    expect(kc.passwordSets).toHaveLength(0);
+    expect(kc.actionEmails).toHaveLength(0);
+    kc.credentials = 'ok';
+    expect((await confirm(a.email, code)).status).toBe(200); // the failure was not the user's: the code was given back
+    expect(kc.passwordSets).toHaveLength(0);
+  });
+
+  it.each(['500', '403', 'throw'] as const)('a failed enrolment e-mail (%s) sets no password and keeps the code', async (failure) => {
+    const a = await passkeyOnly();
+    kc.actionsEmail = failure;
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(503);
+    expect(kc.passwordSets).toHaveLength(0);
+    expect(kc.loggedOut).toHaveLength(0);
+  });
+
+  it('a never-verified (squatted) account still gets the password and loses the squatter passkey', async () => {
+    const a = await account();
+    const user = kc.users.find((u) => u.id === a.kcId)!;
+    user.emailVerified = false;
+    user.credentials = [{ id: uuid(), type: 'webauthn-passwordless' }];
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(200);
+    expect(kc.passwordSets.map((p) => p.id)).toEqual([a.kcId]);
+    expect(kc.actionEmails).toHaveLength(0);
+    expect(user.credentials).toHaveLength(0);
   });
 });

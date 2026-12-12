@@ -1569,6 +1569,7 @@ is created by the realm setup, not here):
 | `KEYCLOAK_RECOVERY_CLIENT_ID` | Confidential service-account client used to reset a password (default `travelmap-recovery`). It holds exactly one role, realm-management `manage-users`, scope-mapped onto the client (without that mapping its token carries no roles and every call is a 403). |
 | `KEYCLOAK_RECOVERY_CLIENT_SECRET` | That client's secret. **Treat it like a database password**: whoever holds it can set any user's password. Keep it only in `.env` (mode 600), never in the frontend or the repo. Empty = account recovery is switched off (the endpoints answer 503). |
 | `KEYCLOAK_ADMIN_URL` | Where the backend reaches Keycloak for that call. Default in the compose file `http://keycloak:8080/auth` (inside the compose network, not through the tunnel). On the Worker/standalone it defaults to `KEYCLOAK_URL`. Keep the `/auth` prefix if Keycloak runs with `KC_HTTP_RELATIVE_PATH=/auth`. |
+| `RECOVERY_PASSKEY_POLICY` | Empty or `reenrol` (default): when the account has a passkey and no password, recovery sets no password; Keycloak e-mails a link (valid 15 minutes) to register a new passkey and every session ends (IDP-01). The realm needs working SMTP for that e-mail. `password` restores the old behaviour (the typed password is set). |
 
 Recovery sends a code to the account's e-mail (same SMTP/Resend settings as the
 login code) and, with the code, sets a new password in Keycloak. It does not

@@ -11,7 +11,7 @@
  *   POST /auth/email-verify/confirm {code}              -> 200 | 400 invalid_code|otp_not_found | 429 max_attempts (code burned) | 429 rate_limited
  *   POST /auth/recovery/request {email}                 -> 202 always (anti-enumeration) | 429 rate_limited | 503
  *   POST /auth/recovery/confirm {email, code, new_password}
- *                                                       -> 200 | 400 invalid_code | 422 weak_password {reason} | 422 recovery_unavailable | 429 | 503
+ *                                                       -> 200 [{data:{next:'passkey_email'}}] | 400 invalid_code | 422 weak_password {reason} | 422 recovery_unavailable | 429 | 503
  *   POST /auth/password-change/request                  -> 201 {data:{sent_to}} | 429 otp_pending|otp_rate_limited|rate_limited | 422 | 503
  *   POST /auth/password-change/confirm {code, new_password}
  *                                                       -> 200 | 400 invalid_code|otp_not_found | 429 max_attempts|rate_limited | 422 weak_password|password_change_unavailable | 503
@@ -39,6 +39,8 @@ export interface AuthFlowResult {
   attemptsRemaining: number | null;
   /** Masked address a code went to ("a***@b.com"), when the server says (password change). */
   sentTo?: string | null;
+  /** What the server did instead of the obvious step, when it says (recovery: 'passkey_email', IDP-01). */
+  next?: string | null;
 }
 
 function num(...values: unknown[]): number | null {
@@ -81,6 +83,7 @@ export async function authPost(path: string, body: unknown, auth: boolean): Prom
     error: res.ok ? null : typeof rawError === 'string' ? rawError.toLowerCase() : 'unknown',
     retryAfter: num(data?.['retryAfter'], data?.['retry_after'], res.headers.get('Retry-After')),
     sentTo: typeof sentRaw === 'string' && sentRaw !== '' ? sentRaw : null,
+    next: typeof inner?.['next'] === 'string' ? (inner['next'] as string) : null,
     attemptsRemaining: num(
       data?.['attemptsLeft'],
       data?.['attempts_left'],

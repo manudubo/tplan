@@ -95,6 +95,11 @@ export interface Env {
   /** Confidential service-account client allowed to reset passwords (default travelmap-recovery). */
   KEYCLOAK_RECOVERY_CLIENT_ID?: string;
   KEYCLOAK_RECOVERY_CLIENT_SECRET?: string;
+  /**
+   * IDP-01: recovery of an account with passkeys and no password. 'reenrol' (default) e-mails a Keycloak
+   * link to register a new passkey and sets no password; 'password' restores the old behaviour.
+   */
+  RECOVERY_PASSKEY_POLICY?: string;
   /** Uses of the recovery client per window above which `recovery.client_anomaly` is logged (default 5; 0 = off). See observability/recovery-usage.ts. */
   RECOVERY_ALERT_THRESHOLD?: string;
   /** Window of that detection in minutes (default 60). */
