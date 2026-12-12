@@ -52,6 +52,7 @@ export const es: CatalogOf<typeof en> = {
   'createDest.pickFromList': 'Elegí el lugar de la lista, así el viaje lo muestra en el mapa.',
   'createDest.name': 'Nombre del viaje',
   'createDest.autoName': '{city}, {month}',
+  'createPopular.title': 'Populares en {city}',
 
   // Trip cards and list states
   'cards.public': 'Público',

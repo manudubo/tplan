@@ -27,3 +27,12 @@
 .create-dest-option small { font-size: var(--jp-text-xs); color: var(--jp-text-tertiary); overflow-wrap: anywhere; }
 .create-dest-status { margin: 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); overflow-wrap: anywhere; }
 .create-dest-status:empty { display: none; }
+
+/* UX-03: "Popular in Kyoto" under the field. Plain text on purpose (nothing here can be pressed, so nothing looks like a chip or
+   a button): one small heading and the names in a wrapping line, separated by a middle dot. Wraps at any width; long names break. */
+.create-dest-popular { margin-top: 8px; }
+.create-dest-popular[hidden] { display: none; }
+.create-dest-popular-title { margin: 0 0 2px; font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text-secondary); }
+.create-dest-popular-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 6px; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.create-dest-popular-list li { min-width: 0; overflow-wrap: anywhere; }
+.create-dest-popular-list li + li::before { content: '\00B7'; margin-inline-end: 6px; color: var(--jp-text-tertiary); }
