@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
 import { collabRoute } from './collabRoutes';
-import { apiContract, apiError, validationFailure } from './contracts';
+import { apiContract, apiError, apiStatus, validationFailure } from './contracts';
 import { rejectUnmodelled, withViolations } from './unmodelled';
 import type { Violation, WithViolations } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
@@ -228,8 +228,8 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       if (request.method() !== 'GET' && request.method() !== 'PATCH') return unmodelled(route, request.method(), path, 'only GET and PATCH are modelled on /users/me');
       if (request.method() === 'PATCH' && body && typeof body === 'object') me = { ...me, ...(body as object) };
       const emailVerified = options.me?.['email_verified'] ?? options.verification?.verified;
-      // The first call of an account provisions its row: 201; later ones are plain reads.
-      const status = request.method() === 'GET' && !meServed ? S['meFirstCall']! : S['me']!;
+      // The first call of an account provisions its row: 201 (200 with API_STATUS_V2, BE-08 point 4); later ones are plain reads.
+      const status = request.method() === 'GET' && !meServed ? apiStatus('meFirstCall') : S['me']!;
       if (request.method() === 'GET') meServed = true;
       return route.fulfill(json(status, { success: true, data: emailVerified === undefined ? me : { ...me, email_verified: emailVerified } }));
     }

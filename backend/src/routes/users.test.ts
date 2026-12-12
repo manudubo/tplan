@@ -221,3 +221,28 @@ describe('GET /api/users/me/trips', () => {
     expect(await userRow('kc-new')).toHaveLength(1);
   });
 });
+
+describe('GET /api/users/me with API_STATUS_V2 (BE-08 point 4)', () => {
+  const v2 = () => testEnv({ API_STATUS_V2: 'true' });
+
+  it('flag on: the provisioning call is 200 too; that the row is new is onboarding.is_new', async () => {
+    const first = await call('GET', '/api/users/me', { sub: 'kc-v2', env: v2() });
+    expect(first.status).toBe(200);
+    expect((first.body['data'] as { onboarding: { is_new: boolean } }).onboarding.is_new).toBe(true);
+    expect(await userRow('kc-v2')).toHaveLength(1);
+    expect((await call('GET', '/api/users/me', { sub: 'kc-v2', env: v2() })).status).toBe(200);
+  });
+
+  it('flag on: 8 concurrent first requests are all 200, one row', async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => call('GET', '/api/users/me', { sub: 'kc-v2-race', env: v2() })));
+    expect(results.map((r) => r.status)).toEqual(Array(8).fill(200));
+    expect(await userRow('kc-v2-race')).toHaveLength(1);
+  });
+
+  it('flag off, unset or not "true"/"1": the first call is still 201', async () => {
+    for (const [i, API_STATUS_V2] of [undefined, '', 'false', 'yes', '0'].entries()) {
+      const env = API_STATUS_V2 === undefined ? testEnv() : testEnv({ API_STATUS_V2 });
+      expect((await call('GET', '/api/users/me', { sub: `kc-v1-${i}`, env })).status, String(API_STATUS_V2)).toBe(201);
+    }
+  });
+});
