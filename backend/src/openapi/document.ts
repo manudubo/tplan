@@ -176,6 +176,9 @@ function operation(route: RouteDoc): Json {
   for (const q of route.query ?? []) {
     parameters.push({ name: q.name, in: 'query', required: q.required === true, description: q.description, schema: { type: 'string' } });
   }
+  for (const h of route.headers ?? []) {
+    parameters.push({ name: h.name, in: 'header', required: h.required === true, description: h.description, schema: { type: 'string' } });
+  }
   if (route.ifMatch !== undefined) {
     parameters.push({ $ref: route.ifMatch === 'required' ? '#/components/parameters/IfMatchRequired' : '#/components/parameters/IfMatchOptional' });
   }
@@ -187,6 +190,7 @@ function operation(route: RouteDoc): Json {
     tags: [route.tag],
   };
   const description: string[] = [];
+  if (route.description !== undefined) description.push(route.description);
   if (route.ifMatch === 'honoured') description.push('Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.');
   const v2: string[] = [];
   if (route.ifMatch !== undefined) v2.push('A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).');

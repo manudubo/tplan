@@ -288,4 +288,9 @@ export const POLICIES = {
   clientErrorsGlobal: { name: 'client-errors-global', limit: 120, windowMs: HOUR, key: globalBucket },
   cityFeedPerIp: { name: 'city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
   cityFeedPerUser: { name: 'city-feed-user', limit: 20, windowMs: MIN, key: byUser },
+  // Planner agent (routes/agent.ts, off unless AI_AGENT_ENABLED): a run makes up to 8 model calls on the person's own key
+  // and holds a request open for up to two minutes, so few per person; agent/records.ts adds a 24-hour cap from the audit table.
+  agentRunPerIp: { name: 'agent-run-ip', limit: 30, windowMs: HOUR, key: byIp },
+  agentRunPerUser: { name: 'agent-run-user', limit: 10, windowMs: 10 * MIN, key: byUser },
+  agentAcceptPerUser: { name: 'agent-accept-user', limit: 60, windowMs: HOUR, key: byUser },
 } satisfies Record<string, RateLimitPolicy>;

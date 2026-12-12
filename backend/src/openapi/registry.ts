@@ -37,6 +37,7 @@ import {
 import { CreateExpenseSchema, SetBaseCurrencySchema, SetRateSchema, UpdateExpenseSchema } from '../validation/budget';
 import { ImportTripSchema } from '../validation/import';
 import { ClientErrorSchema } from '../routes/client-errors';
+import { AgentRunRequestSchema } from '../agent/http-schemas';
 
 /**
  * required: a lone owner may write without it, anyone else gets 428 (routes/preconditions.ts). optional: checked when
@@ -78,6 +79,10 @@ export interface RouteDoc {
   /** The JSON body the route validates, or `image` for a raw picture. */
   body?: ZodTypeAny | 'image';
   query?: readonly QueryParam[];
+  /** Request headers the route reads besides the shared ones (Authorization, If-Match, Idempotency-Key). */
+  headers?: readonly QueryParam[];
+  /** A sentence for the operation's description, when the summary is not enough. */
+  description?: string;
   /** Default: one 200 with the JSON envelope. */
   ok?: readonly SuccessDoc[];
   /** Accepts Idempotency-Key (routes/idempotency.ts). */
@@ -124,6 +129,8 @@ const ACCOUNT = 'Account';
 const AUTH = 'Sign-in codes';
 const PLACES = 'Places';
 const FEEDS = 'Feeds';
+const AGENT = 'Planner agent';
+const AGENT_OFF = 'Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist.';
 
 const DEST = '/api/trips/{tripId}/destinations/{destId}';
 const DAY = `${DEST}/days/{dayId}`;
@@ -538,6 +545,34 @@ export const ROUTES: readonly RouteDoc[] = [
       { name: 'lang', description: 'The language of the headlines.' },
     ],
     problems: { 400: ['invalid_kind', 'invalid_city', 'invalid_country', 'invalid_lang'], 502: ['upstream_unavailable'] },
+  },
+
+  // Planner agent (item 15, docs/design/agente-planner.md), off by default
+  {
+    method: 'post',
+    path: '/api/agent/trips/{tripId}/runs',
+    summary: 'Run the planner agent on a trip the caller can read, with their own model key. It reads the trip and proposes changes; it writes nothing.',
+    tag: AGENT,
+    body: AgentRunRequestSchema,
+    headers: [{ name: 'X-AI-Key', description: "The caller's own key for the chosen provider. Used for this request only: never stored, logged or echoed.", required: true }],
+    description: AGENT_OFF,
+    ok: [created('The run, its answer and its proposal (null when nothing valid was proposed).')],
+    problems: { 400: ['ai_key_required', 'ai_key_in_model'], 429: ['agent_daily_limit'], 502: ['ai_provider_error'], 504: ['ai_provider_timeout'] },
+  },
+  { method: 'get', path: '/api/agent/runs/{runId}', summary: "One of the caller's planner runs, with its proposal.", tag: AGENT, description: AGENT_OFF },
+  {
+    method: 'post',
+    path: '/api/agent/proposals/{proposalId}/accept',
+    summary: 'Apply one of the caller\'s proposals, all or nothing, if they can still edit the trip. Each change carries the version the agent read.',
+    tag: AGENT,
+    description: AGENT_OFF,
+    statusV2: 'A place changed since the run is 412 instead of 409, with the same code stale_trip.',
+    problems: {
+      403: ['insufficient_role'],
+      409: ['proposal_not_pending', 'proposal_expired', 'stale_trip'],
+      422: ['trip_quota_exceeded'],
+      503: ['agent_accept_unavailable'],
+    },
   },
 
   // Browser error reports

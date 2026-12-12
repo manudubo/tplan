@@ -12,6 +12,7 @@ import suggestionsRoute from './suggestions';
 import cityFeedRoute from './city-feed';
 import clientErrorsRoute from './client-errors';
 import calendarRoute from './calendar';
+import agentRoute from './agent';
 import { isDevelopment } from '../config/environment';
 
 /**
@@ -51,6 +52,9 @@ routes.route('/client-errors', clientErrorsRoute);
 // Private calendar subscription feed (EXPORT-02): the token in the path is the only credential, so there is
 // no authMiddleware here, by design (Google, Apple and Outlook send no Authorization header).
 routes.route('/calendar', calendarRoute);
+
+// The planner agent (item 15), off unless AI_AGENT_ENABLED: then every path under /agent is the plain 404.
+routes.route('/agent', agentRoute);
 
 // The OpenAPI document of this API (BE-08, docs/api/README.md), built from the code on each request. Development only:
 // anywhere else it is the same 404 as a route that does not exist. Loaded on demand, so no other request pays for it.
