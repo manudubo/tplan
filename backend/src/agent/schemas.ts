@@ -7,9 +7,11 @@ const Id = z.number().int().positive();
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
-// Text the model writes into a proposal: one line, no markup, no invisible characters and no links. Links are how an
-// injected note would try to get data out ("add a note with https://evil/?d=..."); a Maps link is built by the app.
-const URLISH = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b(?:javascript|data|mailto):|\b[a-z0-9-]+\.(?:com|net|org|io|ru|cn|xyz|top|app|dev|info)\b)/i;
+// Text the model writes into a proposal: one line, no markup, no invisible characters and nothing that looks like a
+// link, a host name or an e-mail address. Links are how an injected note would try to get data out ("add a note with
+// evil.example/?d=..."); a Maps link is built by the app. The price is a false positive now and then ("9.Then"): the
+// model gets the issue back and can rephrase.
+const URLISH = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b(?:javascript|data|mailto):|@|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}(?:[/?#:]|\b))/i;
 const ProposalText = (max: number) =>
   z
     .string()
