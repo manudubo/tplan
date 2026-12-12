@@ -165,6 +165,8 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --ignore-scripts --workspace=frontend
       - run: npm run test:run --workspace=frontend
+      # Read-only local MCP server spike (annex 13 (a)): no dependency, node:test only.
+      - run: node --test tools/mcp-tplan/server.test.mjs
 
   test-backend:
     runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
