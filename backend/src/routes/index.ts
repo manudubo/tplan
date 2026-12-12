@@ -12,6 +12,7 @@ import suggestionsRoute from './suggestions';
 import cityFeedRoute from './city-feed';
 import clientErrorsRoute from './client-errors';
 import calendarRoute from './calendar';
+import { isDevelopment } from '../config/environment';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -50,5 +51,14 @@ routes.route('/client-errors', clientErrorsRoute);
 // Private calendar subscription feed (EXPORT-02): the token in the path is the only credential, so there is
 // no authMiddleware here, by design (Google, Apple and Outlook send no Authorization header).
 routes.route('/calendar', calendarRoute);
+
+// The OpenAPI document of this API (BE-08, docs/api/README.md), built from the code on each request. Development only:
+// anywhere else it is the same 404 as a route that does not exist. Loaded on demand, so no other request pays for it.
+routes.get('/openapi.json', async (c) => {
+  if (!isDevelopment(c.env)) return c.notFound();
+  const { buildOpenApiDocument } = await import('../openapi/document');
+  c.header('Cache-Control', 'no-store');
+  return c.json(buildOpenApiDocument());
+});
 
 export default routes;

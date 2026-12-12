@@ -16,6 +16,7 @@
     "db:preflight": "tsx src/db/preflight-cli.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
+    "openapi": "tsx src/openapi/write.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

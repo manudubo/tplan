@@ -1,0 +1,512 @@
+/**
+ * The public API, route by route, for the OpenAPI document (BE-08, docs/api/README.md).
+ *
+ * Request bodies are the zod schemas the routes already validate with, so the document cannot say one thing while
+ * the validator does another. Every error answer is a problem (http/problem.ts); each entry lists only the codes of
+ * its own, the generator adds the ones every route shares (rate limit, auth, ids, If-Match, Idempotency-Key).
+ *
+ * A route mounted in the app must be here or in EXCLUDED: openapi.test.ts fails otherwise, and also when
+ * docs/api/openapi.json was not regenerated (`npm run openapi --workspace=backend`).
+ */
+import type { ZodTypeAny } from 'zod';
+import {
+  AccountDeleteSchema,
+  CreateActivitySchema,
+  CreateDaySchema,
+  CreateDestinationSchema,
+  CreateTransitSchema,
+  CreateTripSchema,
+  InvitationSettingsSchema,
+  InviteCollaboratorSchema,
+  MoveActivitySchema,
+  OtpVerifySchema,
+  PasswordChangeConfirmSchema,
+  ProposeTransferSchema,
+  RecoveryConfirmSchema,
+  RecoveryRequestSchema,
+  ReorderActivitiesSchema,
+  UpdateActivitySchema,
+  UpdateCollaboratorSchema,
+  UpdateDaySchema,
+  UpdateDestinationSchema,
+  UpdateTransitSchema,
+  UpdateTripSchema,
+  UpdateUserSchema,
+  UpsertHotelSchema,
+} from '../validation/schemas';
+import { CreateExpenseSchema, SetBaseCurrencySchema, SetRateSchema, UpdateExpenseSchema } from '../validation/budget';
+import { ImportTripSchema } from '../validation/import';
+import { ClientErrorSchema } from '../routes/client-errors';
+
+/**
+ * required: a lone owner may write without it, anyone else gets 428 (routes/preconditions.ts). optional: checked when
+ * sent. refused: the row has no version, so a sent If-Match is a 400.
+ */
+export type IfMatchPolicy = 'required' | 'optional' | 'refused';
+
+export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+/** bearer: a Keycloak access token. none: no credential. feed_token: the secret in the path is the credential. */
+export type Auth = 'bearer' | 'none' | 'feed_token';
+
+/** What a success carries. json: the `{ success: true, data }` envelope (its `data` is not described yet). */
+export type SuccessKind = 'json' | 'empty' | 'calendar' | 'image' | 'download';
+
+export interface SuccessDoc {
+  status: 200 | 201 | 202 | 204 | 304;
+  kind: SuccessKind;
+  description: string;
+}
+
+export interface QueryParam {
+  name: string;
+  description: string;
+  required?: boolean;
+}
+
+export interface RouteDoc {
+  method: Method;
+  /** OpenAPI form: `/api/trips/{tripId}`. */
+  path: string;
+  summary: string;
+  tag: string;
+  /** Default: bearer. */
+  auth?: Auth;
+  /** A bearer route that also answers an account whose address is not verified (no `email_not_verified`). */
+  anyEmail?: true;
+  /** The JSON body the route validates, or `image` for a raw picture. */
+  body?: ZodTypeAny | 'image';
+  query?: readonly QueryParam[];
+  /** Default: one 200 with the JSON envelope. */
+  ok?: readonly SuccessDoc[];
+  /** Accepts Idempotency-Key (routes/idempotency.ts). */
+  idempotent?: true;
+  /** The If-Match policy, as contracts/api-preconditions.json writes it down (openapi.test.ts checks they agree). */
+  ifMatch?: IfMatchPolicy;
+  /** A success answers the row's new version in ETag. */
+  etag?: true;
+  /** The codes this route answers on top of the shared ones, by status. */
+  problems?: Readonly<Record<number, readonly string[]>>;
+}
+
+/** Mounted, but not part of the public API document. Each one says why. */
+export const EXCLUDED: ReadonlyArray<{ method: Method; path: string; reason: string }> = [
+  { method: 'get', path: '/', reason: 'Health probe of the reverse proxy; answers JSON outside the problem contract.' },
+  { method: 'get', path: '/api/health', reason: 'Liveness probe; answers outside the problem contract on purpose.' },
+  { method: 'get', path: '/api/health/ready', reason: 'Readiness probe; answers outside the problem contract on purpose.' },
+  { method: 'get', path: '/api/openapi.json', reason: 'This document itself, served in development only.' },
+];
+
+/** Mounted with `all` (every method): only the reverse proxy calls it, and Caddy does not publish /internal. */
+export const EXCLUDED_ALL: ReadonlyArray<{ path: string; reason: string }> = [
+  { path: '/internal/signup-gate', reason: 'Asked by the reverse proxy only; its 429 is plain text by design.' },
+];
+
+const json = (description: string, status: SuccessDoc['status'] = 200): SuccessDoc => ({ status, kind: 'json', description });
+const created = (description: string): SuccessDoc => json(description, 201);
+
+const TRIP = 'Trips';
+const STRUCTURE = 'Itinerary';
+const SHARING = 'Sharing';
+const BUDGET = 'Budget';
+const ACCOUNT = 'Account';
+const AUTH = 'Sign-in codes';
+const PLACES = 'Places';
+const FEEDS = 'Feeds';
+
+const DEST = '/api/trips/{tripId}/destinations/{destId}';
+const DAY = `${DEST}/days/{dayId}`;
+
+const OTP_FAILURES = { 400: ['invalid_code', 'otp_not_found'], 429: ['max_attempts'] } as const;
+
+export const ROUTES: readonly RouteDoc[] = [
+  // Account
+  { method: 'get', path: '/api/users/me', summary: 'The signed-in user (provisioned on first call).', tag: ACCOUNT, anyEmail: true },
+  { method: 'patch', path: '/api/users/me', summary: 'Change the name, avatar or preferences.', tag: ACCOUNT, anyEmail: true, body: UpdateUserSchema },
+  {
+    method: 'delete',
+    path: '/api/users/me',
+    summary: 'Delete the account. The body confirms it with the address (or "delete").',
+    tag: ACCOUNT,
+    anyEmail: true,
+    body: AccountDeleteSchema,
+    ok: [json('Everything finished.'), json('Accepted; the sweeper finishes it.', 202)],
+    problems: { 403: ['reauth_required'], 422: ['confirmation_mismatch'], 503: ['try_again_later'] },
+  },
+  {
+    method: 'get',
+    path: '/api/users/me/export',
+    summary: 'Download every trip and the account data as one JSON file.',
+    tag: ACCOUNT,
+    anyEmail: true,
+    ok: [{ status: 200, kind: 'download', description: 'The export, as an attachment.' }],
+    problems: { 413: ['export_too_large'] },
+  },
+  { method: 'get', path: '/api/users/me/trips', summary: 'The trips the user owns.', tag: ACCOUNT },
+  {
+    method: 'delete',
+    path: '/api/users/me/passkeys/{credentialId}',
+    summary: 'Remove one passkey; never the last one of an account without a password.',
+    tag: ACCOUNT,
+    problems: { 403: ['reauth_required'], 404: ['passkey_not_found'], 409: ['last_passkey', 'passkey_busy'], 503: ['try_again_later'] },
+  },
+
+  // Sign-in codes, recovery and password change
+  {
+    method: 'post',
+    path: '/api/auth/otp-request',
+    summary: 'Mail a sign-in code to the verified address.',
+    tag: AUTH,
+    ok: [created('The code was sent.')],
+    problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'] },
+  },
+  { method: 'post', path: '/api/auth/otp-verify', summary: 'Check a sign-in code.', tag: AUTH, body: OtpVerifySchema, problems: OTP_FAILURES },
+  {
+    method: 'post',
+    path: '/api/auth/email-verify/request',
+    summary: 'Mail a code that verifies the address.',
+    tag: AUTH,
+    anyEmail: true,
+    ok: [created('The code was sent.'), json('The address was already verified.')],
+    problems: { 422: ['no_email'], 429: ['otp_pending', 'otp_rate_limited'] },
+  },
+  {
+    method: 'post',
+    path: '/api/auth/email-verify/confirm',
+    summary: 'Verify the address with the mailed code.',
+    tag: AUTH,
+    anyEmail: true,
+    body: OtpVerifySchema,
+    problems: OTP_FAILURES,
+  },
+  {
+    method: 'post',
+    path: '/api/auth/recovery/request',
+    summary: 'Ask for a recovery code. The answer is the same whether the account exists or not.',
+    tag: AUTH,
+    auth: 'none',
+    body: RecoveryRequestSchema,
+    ok: [json('Generic answer: a code was sent if the account exists.', 202)],
+    problems: { 503: ['service_unavailable'] },
+  },
+  {
+    method: 'post',
+    path: '/api/auth/recovery/confirm',
+    summary: 'Set a new password with the recovery code.',
+    tag: AUTH,
+    auth: 'none',
+    body: RecoveryConfirmSchema,
+    problems: { 400: ['invalid_code'], 422: ['weak_password', 'recovery_unavailable'], 503: ['service_unavailable'] },
+  },
+  {
+    method: 'post',
+    path: '/api/auth/password-change/request',
+    summary: 'Mail a code that allows a password change.',
+    tag: AUTH,
+    ok: [created('The code was sent.')],
+    problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'], 503: ['service_unavailable'] },
+  },
+  {
+    method: 'post',
+    path: '/api/auth/password-change/confirm',
+    summary: 'Change the password with the mailed code.',
+    tag: AUTH,
+    body: PasswordChangeConfirmSchema,
+    problems: {
+      400: ['invalid_code', 'otp_not_found'],
+      422: ['email_not_verified', 'weak_password', 'password_change_unavailable'],
+      429: ['max_attempts'],
+      503: ['service_unavailable'],
+    },
+  },
+
+  // Trips
+  { method: 'get', path: '/api/trips', summary: 'The trips the user owns.', tag: TRIP },
+  { method: 'post', path: '/api/trips', summary: 'Create a trip.', tag: TRIP, body: CreateTripSchema, ok: [created('The new trip.')] },
+  {
+    method: 'post',
+    path: '/api/trips/import',
+    summary: 'Create a whole trip (destinations, days, activities) in one request, as the AI planner does.',
+    tag: TRIP,
+    body: ImportTripSchema,
+    ok: [created('The new trip.')],
+  },
+  { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING },
+  { method: 'get', path: '/api/trips/{tripId}', summary: 'One trip with everything in it.', tag: TRIP },
+  { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
+  { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Delete a trip.', tag: TRIP },
+  { method: 'post', path: '/api/trips/{tripId}/share/revoke', summary: 'Make the trip private and retire its public link.', tag: SHARING },
+
+  // Itinerary
+  { method: 'get', path: '/api/trips/{tripId}/destinations', summary: 'The destinations of a trip.', tag: STRUCTURE },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/destinations',
+    summary: 'Add a destination.',
+    tag: STRUCTURE,
+    body: CreateDestinationSchema,
+    idempotent: true,
+    ok: [created('The new destination.')],
+  },
+  { method: 'patch', path: DEST, ifMatch: 'required', etag: true, summary: 'Change a destination.', tag: STRUCTURE, body: UpdateDestinationSchema },
+  { method: 'delete', path: DEST, ifMatch: 'required', summary: 'Delete a destination.', tag: STRUCTURE },
+  { method: 'get', path: `${DEST}/days`, summary: 'The days of a destination.', tag: STRUCTURE },
+  {
+    method: 'post',
+    path: `${DEST}/days`,
+    summary: 'Add a day.',
+    tag: STRUCTURE,
+    body: CreateDaySchema,
+    idempotent: true,
+    ok: [created('The new day.')],
+  },
+  { method: 'patch', path: DAY, ifMatch: 'required', etag: true, summary: 'Change a day.', tag: STRUCTURE, body: UpdateDaySchema },
+  { method: 'delete', path: DAY, ifMatch: 'required', summary: 'Delete a day.', tag: STRUCTURE },
+  { method: 'get', path: `${DAY}/activities`, summary: 'The activities of a day.', tag: STRUCTURE },
+  {
+    method: 'post',
+    path: `${DAY}/activities`,
+    summary: 'Add an activity.',
+    tag: STRUCTURE,
+    body: CreateActivitySchema,
+    idempotent: true,
+    ok: [created('The new activity.')],
+  },
+  {
+    method: 'post',
+    path: `${DAY}/activities/reorder`,
+    ifMatch: 'refused',
+    summary: 'Put the activities of a day in a new order.',
+    tag: STRUCTURE,
+    body: ReorderActivitiesSchema,
+    problems: { 400: ['invalid_order'] },
+  },
+  { method: 'patch', path: `${DAY}/activities/{actId}`, ifMatch: 'required', etag: true, summary: 'Change an activity.', tag: STRUCTURE, body: UpdateActivitySchema },
+  { method: 'delete', path: `${DAY}/activities/{actId}`, ifMatch: 'required', summary: 'Delete an activity.', tag: STRUCTURE },
+  {
+    method: 'post',
+    path: `${DAY}/activities/{actId}/move`,
+    ifMatch: 'optional',
+    summary: 'Move an activity to another day of the trip.',
+    tag: STRUCTURE,
+    body: MoveActivitySchema,
+  },
+  { method: 'get', path: `${DEST}/hotel`, summary: 'The hotel of a destination.', tag: STRUCTURE, problems: { 404: ['hotel_not_found'] } },
+  { method: 'put', path: `${DEST}/hotel`, ifMatch: 'required', etag: true, summary: 'Set the hotel of a destination.', tag: STRUCTURE, body: UpsertHotelSchema },
+  { method: 'delete', path: `${DEST}/hotel`, ifMatch: 'required', summary: 'Remove the hotel of a destination.', tag: STRUCTURE },
+  { method: 'get', path: '/api/trips/{tripId}/transits', summary: 'The transit legs of a trip.', tag: STRUCTURE },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/transits',
+    summary: 'Add a transit leg.',
+    tag: STRUCTURE,
+    body: CreateTransitSchema,
+    ok: [created('The new leg.')],
+  },
+  { method: 'patch', path: '/api/trips/{tripId}/transits/{transitId}', ifMatch: 'required', etag: true, summary: 'Change a transit leg.', tag: STRUCTURE, body: UpdateTransitSchema },
+  { method: 'delete', path: '/api/trips/{tripId}/transits/{transitId}', ifMatch: 'required', summary: 'Delete a transit leg.', tag: STRUCTURE },
+
+  // Cover picture
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/cover',
+    summary: 'The uploaded cover picture.',
+    tag: TRIP,
+    query: [{ name: 'v', description: 'The cover version; a URL that names it can be cached for good.' }],
+    ok: [
+      { status: 200, kind: 'image', description: 'The picture.' },
+      { status: 304, kind: 'empty', description: 'If-None-Match names this version.' },
+    ],
+    problems: { 404: ['no_cover'] },
+  },
+  {
+    method: 'put',
+    path: '/api/trips/{tripId}/cover',
+    summary: 'Upload the cover picture (WebP or JPEG, the bytes as the body).',
+    tag: TRIP,
+    body: 'image',
+    problems: {
+      400: ['cover_empty'],
+      413: ['cover_too_large', 'cover_quota_exceeded'],
+      415: ['cover_unsupported_type', 'cover_type_mismatch'],
+      422: ['cover_malformed', 'cover_dimensions'],
+    },
+  },
+  { method: 'delete', path: '/api/trips/{tripId}/cover', summary: 'Remove the uploaded cover picture.', tag: TRIP },
+
+  // Calendar feed
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/calendar',
+    summary: 'The private calendar link of a trip, if it is on.',
+    tag: FEEDS,
+    problems: { 403: ['insufficient_role'] },
+  },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/calendar',
+    summary: 'Turn the private calendar link on.',
+    tag: FEEDS,
+    ok: [created('The link was created.'), json('The link was already on.')],
+  },
+  { method: 'post', path: '/api/trips/{tripId}/calendar/reset', summary: 'Replace the private calendar link.', tag: FEEDS },
+  { method: 'delete', path: '/api/trips/{tripId}/calendar', summary: 'Turn the private calendar link off.', tag: FEEDS },
+  {
+    method: 'get',
+    path: '/api/calendar/{file}',
+    summary: 'The calendar subscription feed (`<token>.ics`). The token in the path is the credential.',
+    tag: FEEDS,
+    auth: 'feed_token',
+    ok: [{ status: 200, kind: 'calendar', description: 'The trip as iCalendar.' }],
+  },
+
+  // Collaborators, invitations and ownership transfer
+  { method: 'get', path: '/api/trips/{tripId}/collaborators', summary: 'The collaborators of a trip.', tag: SHARING },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/collaborators',
+    summary: 'Invite someone by address.',
+    tag: SHARING,
+    body: InviteCollaboratorSchema,
+    ok: [json('The invitation was recorded; the mail goes out in the background.', 202)],
+    problems: { 409: ['collaborator_limit'], 422: ['invite_self'] },
+  },
+  {
+    method: 'patch',
+    path: '/api/trips/{tripId}/collaborators/{collaboratorId}',
+    summary: 'Change the role of a collaborator.',
+    tag: SHARING,
+    body: UpdateCollaboratorSchema,
+  },
+  { method: 'delete', path: '/api/trips/{tripId}/collaborators/{collaboratorId}', summary: 'Remove a collaborator or an invitation.', tag: SHARING },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/collaborators/{collaboratorId}/resend',
+    summary: 'Send a pending invitation again.',
+    tag: SHARING,
+    problems: { 409: ['collaborator_limit'] },
+  },
+  { method: 'delete', path: '/api/trips/{tripId}/membership', summary: 'Leave a trip shared with you.', tag: SHARING, problems: { 403: ['owner_cannot_leave'] } },
+  { method: 'get', path: '/api/trips/invitations', summary: 'The invitations waiting for the user.', tag: SHARING },
+  { method: 'post', path: '/api/trips/invitations/{invitationId}/accept', summary: 'Accept an invitation.', tag: SHARING, problems: { 410: ['invitation_expired'] } },
+  { method: 'post', path: '/api/trips/invitations/{invitationId}/decline', summary: 'Decline an invitation.', tag: SHARING },
+  { method: 'post', path: '/api/trips/invitations/{invitationId}/block', summary: 'Decline and block the inviter.', tag: SHARING },
+  { method: 'get', path: '/api/trips/invitations/settings', summary: 'The invitation settings and blocked inviters.', tag: SHARING },
+  { method: 'put', path: '/api/trips/invitations/settings', summary: 'Change the invitation settings.', tag: SHARING, body: InvitationSettingsSchema },
+  { method: 'delete', path: '/api/trips/invitations/blocks/{blockId}', summary: 'Unblock an inviter.', tag: SHARING },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/transfer',
+    summary: 'Offer the ownership of a trip to a collaborator.',
+    tag: SHARING,
+    body: ProposeTransferSchema,
+    ok: [created('The offer.')],
+  },
+  { method: 'delete', path: '/api/trips/{tripId}/transfer', summary: 'Withdraw the ownership offer.', tag: SHARING },
+  { method: 'get', path: '/api/trips/transfers', summary: 'The ownership offers waiting for the user.', tag: SHARING },
+  { method: 'post', path: '/api/trips/transfers/{tripId}/accept', summary: 'Accept an ownership offer.', tag: SHARING, problems: { 410: ['transfer_expired'] } },
+  { method: 'post', path: '/api/trips/transfers/{tripId}/decline', summary: 'Decline an ownership offer.', tag: SHARING },
+
+  // Budget
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/budget',
+    summary: 'The main currency and the exchange rates.',
+    tag: BUDGET,
+    problems: { 403: ['insufficient_role'] },
+  },
+  { method: 'put', path: '/api/trips/{tripId}/budget', ifMatch: 'refused', summary: 'Set the main currency.', tag: BUDGET, body: SetBaseCurrencySchema },
+  {
+    method: 'put',
+    path: '/api/trips/{tripId}/budget/rates/{currency}',
+    ifMatch: 'refused',
+    summary: 'Set the rate of a currency against the main one.',
+    tag: BUDGET,
+    body: SetRateSchema,
+  },
+  { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'refused', summary: 'Remove a rate.', tag: BUDGET },
+  { method: 'get', path: '/api/trips/{tripId}/expenses', summary: 'The expenses of a trip.', tag: BUDGET, problems: { 403: ['insufficient_role'] } },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/expenses',
+    summary: 'Add an expense.',
+    tag: BUDGET,
+    body: CreateExpenseSchema,
+    idempotent: true,
+    ok: [created('The new expense.')],
+  },
+  { method: 'patch', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Change an expense.', tag: BUDGET, body: UpdateExpenseSchema },
+  { method: 'delete', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Delete an expense.', tag: BUDGET },
+
+  // Public pages
+  { method: 'get', path: '/api/public/trips/{slug}', summary: 'A public trip, by its link.', tag: SHARING, auth: 'none', problems: { 400: ['invalid_slug'] } },
+  {
+    method: 'get',
+    path: '/api/public/trips/{slug}/cover',
+    summary: 'The cover picture of a public trip.',
+    tag: SHARING,
+    auth: 'none',
+    query: [{ name: 'v', description: 'The cover version; a URL that names it can be cached for a day.' }],
+    ok: [
+      { status: 200, kind: 'image', description: 'The picture.' },
+      { status: 304, kind: 'empty', description: 'If-None-Match names this version.' },
+    ],
+    problems: { 400: ['invalid_slug'] },
+  },
+
+  // Places and city news (server-side proxies)
+  {
+    method: 'get',
+    path: '/api/geocode',
+    summary: 'Search a place by name (Nominatim, through the server).',
+    tag: PLACES,
+    query: [
+      { name: 'q', description: 'What to look for.', required: true },
+      { name: 'countrycodes', description: 'Comma-separated ISO 3166-1 alpha-2 codes.' },
+      { name: 'viewbox', description: 'lon1,lat1,lon2,lat2: the area to prefer.' },
+      { name: 'bounded', description: '1: only inside the viewbox.' },
+    ],
+    problems: {
+      400: ['invalid_query', 'invalid_countrycodes', 'invalid_viewbox'],
+      429: ['geocoder_busy'],
+      502: ['upstream_unavailable'],
+      503: ['geocoder_not_configured'],
+    },
+  },
+  {
+    method: 'get',
+    path: '/api/suggestions',
+    summary: 'Tourist attractions near a point (Wikidata).',
+    tag: PLACES,
+    query: [
+      { name: 'lat', description: 'Latitude.', required: true },
+      { name: 'lng', description: 'Longitude.', required: true },
+      { name: 'city', description: 'The city name, to rank the results.' },
+    ],
+    problems: { 400: ['invalid_coordinates'] },
+  },
+  {
+    method: 'get',
+    path: '/api/city-feed',
+    summary: 'News or event headlines of a trip city.',
+    tag: PLACES,
+    query: [
+      { name: 'kind', description: 'news or events.', required: true },
+      { name: 'city', description: 'The city.', required: true },
+      { name: 'country', description: 'The country.' },
+      { name: 'lang', description: 'The language of the headlines.' },
+    ],
+    problems: { 400: ['invalid_kind', 'invalid_city', 'invalid_country', 'invalid_lang'], 502: ['upstream_unavailable'] },
+  },
+
+  // Browser error reports
+  {
+    method: 'post',
+    path: '/api/client-errors',
+    summary: 'Report an uncaught browser error. No cookie, token or address is read or kept.',
+    tag: FEEDS,
+    auth: 'none',
+    body: ClientErrorSchema,
+    ok: [{ status: 204, kind: 'empty', description: 'Recorded.' }],
+  },
+];

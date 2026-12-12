@@ -75,7 +75,8 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
 const NOT_AUTHENTICATED = (path: string) =>
   path === '/' || path === '/api/health' || path.startsWith('/api/health/') || path.startsWith('/api/public/') ||
   path.startsWith('/api/auth/recovery/') || path === '/api/client-errors' || // CLIENTERR-01: public by design, closed schema
-  path.startsWith('/api/calendar/'); // EXPORT-02: the token in the path is the credential; no bearer, so no e-mail gate
+  path.startsWith('/api/calendar/') || // EXPORT-02: the token in the path is the credential; no bearer, so no e-mail gate
+  path === '/api/openapi.json'; // BE-08: the API description, served in development only (a 404 elsewhere)
 
 function concretePath(path: string): string {
   return path.replace(/:[A-Za-z]+(\{[^}]*\})?/g, '1');
