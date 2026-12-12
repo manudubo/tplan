@@ -27,3 +27,41 @@ describe('point 4: GET /users/me is 201 on the provisioning call today, 200 with
     await expect(getMe()).resolves.toEqual(user);
   });
 });
+
+describe('point 7: a stale If-Match is 409 stale_trip today, 412 with the same code under API_STATUS_V2', async () => {
+  const { ApiError } = await import('@/api/client');
+  const { isStaleTrip } = await import('@/api/statusCompat');
+  const { classifyError: editorClassify, isConflict } = await import('@/pages/trip-edit/saveQueue');
+  const { classifyError: queueClassify } = await import('@/modules/changeQueue/send');
+  const { budgetServerMessage } = await import('@/pages/trip-edit/views/budgetView');
+  const { deleteTripErrorMessage } = await import('@/modules/deleteTripDialog');
+
+  const MESSAGE = 'Someone else changed this trip. Reload to see their changes.';
+  const old = new ApiError(409, 'stale_trip', MESSAGE);
+  const v2 = new ApiError(412, 'stale_trip', MESSAGE);
+
+  it('the shared check reads both, and no other 409 as stale', () => {
+    expect(isStaleTrip(old)).toBe(true);
+    expect(isStaleTrip(v2)).toBe(true);
+    expect(isStaleTrip(new ApiError(409, 'idempotency_in_progress'))).toBe(false);
+    expect(isStaleTrip(new ApiError(400, 'invalid_if_match'))).toBe(false);
+  });
+
+  it('the editor queue (and its replay of the device outbox) treats both as the same conflict, never retried', () => {
+    expect(editorClassify(v2)).toEqual(editorClassify(old));
+    expect(editorClassify(v2).kind).toBe('permanent');
+    expect(isConflict(old)).toBe(true);
+    expect(isConflict(v2)).toBe(true);
+  });
+
+  it('the offline change queue sorts both as a conflict on an update', () => {
+    const entry = { kind: 'activity.update' as const };
+    expect(queueClassify(old, entry)).toEqual({ kind: 'conflict', status: 409, code: 'stale_trip' });
+    expect(queueClassify(v2, entry)).toEqual({ kind: 'conflict', status: 412, code: 'stale_trip' });
+  });
+
+  it('the budget view and the delete dialog say the same sentence for both', () => {
+    expect(budgetServerMessage(v2)).toBe(budgetServerMessage(old));
+    expect(deleteTripErrorMessage(v2)).toBe(deleteTripErrorMessage(old));
+  });
+});

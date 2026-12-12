@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { activityRow, dayRow, destinationRow, hotelRow, transitRow, tripDetail } from './fixtures/apiRows';
-import { preconditionContract } from './fixtures/contracts';
+import { apiStatusV2, preconditionContract } from './fixtures/contracts';
 import type { PreconditionRow, PreconditionScenario, PreconditionWrite } from './fixtures/contracts';
 import { mockBudget } from './fixtures/mockBudget';
 import { mockTripStore } from './fixtures/mockTripStore';
@@ -115,7 +115,7 @@ test.describe('the fakes follow contracts/api-preconditions.json (If-Match, QA-0
         const res = await api(write.method, fill(write.path), header(s.ifMatch, version), write.body === undefined ? undefined : fill(write.body));
         const after = await observe(write.row);
 
-        expect(res.status, JSON.stringify(res.body)).toBe(s.status);
+        expect(res.status, JSON.stringify(res.body)).toBe(apiStatusV2 ? (s.statusV2 ?? s.status) : s.status);
         if (s.code) expect((res.body as { code?: string }).code).toBe(s.code);
         const success = res.status >= 200 && res.status < 300;
         if (!s.written) expect(after, 'nothing written').toEqual(before);

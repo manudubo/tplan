@@ -3253,7 +3253,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3457,7 +3457,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3653,7 +3653,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3801,7 +3801,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3955,7 +3955,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -5745,6 +5745,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -5972,6 +5973,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -6377,6 +6379,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -6568,6 +6571,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7047,6 +7051,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7218,6 +7223,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7465,6 +7471,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7607,6 +7614,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7872,6 +7880,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8092,6 +8101,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8513,7 +8523,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8716,7 +8726,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -9647,6 +9657,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -9947,6 +9958,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",

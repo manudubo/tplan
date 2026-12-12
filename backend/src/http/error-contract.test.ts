@@ -19,6 +19,8 @@ interface Case {
   id: string;
   request: { method: string; path: string; body?: unknown; headers?: Record<string, string>; env?: Partial<Env>; repeat?: number };
   status: number;
+  /** BE-08: the status (and body status) with API_STATUS_V2 on, when it differs. */
+  statusV2?: number;
   headers?: Record<string, string>;
   body: Record<string, unknown>;
   nonEmpty?: string[];
@@ -51,15 +53,18 @@ describe('contracts/api-problems.json matches the code', () => {
   });
 });
 
-describe('every contract case, against the real app', () => {
-  it.each(contract.cases.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+const PHASES = [['off', false], ['on', true]] as const;
+
+describe('every contract case, against the real app (API_STATUS_V2 off and on, BE-08)', () => {
+  it.each(PHASES.flatMap(([name, on]) => contract.cases.map((c) => [`${c.id}, API_STATUS_V2 ${name}`, c, on] as const)))('%s', async (_id, c, on) => {
+    const status = on && c.statusV2 !== undefined ? c.statusV2 : c.status;
     const owner = await insertUser({ keycloak_id: 'owner', email: 'owner@example.com', name: 'owner' });
     const trip = await insertTrip(owner.id);
     const dest = await insertDestination(trip.id);
     const fill = (s: string) => s.replace('{trip}', String(trip.id)).replace('{dest}', String(dest.id));
 
     if (c.request.repeat) __setRateLimitingEnabledForTests(true);
-    const env = { ...testEnv(c.request.env ?? {}), incoming: { socket: { remoteAddress: '198.51.100.90' } } } as unknown as Env;
+    const env = { ...testEnv({ ...(on ? { API_STATUS_V2: 'true' } : {}), ...c.request.env }), incoming: { socket: { remoteAddress: '198.51.100.90' } } } as unknown as Env;
     const init: RequestInit = {
       method: c.request.method,
       headers: { 'x-test-sub': 'owner', ...(c.request.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...c.request.headers },
@@ -69,10 +74,10 @@ describe('every contract case, against the real app', () => {
     for (let i = 1; i < (c.request.repeat ?? 1); i++) res = await app.request(fill(c.request.path), init, env);
 
     const body = (await res.json()) as Record<string, unknown>;
-    expect(res.status, JSON.stringify(body)).toBe(c.status);
+    expect(res.status, JSON.stringify(body)).toBe(status);
     expect(res.headers.get('content-type')).toBe(contract.contentType);
     expect(problemViolations(res.status, res.headers, body)).toEqual([]);
-    const expected = JSON.parse(fill(JSON.stringify(c.body))) as Record<string, unknown>;
+    const expected = { ...(JSON.parse(fill(JSON.stringify(c.body))) as Record<string, unknown>), status };
     expect(body).toMatchObject(expected);
     for (const m of contract.members) expect(body).toHaveProperty(m);
     for (const m of c.nonEmpty ?? []) expect((body[m] as unknown[]).length, m).toBeGreaterThan(0);

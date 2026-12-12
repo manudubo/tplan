@@ -17,7 +17,11 @@
  *     a save bumps the version and answers it as ETag
  *   optional (optionalIfMatch): moving a place to another day
  *     malformed -> 400 invalid_if_match; `"<n>"` different from the place's version -> 409; none -> written
+ *
+ * BE-08 point 7: with API_STATUS_V2 in the environment of the Playwright run, a stale If-Match is 412 (same body), as the
+ * backend answers with the same flag (fixtures/contracts.ts apiStatusV2).
  */
+import { apiStatusV2 } from './contracts';
 
 export type PreconditionRole = 'owner' | 'editor';
 
@@ -29,14 +33,14 @@ export interface CallerAs {
 }
 
 export interface Refusal {
-  status: 400 | 409 | 428;
+  status: 400 | 409 | 412 | 428;
   body: { success: false; error: string; code: string };
 }
 
 export type IfMatch = { kind: 'none' } | { kind: 'invalid' } | { kind: 'version'; version: number };
 
 export const STALE_TRIP: Refusal = {
-  status: 409,
+  status: apiStatusV2 ? 412 : 409,
   body: { success: false, error: 'Someone else changed this trip. Reload to see their changes.', code: 'stale_trip' },
 };
 const INVALID: Refusal = {

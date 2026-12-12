@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
 import { openEditor, saved } from './fixtures/editorHelpers';
 import { destinationRow } from './fixtures/apiRows';
+import { staleTripStatus } from './fixtures/contracts';
 import { mobileTrip } from './fixtures/mobileScreens';
 
 /**
@@ -71,7 +72,7 @@ test.describe('the fake backend models the transit routes', () => {
 
     // Somebody else saved first: the version the client saw ("1") is stale now.
     const stale = await call(page, 'PATCH', `/trips/1/transits/${id}`, { carrier: 'Late' }, '"1"');
-    expect(stale.status).toBe(409);
+    expect(stale.status).toBe(staleTripStatus);
     expect(stale.body).toMatchObject({ code: 'stale_trip' });
 
     const gone = await call(page, 'DELETE', `/trips/1/transits/${id}`);

@@ -76,11 +76,12 @@ const PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = lazyMessages<Parse
 });
 
 /** A failed budget call: the shared 422 translation (FP-15) and the budget's own sentences for 404 and 429. */
-function serverMessage(err: unknown): string {
+export function budgetServerMessage(err: unknown): string {
   return saveErrorText(err, {
     invalid: (details) => `${details}.`,
-    // 409 stale_trip (SV-04): the budget or the expense changed in another tab or device since this view loaded it.
-    status: { 404: tr('editor.budget.err404'), 409: tr('editor.queue.stale'), 429: tr('editor.budget.err429') },
+    // 409 stale_trip (SV-04): the budget or the expense changed in another tab or device since this view loaded it. The same
+    // with API_STATUS_V2 is a 412 (BE-08 point 7, phase A: both read the same).
+    status: { 404: tr('editor.budget.err404'), 409: tr('editor.queue.stale'), 412: tr('editor.queue.stale'), 429: tr('editor.budget.err429') },
     other: genericSaveError(),
   });
 }
@@ -148,7 +149,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       say(tr('editor.budget.mainSet', { code }));
       renderAll();
     } catch (err) {
-      fBase.setError(serverMessage(err));
+      fBase.setError(budgetServerMessage(err));
       baseSelect.value = base ?? '';
     } finally {
       savingBase = false;
@@ -315,7 +316,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       renderAll();
       descIn.focus();
     } catch (err) {
-      formError.textContent = serverMessage(err);
+      formError.textContent = budgetServerMessage(err);
       formError.hidden = false;
     } finally {
       submitBtn.disabled = false;
@@ -388,7 +389,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         say(tr('editor.budget.rateSavedSay', { code }));
         renderAll();
       } catch (err) {
-        fRate.setError(serverMessage(err));
+        fRate.setError(budgetServerMessage(err));
         save.disabled = false;
       }
     });
@@ -401,7 +402,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         say(tr('editor.budget.rateRemovedSay', { code }));
         renderAll();
       } catch (err) {
-        fRate.setError(serverMessage(err));
+        fRate.setError(budgetServerMessage(err));
         remove.disabled = false;
       }
     });
@@ -449,7 +450,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
           renderAll();
         } catch (err) {
           del.disabled = false;
-          say(serverMessage(err));
+          say(budgetServerMessage(err));
         }
       });
       list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
@@ -607,7 +608,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       status.textContent = '';
       const retry = h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'budget-retry', text: tr('common.tryAgain'), on: { click: () => void load() } });
       loadError.replaceChildren(
-        h('div', { class: 'te-banner-text' }, h('strong', { text: tr('editor.budget.loadFailed') }), h('span', { text: serverMessage(err) })),
+        h('div', { class: 'te-banner-text' }, h('strong', { text: tr('editor.budget.loadFailed') }), h('span', { text: budgetServerMessage(err) })),
         h('div', { class: 'te-banner-actions' }, retry),
       );
       loadError.hidden = false;

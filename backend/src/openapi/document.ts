@@ -188,7 +188,10 @@ function operation(route: RouteDoc): Json {
   };
   const description: string[] = [];
   if (route.ifMatch === 'honoured') description.push('Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.');
-  if (route.statusV2 !== undefined) description.push(`With API_STATUS_V2: ${route.statusV2}`);
+  const v2: string[] = [];
+  if (route.ifMatch !== undefined) v2.push('A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).');
+  if (route.statusV2 !== undefined) v2.push(route.statusV2);
+  if (v2.length > 0) description.push(`With API_STATUS_V2: ${v2.join(' ')}`);
   if (description.length > 0) op.description = description.join(' ');
   if (parameters.length > 0) op.parameters = parameters;
   op.security = auth === 'bearer' ? [{ bearer: [] }] : [];

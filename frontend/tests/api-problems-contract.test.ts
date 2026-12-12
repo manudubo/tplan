@@ -21,6 +21,8 @@ import { authPost } from '@/api/authFlows';
 interface Case {
   id: string;
   status: number;
+  /** BE-08: the status with API_STATUS_V2 on, when it differs. */
+  statusV2?: number;
   headers?: Record<string, string>;
   body: Record<string, unknown>;
   nonEmpty?: string[];
@@ -33,13 +35,13 @@ const contract = JSON.parse(readFileSync(join(__dirname, '../../contracts/api-pr
 };
 
 /** The answer as the server sends it: placeholders filled, one sample issue, 42 seconds. */
-function answer(c: Case): Response {
-  const body: Record<string, unknown> = JSON.parse(JSON.stringify(c.body).replace(/\{(trip|dest)\}/g, '7'));
+function answer(c: Case, status = c.status): Response {
+  const body: Record<string, unknown> = { ...JSON.parse(JSON.stringify(c.body).replace(/\{(trip|dest)\}/g, '7')), status };
   for (const m of c.nonEmpty ?? []) body[m] = [{ path: 'name', code: 'too_small', params: { minimum: 1, type: 'string' }, message: 'x' }];
   for (const m of c.numbers ?? []) body[m] = 42;
   const headers: Record<string, string> = { 'Content-Type': contract.contentType };
   for (const [h, v] of Object.entries(c.headers ?? {})) headers[h] = v === '<seconds>' ? '42' : v;
-  return new Response(JSON.stringify(body), { status: c.status, headers });
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -60,6 +62,16 @@ describe('api/client.ts reads application/problem+json errors as before', () => 
     expect(e.issues).toHaveLength(c.frontend.issues);
     expect(e.retryAfterSec).toBe(c.frontend.retryAfterSec);
     expect(heard).toHaveBeenCalledTimes(c.frontend.code === 'email_not_verified' ? 1 : 0);
+  });
+
+  // BE-08 phase A: the same answer with the status of API_STATUS_V2 reads as the same code and message.
+  it.each(contract.cases.filter((c) => c.statusV2 !== undefined).map((c) => [c.id, c] as const))('%s with API_STATUS_V2', async (_id, c) => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(answer(c, c.statusV2));
+    const e = (await request('/x').then(() => null, (err: unknown) => err)) as ApiError;
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e.status).toBe(c.statusV2);
+    expect(e.code).toBe(c.frontend.code);
+    expect(e.message).toBe(c.frontend.message);
   });
 
   it('the code flows (api/authFlows.ts) read the code and the wait from a problem too', async () => {
