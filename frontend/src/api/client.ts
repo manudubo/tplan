@@ -66,6 +66,11 @@ interface RequestOptions {
   rawBody?: Blob;
   /** Called with the row's new version when a successful write answers one in `ETag` (`"<n>"`, SV-04). */
   onVersion?: (version: number) => void;
+  /**
+   * The person's own model key for the planner agent (item 15), sent as `X-AI-Key` on this one request only. Never
+   * stored, logged or put in a URL or body; only the agent's run endpoint reads it.
+   */
+  aiKey?: string;
 }
 
 /** The version in an `ETag` of `"<n>"` (weak or strong), or null for anything else (a cover's hash, none at all). */
@@ -200,6 +205,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
   const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey, options.rawBody?.type || undefined);
+  if (options.aiKey !== undefined) (headers as Record<string, string>)['X-AI-Key'] = options.aiKey;
 
   let response: Response;
   try {
@@ -838,4 +844,66 @@ export async function getCityFeed(
   if (params.country) qs.set('country', params.country);
   if (params.lang) qs.set('lang', params.lang);
   return request<CityFeedResponse>(`/city-feed?${qs}`, { auth: true, signal });
+}
+
+// ---------------------------------------------------------------------------
+// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). No screen calls these yet: the review UI is
+// still to build (docs/design/agente-planner.md).
+// ---------------------------------------------------------------------------
+
+export type AgentProviderId = 'gemini' | 'openai' | 'openrouter';
+
+/** One change of a proposal, as the server validated it (docs/design/agente-planner.md). */
+export type AgentProposedOp =
+  | { op: 'add_place'; dayId: number; name: string; time: string | null; notes: string | null; index?: number }
+  | { op: 'update_place'; placeId: number; ifMatch: number; patch: { name?: string; time?: string | null; notes?: string | null; isOptional?: boolean } }
+  | { op: 'remove_place'; placeId: number; ifMatch: number }
+  | { op: 'move_place'; placeId: number; ifMatch: number; targetDayId: number; index?: number };
+
+export interface AgentProposal {
+  id: number;
+  trip_id: number;
+  /** A pending proposal past expires_at can no longer be accepted (409 proposal_expired). */
+  status: 'pending' | 'accepted' | 'stale';
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  rationales: string[];
+  ops: AgentProposedOp[];
+}
+
+export interface AgentRun {
+  id: number;
+  trip_id: number;
+  provider: AgentProviderId;
+  model: string;
+  status: string;
+  steps: number;
+  final: string | null;
+  calls: { name: string; kind: string; outcome: string }[];
+}
+
+/**
+ * Ask the planner agent for a proposal on a trip, with the person's own key (sent as X-AI-Key on this request only;
+ * never queued for later). The agent only reads the trip and proposes; nothing changes until acceptAgentProposal.
+ * Rejects with ApiError: 404 while the server's flag is off, 400 ai_key_required, 429, 502 ai_provider_error.
+ */
+export async function runPlannerAgent(
+  tripId: string | number,
+  input: { provider: AgentProviderId; model?: string; request: string },
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<{ run: AgentRun; proposal: AgentProposal | null }> {
+  return request(`/agent/trips/${encodeURIComponent(String(tripId))}/runs`, { method: 'POST', body: input, auth: true, aiKey: apiKey, signal });
+}
+
+/**
+ * Apply one of the caller's proposals through the server's ordinary writes, all or nothing. Rejects with ApiError:
+ * 409 stale_trip (or 412 under API_STATUS_V2) when the trip moved since, 409 proposal_not_pending/proposal_expired,
+ * 403 without write access, 422 trip_quota_exceeded.
+ */
+export async function acceptAgentProposal(
+  proposalId: number,
+): Promise<{ proposal: { id: number; status: 'accepted' }; applied: { op: AgentProposedOp['op']; placeId: number }[] }> {
+  return request(`/agent/proposals/${encodeURIComponent(String(proposalId))}/accept`, { method: 'POST', auth: true });
 }
