@@ -424,6 +424,8 @@ export function renumber<T extends { order_index: number }>(items: T[]): T[] {
 // ---------------------------------------------------------------------------
 
 export const LIMITS = { tripName: 255, city: 255, country: 100, activityName: 255, hotelName: 255 } as const;
+/** SV-03 / BE-02: the server's TEXT_LIMITS (backend/src/validation/schemas.ts), in UTF-16 units like zod. */
+export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048 } as const;
 
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
 
@@ -479,8 +481,13 @@ export function validateTripForm(i: TripFormInput): { errors: FieldErrors<TripFo
     cover_image_url: cleanText(i.cover).trim() || null,
   };
   const errors: FieldErrors<TripFormField> = validateTripFields(payload);
+  if (payload.description && payload.description.length > TEXT_LIMITS.description) {
+    errors.description = t('editor.v.maxChars', { max: TEXT_LIMITS.description });
+  }
   if (payload.cover_image_url) {
-    const m = validateHttpUrl(payload.cover_image_url);
+    const m = payload.cover_image_url.length > TEXT_LIMITS.url
+      ? t('editor.v.maxChars', { max: TEXT_LIMITS.url })
+      : validateHttpUrl(payload.cover_image_url);
     if (m) errors.cover = m;
   }
   return { errors, payload };
@@ -514,9 +521,9 @@ export function mapServerIssues(issues: ReadonlyArray<{ path: string; message: s
         : m.includes('year') ? yearMessage()
           : t(field === 'start_date' ? 'validation.startInvalid' : 'validation.endInvalid');
     } else if (field === 'cover') {
-      out.cover = t('validation.coverScheme');
+      out.cover = m.includes('at most') ? t('editor.v.maxChars', { max: TEXT_LIMITS.url }) : t('validation.coverScheme');
     } else {
-      out.description = t('validation.descriptionNul');
+      out.description = m.includes('at most') ? t('editor.v.maxChars', { max: TEXT_LIMITS.description }) : t('validation.descriptionNul');
     }
   }
   return out;
@@ -547,7 +554,8 @@ export function validateActivityFields(f: {
   else if (name.length > LIMITS.activityName) errors.name = t('editor.v.maxChars', { max: LIMITS.activityName });
   if (f.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(f.time)) errors.time = t('editor.v.timeFormat');
   const url = (f.maps_url ?? '').trim();
-  if (url && !safeHttpUrl(url)) errors.maps_url = t('validation.coverScheme');
+  if (url.length > TEXT_LIMITS.url) errors.maps_url = t('editor.v.maxChars', { max: TEXT_LIMITS.url });
+  else if (url && !safeHttpUrl(url)) errors.maps_url = t('validation.coverScheme');
   return errors;
 }
 

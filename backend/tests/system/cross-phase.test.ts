@@ -232,16 +232,19 @@ describe.each(['pg', 'neon'] as const)('cross-phase on the %s driver', (driver) 
   });
 
   describe('body limit × JSON depth × unicode', () => {
-    it('the 1 MiB cap counts bytes: ~600k chars of 3-byte CJK is 413 with nothing written; the same in ASCII is accepted', async () => {
+    it('the 1 MiB cap counts bytes: ~600k chars of 3-byte CJK is 413, the same in ASCII passes the cap and is 422 (5000-char notes, SV-03)', async () => {
       const tree = await buildTree(req, alice.token, 0);
       const before = await tableSnapshot();
       const cjk = await req('POST', `${tree.base}/activities`, { token: alice.token, body: { name: 'n', notes: '日'.repeat(600_000) } });
       expect(cjk.status).toBe(413);
-      expect(await tableSnapshot()).toBe(before);
+      // The same length in ASCII fits under the byte cap and stops at the 5000-char notes limit instead (SV-03).
       const ascii = await req('POST', `${tree.base}/activities`, { token: alice.token, body: { name: 'n', notes: 'a'.repeat(600_000) } });
-      expect(ascii.status, ascii.text.slice(0, 200)).toBe(201);
-      const stored = await sql(dbUrl, 'SELECT length(notes) AS n FROM activities WHERE id = $1', [ascii.body.data.id]);
-      expect(stored[0]!.n).toBe(600_000);
+      expect(ascii.status, ascii.text.slice(0, 200)).toBe(422);
+      expect(await tableSnapshot()).toBe(before);
+      const atLimit = await req('POST', `${tree.base}/activities`, { token: alice.token, body: { name: 'n', notes: '日'.repeat(5_000) } });
+      expect(atLimit.status, atLimit.text.slice(0, 200)).toBe(201);
+      const stored = await sql(dbUrl, 'SELECT length(notes) AS n FROM activities WHERE id = $1', [atLimit.body.data.id]);
+      expect(stored[0]!.n).toBe(5_000);
     });
 
     it('preferences: 64 levels of unicode keys round-trip; 65 levels and a 20k-deep body are 422, never 500', async () => {

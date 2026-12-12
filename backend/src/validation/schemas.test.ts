@@ -9,6 +9,7 @@ import {
   UpsertHotelSchema,
   UpdateDaySchema,
   UpdateUserSchema,
+  TEXT_LIMITS,
 } from './schemas';
 
 // ---------------------------------------------------------------------------
@@ -382,5 +383,32 @@ describe('trip countries', () => {
     ['an object', { 0: 'JP' }],
   ])('rejects %s', (_label, value) => {
     expect(create(value).success).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SV-03 / BE-02 — free text and URLs have an upper bound (same numbers as the CHECKs of migration 0036)
+// ---------------------------------------------------------------------------
+
+describe('text and URL length limits (SV-03 / BE-02)', () => {
+  const url = (n: number) => `https://example.com/${'a'.repeat(n - 'https://example.com/'.length)}`;
+  const cases = [
+    ['trip description', CreateTripSchema, { name: 't' }, 'description', (n: number) => 'x'.repeat(n), TEXT_LIMITS.description],
+    ['trip description (update)', UpdateTripSchema, {}, 'description', (n: number) => 'x'.repeat(n), TEXT_LIMITS.description],
+    ['trip cover_image_url', CreateTripSchema, { name: 't' }, 'cover_image_url', url, TEXT_LIMITS.url],
+    ['activity notes', CreateActivitySchema, { name: 'a' }, 'notes', (n: number) => 'x'.repeat(n), TEXT_LIMITS.notes],
+    ['activity notes (update)', UpdateActivitySchema, {}, 'notes', (n: number) => 'x'.repeat(n), TEXT_LIMITS.notes],
+    ['activity maps_url', CreateActivitySchema, { name: 'a' }, 'maps_url', url, TEXT_LIMITS.url],
+    ['hotel url', UpsertHotelSchema, { name: 'h' }, 'url', url, TEXT_LIMITS.url],
+    ['user avatar_url', UpdateUserSchema, {}, 'avatar_url', url, TEXT_LIMITS.url],
+  ] as const;
+
+  it.each(cases)('%s accepts the limit and rejects one more', (_label, schema, base, key, make, max) => {
+    expect((schema as { safeParse: (v: unknown) => { success: boolean } }).safeParse({ ...base, [key]: make(max) }).success).toBe(true);
+    expect((schema as { safeParse: (v: unknown) => { success: boolean } }).safeParse({ ...base, [key]: make(max + 1) }).success).toBe(false);
+  });
+
+  it('matches the numbers in migration 0036', () => {
+    expect(TEXT_LIMITS).toEqual({ description: 5000, notes: 5000, url: 2048 });
   });
 });

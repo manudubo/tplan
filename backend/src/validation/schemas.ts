@@ -15,6 +15,13 @@ const text = () => z.string().regex(/^[^\u0000]*$/, 'must not contain NUL charac
 /** Single-line form values: trim boundaries before length/shape validation. */
 const field = () => text().trim();
 
+/**
+ * SV-03 / BE-02: upper bounds for free text and URLs. The database enforces the same numbers with
+ * CHECK (char_length(...) <= N) (migration 0036), so a write that skips this layer still stops there.
+ * zod counts UTF-16 units and Postgres counts code points, so zod is the stricter of the two.
+ */
+export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048 } as const;
+
 /** True if any string or key anywhere inside `value` contains U+0000. */
 function containsNul(value: unknown): boolean {
   const stack: unknown[] = [value];
@@ -115,6 +122,7 @@ function coordinate(axis: 'lat' | 'lng') {
  * text() so a NUL cannot reach Postgres either.
  */
 const httpUrl = field()
+  .max(TEXT_LIMITS.url)
   .url()
   .refine(
     (value) => {
@@ -193,7 +201,7 @@ export const tripCountries = z
 
 export const TripFields = z.object({
   name: field().min(1).max(255),
-  description: text().nullable().optional(),
+  description: text().max(TEXT_LIMITS.description).nullable().optional(),
   start_date: isoDate().nullable().optional(),
   end_date: isoDate().nullable().optional(),
   cover_image_url: httpUrl.nullable().optional(),
@@ -257,7 +265,7 @@ export const CreateActivitySchema = z.object({
   name: field().min(1).max(255),
   lat: coordinate('lat').nullable().optional(),
   lng: coordinate('lng').nullable().optional(),
-  notes: text().nullable().optional(),
+  notes: text().max(TEXT_LIMITS.notes).nullable().optional(),
   is_optional: z.boolean().optional(),
   is_generic: z.boolean().optional(),
   maps_url: httpUrl.nullable().optional(),

@@ -666,9 +666,10 @@ describe('unusual values and races', () => {
     expect((res.body['data'] as { name: string }).name).toBe(name);
   });
 
-  it('a ~200 KB unicode note round-trips exactly', async () => {
+  it('a unicode note at the 5000-unit limit round-trips exactly (SV-03)', async () => {
     const { A } = await world();
-    const notes = 'ラーメン🍜 — café\n\t"quotes" \\ backslash '.repeat(5_000);
+    const unit = 'ラーメン🍜 — café\n\t"quotes" \\ backslash ';
+    const notes = unit.repeat(Math.floor(5_000 / unit.length));
     const res = await call('POST', `${Y(A as Ids)}/activities`, { sub: 'owner', body: { name: 'Big', notes } });
     expect(res.status).toBe(201);
     const { rows } = await testPool().query('SELECT notes FROM activities WHERE id = $1', [

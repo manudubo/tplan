@@ -253,6 +253,13 @@
       "when": 1792515600000,
       "tag": "0035_otp_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1792515601000,
+      "tag": "0036_text_length_checks",
+      "breakpoints": true
     }
   ]
 }

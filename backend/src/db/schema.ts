@@ -31,6 +31,11 @@ function latLngRange(name: string, lat: AnyPgColumn, lng: AnyPgColumn) {
   return check(name, sql`${lat} BETWEEN -90 AND 90 AND ${lng} BETWEEN -180 AND 180`);
 }
 
+/** SV-03 / BE-02 (0036): an upper bound on free text or a URL; the API checks the same numbers (TEXT_LIMITS). */
+function textLength(name: string, column: AnyPgColumn, max: number) {
+  return check(name, sql`${column} IS NULL OR char_length(${column}) <= ${sql.raw(String(max))}`);
+}
+
 // ---------------------------------------------------------------------------
 // users
 // ---------------------------------------------------------------------------
@@ -66,6 +71,7 @@ export const users = pgTable(
   },
   (table) => ({
     keycloakIdIdx: uniqueIndex('users_keycloak_id_idx').on(table.keycloak_id),
+    avatarUrlLength: textLength('users_avatar_url_length_check', table.avatar_url, 2048),
     deletionStateCheck: check(
       'users_deletion_state_check',
       sql`${table.deletion_state} IS NULL OR ${table.deletion_state} IN ('deleting', 'erased', 'deleted')`,
@@ -112,6 +118,8 @@ export const trips = pgTable(
   },
   (table) => ({
     publicSlugIdx: uniqueIndex('trips_public_slug_idx').on(table.public_slug),
+    descriptionLength: textLength('trips_description_length_check', table.description, 5000),
+    coverImageUrlLength: textLength('trips_cover_image_url_length_check', table.cover_image_url, 2048),
   }),
 );
 
@@ -369,6 +377,7 @@ export const hotels = pgTable(
   },
   (table) => ({
     latLngRange: latLngRange('hotels_lat_lng_range', table.lat, table.lng),
+    urlLength: textLength('hotels_url_length_check', table.url, 2048),
     // One hotel per destination, enforced by the DB so concurrent PUTs cannot
     // leave duplicates (the relation is declared one-to-one).
     destinationIdx: uniqueIndex('hotels_destination_id_idx').on(table.destination_id),
@@ -430,6 +439,8 @@ export const activities = pgTable(
   },
   (table) => ({
     latLngRange: latLngRange('activities_lat_lng_range', table.lat, table.lng),
+    notesLength: textLength('activities_notes_length_check', table.notes, 5000),
+    mapsUrlLength: textLength('activities_maps_url_length_check', table.maps_url, 2048),
   }),
 );
 
