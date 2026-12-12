@@ -3,6 +3,7 @@ import type { Db } from '../index';
 import { pendingEmailInvitations, tripCollaborators, trips, users } from '../schema';
 import type { CollaboratorRole } from './access';
 import { storeEmailInvitation } from './email-invitations';
+import { nameForOthers } from '../../auth/display-name';
 
 // ---------------------------------------------------------------------------
 // Collaborators (COLLAB-01). Authorization for the trip itself lives in ownership.ts / access.ts; these
@@ -171,12 +172,13 @@ export interface CollaboratorForMember {
  * pending invitations (the owner invited them; an invitee who has not accepted is not a member yet).
  */
 export async function listMembersForMember(db: Db, tripId: number): Promise<CollaboratorForMember[]> {
-  return db
+  const rows = await db
     .select({ name: users.name, role: tripCollaborators.role })
     .from(tripCollaborators)
     .innerJoin(users, eq(users.id, tripCollaborators.user_id))
     .where(and(eq(tripCollaborators.trip_id, tripId), eq(tripCollaborators.status, 'accepted')))
     .orderBy(asc(tripCollaborators.accepted_at), asc(tripCollaborators.id));
+  return rows.map((r) => ({ ...r, name: nameForOthers(r.name) })); // SV-05
 }
 
 export async function getTripOwnerName(db: Db, tripId: number): Promise<string | undefined> {
@@ -186,7 +188,7 @@ export async function getTripOwnerName(db: Db, tripId: number): Promise<string |
     .innerJoin(users, eq(users.id, trips.user_id))
     .where(eq(trips.id, tripId))
     .limit(1);
-  return row?.name;
+  return row ? nameForOthers(row.name) : undefined; // SV-05
 }
 
 /** Change a collaborator's role. Scoped to the trip: another trip's row id changes nothing. */
@@ -265,7 +267,7 @@ export interface MyInvitation {
 
 /** Invitations waiting for `userId`, newest first. Visible only to the invited user. */
 export async function listMyInvitations(db: Db, userId: number): Promise<MyInvitation[]> {
-  return db
+  const rows = await db
     .select({
       id: tripCollaborators.id,
       trip_id: trips.id,
@@ -280,6 +282,7 @@ export async function listMyInvitations(db: Db, userId: number): Promise<MyInvit
     .innerJoin(users, eq(users.id, tripCollaborators.invited_by))
     .where(and(eq(tripCollaborators.user_id, userId), livePending))
     .orderBy(desc(tripCollaborators.created_at), desc(tripCollaborators.id));
+  return rows.map((r) => ({ ...r, invited_by_name: nameForOthers(r.invited_by_name) })); // SV-05
 }
 
 /** Accept an invitation addressed to `userId`. Anything else (not theirs, already answered) → undefined. */

@@ -20,7 +20,9 @@ export function userClaimsFromJwt(jwtUser: KeycloakJwtPayload): UserClaims {
   return {
     keycloak_id: jwtUser.sub,
     email: toVarchar255(jwtUser.email ?? ''),
-    name: toVarchar255(jwtUser.name ?? jwtUser.preferred_username ?? jwtUser.sub),
+    // SV-05: never derive the visible name from an e-mail-shaped username (sign-up by e-mail makes it the address)
+    // or from the opaque subject; an empty name is not written over a stored one (upsertUser ignores it).
+    name: toVarchar255(jwtUser.name ?? (jwtUser.preferred_username?.includes('@') ? '' : jwtUser.preferred_username) ?? ''),
     email_verified: jwtUser.email_verified,
     issued_at: typeof jwtUser.iat === 'number' && Number.isFinite(jwtUser.iat) ? new Date(jwtUser.iat * 1000) : undefined,
   };
