@@ -46,6 +46,8 @@ const MAPS_URLS: ReadonlyMap<string, string> = new Map(Object.entries({
   // Takayama Activities
   "Hida no Sato Folk Village": "https://maps.app.goo.gl/5dKbgcizZrAxkyLZ9",
   "Shirakawa-go": "https://maps.app.goo.gl/H9waF7h4BjHUHQ818",
+  // Mont Deus and Hounokidaira share one link (probably a slip of the source sheet, audit DS-04). Which place it really is,
+  // and the right link for the other one, is the owner's call: kept as it is, the same in backend/src/db/seed.ts.
   "Mont Deus Ski Park": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
   "Hounokidaira Ski Area": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
   "Hounokidaira Ski (day 2)": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
