@@ -136,14 +136,14 @@ jobs:
           AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
           CI_AXE: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
-      # The same for the Keycloak theme the realm uses now (terraform/keycloak/main.tf: japan-trip-v4), sign-in
+      # The same for the Keycloak theme the realm uses now (terraform/keycloak/main.tf: japan-trip-v5), sign-in
       # screens and the passkey-first states. Rendered from captured HTML: no Keycloak.
-      - name: axe-core on the active Keycloak theme (japan-trip-v4)
+      - name: axe-core on the active Keycloak theme (japan-trip-v5)
         run: npx playwright test e2e/idp-theme-render.spec.ts e2e/idp-passkey-first-render.spec.ts --project=chromium --grep axe
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
-          IDP_THEME: japan-trip-v4
+          IDP_THEME: japan-trip-v5
           AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
           CI_AXE: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
