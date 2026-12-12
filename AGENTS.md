@@ -49,8 +49,10 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/src/routes/` | Hono routes under `/api` |
 | `backend/src/db/schema.ts` | Drizzle schema, the source of truth; migrations in `backend/src/db/migrations/` |
 | `backend/src/validation/` | zod schemas; the planner's JSON Schema is generated from them |
+| `backend/src/agent/` | Planner agent spike (read and propose tools, spotlighting, evals), off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
 | `backend/src/http/problem.ts` | RFC 9457 errors (`application/problem+json`) |
 | `backend/src/openapi/` | OpenAPI registry and generator; output in `docs/api/openapi.json` |
+| `tools/mcp-tplan/` | Read-only local MCP server spike (stdio, no SDK, localhost API only); not deployed; `docs/design/mcp-oauth-keycloak.md` |
 | `contracts/` | Cases shared by backend and frontend tests (errors, If-Match, validation issues) |
 | `tests/e2e/` | Playwright specs (own `package.json`; real-stack specs need Docker) |
 | `keycloak/themes/` | Login themes, versioned `japan-trip-vN` |
@@ -73,6 +75,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/` | `npm run gen:ai-plan-schema` | Regenerate the planner JSON Schema (a test fails when it is stale) |
 | `tests/` | `npx playwright test` | E2E against the preview on :5173 |
 | root | `bash deploy/selfhost/tests/scripts.test.sh` | Tests of the self-hosting scripts |
+| root | `node --test tools/mcp-tplan/server.test.mjs` | Tests of the local MCP server |
 
 Definition of done: typecheck and tests of each touched workspace pass, a regression test fails without the fix, the
 commit is small and says why (Conventional Commits, Spanish or English like `git log`), and a UI change went through
