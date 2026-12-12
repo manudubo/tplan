@@ -1,6 +1,7 @@
 import { search, searchEntries, buildSearchIndex, getTypeIcon, getSuggestions } from '@/modules/search';
 import type { SearchResult } from '@/modules/search';
 import { highlightMatch } from '@/modules/highlight';
+import { markerPaint } from '@/modules/markerColors';
 import {
   currentTripIdFromLocation,
   pageKindFromPath,
@@ -589,8 +590,12 @@ export class SearchPanel {
 
     const icon = document.createElement('div');
     icon.className = result.color ? 'result-icon has-color' : 'result-icon';
-    // CSSOM assignment: an invalid/hostile value is simply dropped.
-    if (result.color) icon.style.background = result.color;
+    // CSSOM assignment: an invalid/hostile value is simply dropped. The glyph takes the fill's ink (markerColors.ts).
+    if (result.color) {
+      const paint = markerPaint(result.color);
+      icon.style.setProperty('background', paint.bg);
+      icon.style.setProperty('--marker-fg', paint.fg);
+    }
     icon.innerHTML = getTypeIcon(result.type); // static SVG from a fixed map
 
     const content = document.createElement('div');

@@ -60,6 +60,7 @@ Warm paper neutrals and one brand accent. Radius stays 0 and the 8 marker colour
 | `--jp-accent-solid` (white text) | `#234a8f` | `#2f5bb0` | 8.6 / 6.5 |
 | `--jp-accent-solid-hover` | `#1b3b75` | `#2a53a3` | 10.9 / 7.3 with white |
 | `--jp-on-accent` | `#ffffff` | `#ffffff` | ink on `--jp-accent-solid` and its hover; never on `--jp-accent` (2.29:1 in dark) |
+| `--jp-success-fill` / `--jp-on-success` | `#1e7a34` / `#ffffff` | `#30d158` / `#1d1d1f` | 5.4 / 8.3; done check and progress bars. `--jp-success` (`#34c759`) is decoration beside text only |
 | `--jp-accent-hover` | `#2c5aa8` | `#a9bdf0` | link and outline hover |
 | `--jp-accent-subtle`, `--jp-accent-border` | 8 % / 20 % of the accent | 15 % of `#8fabe8`; border = same mix as light | tints |
 | Borders | ink at 8 % and 14 % | white at 8 % and 12 % | decorative |

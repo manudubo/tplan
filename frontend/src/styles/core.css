@@ -186,8 +186,11 @@
   --jp-accent-solid-hover: #1b3b75;
   --jp-on-accent: #ffffff;
   --jp-accent-subtle: rgba(35, 74, 143, 0.08);
-  --jp-success: #34c759;
+  --jp-success: #34c759; /* decoration and tints beside text only: white on it is 2.22:1 (DS-02) */
   --jp-success-subtle: rgba(52, 199, 89, 0.1);
+  /* Success as a fill (done check, progress bar): 5.4:1 under white, 5.3:1 on the surface */
+  --jp-success-fill: #1e7a34;
+  --jp-on-success: #ffffff;
   --jp-danger: #c70013;
   --jp-danger-hover: #b3000f;
   --jp-danger-subtle: rgba(255, 59, 48, 0.08);
@@ -278,6 +281,8 @@
   --jp-accent-subtle: rgba(143, 171, 232, 0.15);
   --jp-success: #30d158;
   --jp-success-subtle: rgba(48, 209, 88, 0.14);
+  --jp-success-fill: #30d158; /* light green on the dark surface (8.6:1); white on it would be 2:1, so dark ink */
+  --jp-on-success: #1d1d1f;
   --jp-danger: #ff6961;
   --jp-danger-hover: #ff8a80;
   --jp-danger-subtle: rgba(255, 105, 97, 0.14);

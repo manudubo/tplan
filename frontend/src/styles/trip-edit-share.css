@@ -12,9 +12,8 @@
   align-items: center;
   justify-content: center;
   border: 1.5px solid var(--jp-border-strong);
-  color: var(--jp-white);
 }
-.te-check-item.is-done .te-check-mark { background: var(--jp-success); border-color: var(--jp-success); }
+.te-check-item.is-done .te-check-mark { background: var(--jp-success-fill); border-color: var(--jp-success-fill); color: var(--jp-on-success); }
 .te-check-item:not(.is-done) .te-check-text { color: var(--jp-text-secondary); }
 .te-published { border: 1px solid var(--jp-border-strong); padding: 10px 12px; background: var(--jp-surface); }
 .te-published summary { cursor: pointer; font-weight: 600; box-sizing: border-box; min-height: 44px; padding: 10px 0; }

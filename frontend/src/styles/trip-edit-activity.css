@@ -48,7 +48,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 700;
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* until paintMarker sets the day's pair: white on marker 1 is 3.55:1 (DS-02) */
   background: var(--jp-marker-1);
 }
 .te-num.optional { border: 2px dashed var(--jp-marker-dash); }

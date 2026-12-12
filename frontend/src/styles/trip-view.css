@@ -426,7 +426,7 @@
 .trip-card-progress > span {
   display: block;
   height: 100%;
-  background: var(--jp-success);
+  background: var(--jp-success-fill); /* >= 3:1 on the surface and the track in both themes (DS-02) */
 }
 
 .trip-view .quick-links {

@@ -55,8 +55,10 @@ export const SEARCH_PANEL_CSS = `
   height: 16px;
 }
 
+/* A day colour fills the icon: the glyph takes that colour's ink (searchPanel.ts sets --marker-fg from markerPaint),
+   white on the yellow, cyan, orange or green markers was 1.5-2.2:1 (DS-02). */
 .result-icon.has-color {
-  color: white;
+  color: var(--marker-fg, var(--jp-text));
 }
 
 .result-content {
