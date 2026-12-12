@@ -214,6 +214,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: tests
+      # Playwright strips types without checking them: a helper called with a missing argument (QA-10,
+      # expectNoSideScroll) only failed once a page overflowed. tsc comes from the root install above.
+      - name: Typecheck E2E specs
+        run: node_modules/.bin/tsc -p tests
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       # The preview server is started by Playwright's `webServer` (tests/playwright.config.ts).

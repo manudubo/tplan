@@ -74,6 +74,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/` | `npm run openapi` | Regenerate `docs/api/openapi.json` (a test fails when it is stale) |
 | `backend/` | `npm run gen:ai-plan-schema` | Regenerate the planner JSON Schema (a test fails when it is stale) |
 | `tests/` | `npx playwright test` | E2E against the preview on :5173 |
+| root | `node_modules/.bin/tsc -p tests` | Typecheck the E2E specs and fixtures (Playwright does not; CI runs it in the `e2e` job) |
 | root | `bash deploy/selfhost/tests/scripts.test.sh` | Tests of the self-hosting scripts |
 | root | `node --test tools/mcp-tplan/server.test.mjs` | Tests of the local MCP server |
 

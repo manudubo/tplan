@@ -165,7 +165,7 @@ for (const vp of [{ name: '390', width: 390, height: 844 }, { name: '1280', widt
 
         for (const id of ['budget-add', 'budget-rates', 'budget-breakdown']) await fold(page, id).locator('summary').click();
         await expect(page.locator('#budget-table')).toBeVisible();
-        await expectNoSideScroll(page, testInfo);
+        await expectNoSideScroll(page, testInfo, `budget ${vp.name}px ${scheme}, every fold open`);
         expect(await roundedElements(page)).toEqual([]);
         expect(await page.locator('#te-workspace').innerText()).not.toMatch(EMOJI);
       });

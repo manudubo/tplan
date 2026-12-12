@@ -133,7 +133,7 @@ test.describe('budget in Spanish', () => {
       await openBudget(page, DATA);
       await openAll(page);
       await page.locator('#expense-foreign-toggle').click();
-      await expectNoSideScroll(page, testInfo);
+      await expectNoSideScroll(page, testInfo, 'budget es-ES 320 px, every fold open');
     } finally {
       await close();
     }

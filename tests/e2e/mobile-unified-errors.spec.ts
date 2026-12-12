@@ -110,7 +110,7 @@ test.describe('dashboard trip list', () => {
       await expect(box.locator('.failure-body')).toHaveText(SENTENCE[kind]);
       await expect(box.locator('.failure-note')).toHaveText('Your trips are safe.');
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
-      await expectNoSideScroll(page, `dashboard ${kind}`);
+      await expectNoSideScroll(page, test.info(), `dashboard ${kind}`);
 
       const retry = page.locator('#trips-retry-btn');
       if (kind === 'rate') {
@@ -176,7 +176,7 @@ test.describe('dashboard trip list', () => {
     const box = (await notice.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual((await navTop(page))! + 1);
     expect(box.y + box.height / 2).toBeGreaterThan(page.viewportSize()!.height * 0.5);
-    await expectNoSideScroll(page, 'dashboard session ended');
+    await expectNoSideScroll(page, test.info(), 'dashboard session ended');
   });
 
   test('expired session on a wide screen (no bottom bar): the Sign in button is inside the notice', async ({ page, context }) => {
@@ -236,7 +236,7 @@ test.describe('create trip', () => {
       expect(posts()).toBe(1);
       const retry = page.locator('#te-creating-retry');
       expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expectNoSideScroll(page, `create trip ${kind}`);
+      await expectNoSideScroll(page, test.info(), `create trip ${kind}`);
 
       await retry.tap();
       await expect.poll(posts).toBe(2);
@@ -312,7 +312,7 @@ test.describe('news and events', () => {
         await expect(retry).toBeVisible();
         expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
-      await expectNoSideScroll(page, `city cards ${kind}`);
+      await expectNoSideScroll(page, test.info(), `city cards ${kind}`);
     });
   }
 
@@ -374,7 +374,7 @@ test.describe('trip view', () => {
       await expect(panel.locator('h1')).toHaveText("Couldn't load the trip");
       await expect(panel.locator('.failure-body')).toHaveText(SENTENCE[kind]);
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
-      await expectNoSideScroll(page, `trip view ${kind}`);
+      await expectNoSideScroll(page, test.info(), `trip view ${kind}`);
 
       const retry = page.locator('#trip-retry-btn');
       if (kind === 'rate') {
@@ -421,7 +421,7 @@ test.describe('trip view', () => {
     await expect(signInControl(page)).toBeVisible();
     await expect(signedInMarker(page)).toBeHidden();
     await expectInThumbZone(page, '#trip-problem .failure-actions a');
-    await expectNoSideScroll(page, 'trip view session ended');
+    await expectNoSideScroll(page, test.info(), 'trip view session ended');
     // The bar's Sign in brings the person back to THIS page (not the dashboard): their place is not lost.
     expect((await signInFromBar(page)).pathname).toBe('/PruebaMapJapan/trip.html');
   });

@@ -56,7 +56,9 @@ const json = (r: FakeResponse) => ({
 export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {}): Promise<MockApiCalls> {
   const validCode = options.code ?? '123456';
   const violations: MockApiCalls['violations'] = [];
-  const calls: MockApiCalls = withViolations([] as ApiCall[], violations);
+  const calls = withViolations([] as ApiCall[], violations) as MockApiCalls;
+  // Same shape as mockApi's: the auth routes post no client errors, the list stays empty (not an array member).
+  Object.defineProperty(calls, 'clientErrors', { value: [] as string[], enumerable: false });
   const counts: Record<string, number> = {};
 
   await page.route('**/api/auth/**', async (route) => {
