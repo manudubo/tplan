@@ -32,7 +32,7 @@ import { requestHotelOptions, type HotelOption } from '@/modules/ai/hotelSuggest
 import { TASTES_QUESTION_ID } from '@/modules/ai/tastes';
 import { withStageTransition } from '@/modules/motion';
 import { initViewportKeyboard } from '@/modules/viewportKeyboard';
-import { StagedSession, type StagedEvent } from '@/modules/ai/staged';
+import { StagedSession, type StagedEvent, type StopSeed } from '@/modules/ai/staged';
 import type { DelayFn } from '@/modules/ai/scheduler';
 import { daysBetween } from '@/modules/dates';
 import { listModels, pickAlternativeModel, pickDefaultModel, type ModelChoice } from '@/modules/ai/models';
@@ -874,6 +874,7 @@ function renderCurrentQuestion(run: Run): void {
   sayIn('ai-questions-status', t('ai.questions.status', { step, text: q.text }));
   document.getElementById('ai-q-back')!.toggleAttribute('hidden', !c.canGoBack);
   if (state?.pane === 'questions') document.getElementById('ai-questions-title')!.focus();
+  keepRun(); // FP-09: the questions (paid) and the answers so far survive a reload
 }
 
 function readCurrentQuestion(run: Run): void {
@@ -1044,32 +1045,8 @@ function draftDetails(): void {
     return;
   }
   showRouteError(null);
-  const session = new StagedSession({
-    provider: run.provider,
-    apiKey: getAiKey(),
-    model: run.models.details,
-    fallbackModels: run.models.fallbackFor(run.models.details),
-    request: run.request,
-    outline: run.outline,
-    window: run.window,
-    preferences: run.preferences,
-    signal: run.abort.signal,
-    fetchImpl: deps.fetchImpl,
-    retryDelaysMs: deps.retryDelaysMs,
-    delay: deps.delay,
-    onChange: (e) => onStagedEvent(run, e),
-  });
-  run.session = session;
-  renderBuildList(document.getElementById('ai-build-list')!, session.stops, {
-    onRetry: (i) => {
-      if (session.retryStop(i)) afterAction(i);
-    },
-    onSkip: (i) => {
-      if (session.skipStop(i)) afterAction(i);
-    },
-  });
-  refreshBuild(run);
-  sayIn('ai-build-detail', '');
+  const session = startSession(run);
+  keepRun();
   if (run.express) {
     // Surprise me: no question of any kind, every stop starts at once.
     show('building');
@@ -1082,6 +1059,38 @@ function draftDetails(): void {
   run.cityView = null;
   show('cities');
   renderCityStep(run);
+}
+
+/** The stage-2 session of `run` with its build list; `resume`: the stops as a reloaded tab kept them (FP-09). */
+function startSession(run: Run, resume?: readonly StopSeed[]): StagedSession {
+  const session = new StagedSession({
+    provider: run.provider,
+    apiKey: getAiKey(),
+    model: run.models.details,
+    fallbackModels: run.models.fallbackFor(run.models.details),
+    request: run.request,
+    outline: run.outline!,
+    window: run.window,
+    preferences: run.preferences,
+    signal: run.abort.signal,
+    fetchImpl: deps.fetchImpl,
+    retryDelaysMs: deps.retryDelaysMs,
+    delay: deps.delay,
+    onChange: (e) => onStagedEvent(run, e),
+    resume,
+  });
+  run.session = session;
+  renderBuildList(document.getElementById('ai-build-list')!, session.stops, {
+    onRetry: (i) => {
+      if (session.retryStop(i)) afterAction(i);
+    },
+    onSkip: (i) => {
+      if (session.skipStop(i)) afterAction(i);
+    },
+  });
+  refreshBuild(run);
+  sayIn('ai-build-detail', '');
+  return session;
 }
 
 // ---- per-city mini questions ------------------------------------------------
@@ -1213,6 +1222,7 @@ function submitCity(run: Run): void {
 function refreshAfterCity(run: Run): void {
   const s = run.session;
   if (s) for (const st of s.stops) updateBuildStop(document.getElementById('ai-build-list')!, st, failureWords(run.provider));
+  keepRun(); // FP-09: the tastes and hotel just answered go with the kept stops
   renderCityStep(run);
 }
 
@@ -1334,6 +1344,8 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
   const list = document.getElementById('ai-build-list')!;
   if (e.type === 'stop') {
     const st = s.stops[e.index]!;
+    // FP-09: a stop drafted (paid), skipped or failed is kept for this tab at once, not only when the draft is assembled.
+    if (e.to !== 'drafting') keepRun();
     updateBuildStop(list, st, failureWords(run.provider));
     refreshBuild(run);
     refreshCitiesBackground(run);
@@ -1659,7 +1671,10 @@ function discard(): void {
 // Kept in this tab, and the system Back (FP-09)
 // ---------------------------------------------------------------------------
 
-/** Keep the route or the draft on screen for this tab (aiPlannerResume.ts). Never the key. */
+/**
+ * Keep what is on screen for this tab (aiPlannerResume.ts): the questions and answers, the route, the stops being drafted
+ * (FP-09: with every chunk already answered) or the draft. Never the key.
+ */
 function keepRun(): void {
   if (!state) return;
   const run = state.run;
@@ -1681,11 +1696,10 @@ function keepRun(): void {
       draft: state.draft,
       warnings: state.warnings,
     };
-  } else if (run?.original && run.outline) {
+  } else if (run) {
     const { language: _language, ...request } = run.request;
-    snap = {
+    const common = {
       ...base,
-      stage: 'route',
       provider: run.provider.id,
       model: run.model,
       request,
@@ -1693,10 +1707,16 @@ function keepRun(): void {
       preferences: run.preferences,
       globalTastes: run.globalTastes,
       express: run.express,
-      original: run.original,
-      outline: run.outline,
       adjustments: run.adjustments,
     };
+    if (run.session && run.original && run.outline) {
+      snap = { ...common, stage: 'details', original: run.original, outline: run.outline, stops: run.session.seeds() };
+    } else if (run.original && run.outline) {
+      snap = { ...common, stage: 'route', original: run.original, outline: run.outline };
+    } else if (run.carousel && run.questions.length > 0) {
+      const { answers, current } = run.carousel.state();
+      snap = { ...common, stage: 'questions', questions: run.questions, answers, current };
+    }
   }
   if (snap) writeSnapshot(snap);
 }
@@ -1709,7 +1729,11 @@ function refreshResume(): void {
   box.toggleAttribute('hidden', !snap);
   if (!snap) return;
   const name = (snap.stage === 'preview' ? snap.draft?.name : snap.outline?.name)?.trim() || t('ai.title');
-  document.getElementById('ai-resume-text')!.textContent = t(snap.stage === 'preview' ? 'ai.resume.draft' : 'ai.resume.route', { name });
+  const done = snap.stops?.filter((x) => x.status === 'done').length ?? 0;
+  document.getElementById('ai-resume-text')!.textContent =
+    snap.stage === 'questions' ? t('ai.resume.questions')
+      : snap.stage === 'details' ? t('ai.resume.stops', { name, done, total: snap.stops?.length ?? 0 })
+        : t(snap.stage === 'preview' ? 'ai.resume.draft' : 'ai.resume.route', { name });
 }
 
 /** Put the request of `snap` back in the form, so "Change the request" and "Try again" start from it. */
@@ -1748,7 +1772,8 @@ function resumeRun(): void {
       show('preview');
       return;
     }
-    // The route needs the provider again for its next step: the key is never kept, so it comes from the form.
+    // The questions, the route and the stops need the provider again for their next step: the key is never kept, so it comes
+    // from the form.
     const key = (document.getElementById('ai-key') as HTMLInputElement).value.trim();
     if (showSetupErrors([], key === '')) return;
     setAiKey(key);
@@ -1781,6 +1806,27 @@ function resumeRun(): void {
     state.window = run.window;
     state.retryQuestions = false;
     lastPreferences = run.preferences;
+    if (snap.stage === 'questions') {
+      // FP-09: the same questions (no new request), the answers given and the question that was on screen.
+      run.questions = snap.questions ?? [];
+      run.carousel = QuestionCarousel.resume(run.questions, snap.answers ?? {}, snap.current ?? null);
+      show('questions');
+      renderCurrentQuestion(run);
+      return;
+    }
+    if (snap.stage === 'details') {
+      // FP-09: the stops already drafted are not asked again; the others go on from the chunks they finished. The per-city
+      // cards that were not answered are skipped (as "Skip all" does): the draft can still be edited in the preview.
+      const session = startSession(run, snap.stops);
+      if (session.complete) {
+        finalize(run);
+        return;
+      }
+      show('building');
+      session.start();
+      refreshBuild(run);
+      return;
+    }
     showRoute(run);
   } catch {
     // Something kept that this page cannot show any more: drop it and stay on the request.
