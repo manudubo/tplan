@@ -17,7 +17,7 @@ import { TOKENS } from './layout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 // Clone-and-version policy: the shared layout must stay identical in EVERY theme version (v1 as in main, v2 the clone).
-const THEMES = ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4'] as const;
+const THEMES = ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5'] as const;
 const shared = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/email-theme.json'), 'utf8')) as Record<string, unknown>;
 
 /** Every template Keycloak 26.6.1 ships in theme/base/email/{html,text} (minus the layout). */
@@ -58,10 +58,10 @@ const en = props('messages_en.properties');
 const es = props('messages_es.properties');
 
 // Only the theme the generator writes (scripts/gen-idp-tokens.mjs THEME) follows config/email-theme.json. japan-trip,
-// japan-trip-v2 and japan-trip-v3 are frozen on purpose: the e-mail theme pointer can be moved back to them (rollback,
+// japan-trip-v2, japan-trip-v3 and japan-trip-v4 are frozen on purpose: the e-mail theme pointer can be moved back to them (rollback,
 // docs/practices/keycloak-theme-flow-versioning.md), so they keep the palette and the name they shipped with.
 // Tests that do not apply to a theme are not registered (no skips): a run says exactly what it ran.
-const FOLLOWS_SHARED = THEME === 'japan-trip-v4';
+const FOLLOWS_SHARED = THEME === 'japan-trip-v5';
 const sharedOnly = (FOLLOWS_SHARED ? it : (() => undefined)) as typeof it;
 
 (FOLLOWS_SHARED ? (() => undefined) : it)('a frozen rollback theme keeps its own tokens block and the name it shipped with', () => {
@@ -69,7 +69,7 @@ const sharedOnly = (FOLLOWS_SHARED ? it : (() => undefined)) as typeof it;
   const m = /<#-- jp-tokens:begin -->\s*<#assign jp = ([\s\S]*?)>\s*<#-- jp-tokens:end -->/.exec(src);
   expect(m, 'jp-tokens block').not.toBeNull();
   const own = JSON.parse(m![1]!);
-  const shippedAs = THEME === 'japan-trip-v3' ? 'TPlan' : 'Japan Trip'; // v3 is the first TPlan version (V4-06 froze it)
+  const shippedAs = THEME === 'japan-trip-v3' || THEME === 'japan-trip-v4' ? 'TPlan' : 'Japan Trip'; // v3 is the first TPlan version (V4-06 froze it); v4 froze with v5 (PRD-02)
   expect(own.brand).toBe(shippedAs);
   expect(/<#assign brand = "([^"]+)">/.exec(read('text', 'template.ftl'))![1]).toBe(shippedAs);
 });

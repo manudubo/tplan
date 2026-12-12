@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
  */
 const ROOT = resolve(__dirname, '../..');
 const mail = JSON.parse(readFileSync(join(ROOT, 'config/email-theme.json'), 'utf8')) as Record<'light' | 'dark', Record<string, string>>;
-const THEMES = ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4'] as const; // clone-and-version policy: the UI rules cover every theme version
+const THEMES = ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5'] as const; // clone-and-version policy: the UI rules cover every theme version
 
 function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);

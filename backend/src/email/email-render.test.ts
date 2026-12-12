@@ -32,9 +32,9 @@ const file = (dir: string, i: Item, ext: 'html' | 'txt') => fs.readFileSync(path
 
 beforeAll(async () => {
   // This test pins "one look for both sources": the backend mails and the Keycloak theme that FOLLOWS the shared tokens.
-  // That is the newest clone (japan-trip-v4); japan-trip, japan-trip-v2 and japan-trip-v3 are frozen rollback targets with their own
+  // That is the newest clone (japan-trip-v5); japan-trip, japan-trip-v2, japan-trip-v3 and japan-trip-v4 are frozen rollback targets with their own
   // look. An explicit IDP_THEME still wins.
-  process.env['IDP_THEME'] ||= 'japan-trip-v4';
+  process.env['IDP_THEME'] ||= 'japan-trip-v5';
   // @ts-expect-error plain ES module with no type declarations
   ({ renderBackend, renderKeycloak, styleBlock } = await import('../../../scripts/email-preview.mjs'));
   kc = await renderKeycloak({ out });

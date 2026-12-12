@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SOURCE = path.join(ROOT, 'config/design-tokens.json');
 export const EMAIL_JSON = path.join(ROOT, 'config/email-theme.json');
-// Generator of the newest CLONE only (clone-and-version policy): japan-trip (v1), japan-trip-v2 and japan-trip-v3 keep their tokens as they are.
-export const THEME = 'japan-trip-v4';
+// Generator of the newest CLONE only (clone-and-version policy): japan-trip (v1), japan-trip-v2, japan-trip-v3 and japan-trip-v4 keep their tokens as they are.
+export const THEME = 'japan-trip-v5';
 export const EMAIL_FTL = path.join(ROOT, 'keycloak/themes', THEME, 'email/html/template.ftl');
 const ASSET_VERSION = path.join(ROOT, 'tests/e2e/fixtures/idp-theme/asset-version.mjs');
 

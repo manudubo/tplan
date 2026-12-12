@@ -23,5 +23,5 @@ module.exports = {
   EMAIL_DIR: path.join(THEME_DIR, 'email'),
   ACCOUNT_DIR: path.join(THEME_DIR, 'account'),
   /** URL prefixes the captured snapshots may use for the theme's resources (Keycloak puts the theme name in the path). */
-  RESOURCE_THEME_NAMES: ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4'],
+  RESOURCE_THEME_NAMES: ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5'],
 };

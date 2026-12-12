@@ -8,7 +8,7 @@ import { en as enCore } from '@/i18n/catalog/en/core';
 
 const root = resolve(__dirname, '..');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
-const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v4/login/template.ftl'), 'utf8');
+const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v5/login/template.ftl'), 'utf8');
 const heroCss = html.slice(html.indexOf('/* Landing page hero.'), html.indexOf('@media (prefers-reduced-motion'));
 
 function body(): string {
