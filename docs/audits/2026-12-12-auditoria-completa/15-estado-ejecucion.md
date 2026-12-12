@@ -41,8 +41,8 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 | FP-03 | hecho | 57b846f | Idempotency-Key en altas de destino, día y lugar. |
 | FP-01 / UX-12 | hecho (E2E escrito, sin correr) | 0ebb0c3, 6297959 | Cola del editor guardada en IndexedDB (`tplan-editor-outbox`), reenviada al reabrir con su If-Match e Idempotency-Key; estado visible (en el dispositivo, reintentando, fallido, conflicto). Detalle y fuera de alcance en `docs/design/editor-persistent-queue.md`. Faltan capturas. |
 | IDP-03 / AI-10 | preparado y pendiente de vos | ec2a699 | Scopes aplicados en el backend para clientes fuera de la SPA; audiencia `japan-trip-api` en Terraform apagada. Roles de `account` en el token de la SPA: clon v2 con solo `view-profile` (`account-roles-v2.tf`), apagado; pasos y orden en `docs/security/api-audience-and-scopes.md`. |
-| A1 / OPS-01 / OPS-04 | preparado y pendiente de vos | 2739d34, 303d7c3 | PR y Dependabot en runners de GitHub; self-hosted solo para main con `--ignore-scripts`. Pendiente: el push a main sigue en el host de producción; nftables por usuario de runner. |
-| OPS-03 | pospuesto | - | Digests, limpieza y runners efímeros: necesitan cambios en el host. Anotado en el runbook de la ola 3. |
+| A1 / OPS-01 / OPS-04 | preparado y pendiente de vos | 2739d34, 303d7c3 | PR y Dependabot en runners de GitHub; self-hosted solo para main con `--ignore-scripts`. Ola C: build de main en GitHub y deploy por digest en el host detrás de `MAIN_BUILD_ON_GITHUB`, y nftables por usuario de runner, preparados sin aplicar (ver OPS-03). |
+| OPS-03 | preparado y pendiente de vos | e1780d9, 09934dd, 89e5bf4, 4883828 | Imágenes de terceros con script de digests y test que falla sin digest (las 7 actuales en `image-digests.pending` hasta que corras `--write`); `docker-pull-retry.sh` reusa una imagen fijada sólo con su digest; `release-images.yml` construye en GitHub con provenance y SBOM y el host despliega por digest; runner JIT, limpieza entre jobs y nftables. Todo apagado: `docs/security/ops-03-runners-efimeros.md`. |
 | IDP-04 | hecho | 275e4d8 | El Keycloak de CI escucha solo en loopback. |
 | AI-01 / AI-02 / AI-03 / OPS-06 | preparado y pendiente de vos | 372f0db | QA con LLM partido en análisis sin escritura y publicación sin secretos. Se activa al mergear. |
 | A3 | preparado y pendiente de vos | e86d28f | Consola de admin solo por un listener de la tailnet; 404 en el sitio público. Falta MFA en master y actualizar la sección admin de `SELF-HOSTING.md`. |
@@ -106,6 +106,10 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 14. **Medir LCP** con y sin `VITE_VT_EXPECT_MAP=true` en un navegador real antes de prenderlo.
 15. **Subir a zod 4** en una tarea propia.
 16. **Spike Svelte**: si no seguís, borrar `spikes/svelte-profile/`; nada depende de esa carpeta.
+17. **OPS-03 y main fuera del host** (OPS-01), en el orden de `docs/security/ops-03-runners-efimeros.md`: correr
+    `pin-image-digests.sh --write` con red y subirlo, limpieza entre jobs, nftables, spool y unidades de release,
+    `RELEASE_IMAGE_PREFIX`, `RUNNER_DEPLOY` y por último `MAIN_BUILD_ON_GITHUB=true`; después el runner JIT con un
+    token fino sólo de este repo.
 
 ## Pendientes en el repo (sin acción en vivo)
 
@@ -113,7 +117,8 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
   altas y en el upsert de hotel.
 - Cola persistente del editor (FP-01, UX-12): correr `tests/e2e/editor-offline-outbox.spec.ts` y sacar las capturas; traslados y publicar siguen solo en memoria.
 - BE-08 puntos 4 a 9 y cuerpos de éxito documentados en OpenAPI.
-- OPS-03 y el push a main fuera del host de producción (OPS-01).
+- OPS-03: firmar las imágenes con `actions/attest-build-provenance` (no hay pin en el repo), fijar la imagen de BuildKit
+  y las de CI, y el runner en microVM.
 - Textos y rangos de i18n de DS-13 y UX-13; dos h1 en la pantalla "creando"; lo pendiente de UX-03.
 - Agente planner: adaptador real de modelo, ruta de API, tabla de auditoría y aceptar propuestas (necesitan migración).
 - Spike Svelte: svelte-check y testing-library no se instalaron; INP en un teléfono real no se midió.
