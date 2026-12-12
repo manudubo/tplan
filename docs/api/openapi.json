@@ -3,7 +3,7 @@
   "info": {
     "title": "TPlan API",
     "version": "0",
-    "description": "Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). Do not edit by hand: docs/api/README.md."
+    "description": "Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). Do not edit by hand: docs/api/README.md. The statuses are those of the default deployment. A backend with API_STATUS_V2=true answers the new ones of docs/api/status-codes-transition.md, given in the description of each operation they change."
   },
   "servers": [
     {
@@ -10026,6 +10026,7 @@
         "tags": [
           "Account"
         ],
+        "description": "With API_STATUS_V2: Always 200; that the row was just provisioned is `onboarding.is_new` (point 4).",
         "security": [
           {
             "bearer": []
@@ -10033,7 +10034,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Done.",
+            "description": "The user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The user, whose row this call provisioned.",
             "content": {
               "application/json": {
                 "schema": {

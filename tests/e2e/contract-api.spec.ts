@@ -6,7 +6,7 @@ import {
   setAccessTokenLifespan, signIn, uniqueUser,
 } from './fixtures/realStack';
 import type { RealSession } from './fixtures/realStack';
-import { apiContract, publicTripShape, shapeDiffs } from './fixtures/contracts';
+import { apiContract, apiStatus, publicTripShape, shapeDiffs } from './fixtures/contracts';
 import type { ApiErrorContract } from './fixtures/contracts';
 
 /**
@@ -116,7 +116,7 @@ test.describe('Backend contract (what the API fakes encode)', () => {
     const account = await newAccount(browser, kcAdmin, 'contract-api-unv', false);
     try {
       const me = await request.get(api('/users/me'), { headers: account.auth });
-      const meData = await expectShape(me, C.statuses['meFirstCall']!, C.shapes.me) as { email_verified: boolean };
+      const meData = await expectShape(me, apiStatus('meFirstCall'), C.shapes.me) as { email_verified: boolean };
       expect(meData.email_verified).toBe(false);
 
       await expectError(await request.get(api('/trips'), { headers: account.auth }), 'emailNotVerified');
@@ -167,7 +167,7 @@ test.describe('Backend contract (what the API fakes encode)', () => {
     const as = (a: { auth: { Authorization: string } }) => ({ headers: a.auth });
     try {
       // First call provisions the account row (201), later ones are plain reads (200).
-      await expectShape(await request.get(api('/users/me'), as(owner)), C.statuses['meFirstCall']!, C.shapes.me);
+      await expectShape(await request.get(api('/users/me'), as(owner)), apiStatus('meFirstCall'), C.shapes.me);
       const me = await expectShape(await request.get(api('/users/me'), as(owner)), C.statuses['me']!, C.shapes.me) as { email_verified: boolean };
       expect(me.email_verified).toBe(true);
 

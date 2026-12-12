@@ -88,6 +88,11 @@ export interface RouteDoc {
   etag?: true;
   /** The codes this route answers on top of the shared ones, by status. */
   problems?: Readonly<Record<number, readonly string[]>>;
+  /**
+   * BE-08 (docs/api/status-codes-transition.md): what changes for this route when the backend runs with API_STATUS_V2.
+   * The document describes the flag-off answers; this sentence goes into the operation's description.
+   */
+  statusV2?: string;
 }
 
 /** Mounted, but not part of the public API document. Each one says why. */
@@ -122,7 +127,15 @@ const OTP_FAILURES = { 400: ['invalid_code', 'otp_not_found'], 429: ['max_attemp
 
 export const ROUTES: readonly RouteDoc[] = [
   // Account
-  { method: 'get', path: '/api/users/me', summary: 'The signed-in user (provisioned on first call).', tag: ACCOUNT, anyEmail: true },
+  {
+    method: 'get',
+    path: '/api/users/me',
+    summary: 'The signed-in user (provisioned on first call).',
+    tag: ACCOUNT,
+    anyEmail: true,
+    ok: [json('The user.'), json('The user, whose row this call provisioned.', 201)],
+    statusV2: 'Always 200; that the row was just provisioned is `onboarding.is_new` (point 4).',
+  },
   { method: 'patch', path: '/api/users/me', summary: 'Change the name, avatar or preferences.', tag: ACCOUNT, anyEmail: true, body: UpdateUserSchema },
   {
     method: 'delete',

@@ -186,7 +186,10 @@ function operation(route: RouteDoc): Json {
     summary: route.summary,
     tags: [route.tag],
   };
-  if (route.ifMatch === 'honoured') op.description = 'Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.';
+  const description: string[] = [];
+  if (route.ifMatch === 'honoured') description.push('Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.');
+  if (route.statusV2 !== undefined) description.push(`With API_STATUS_V2: ${route.statusV2}`);
+  if (description.length > 0) op.description = description.join(' ');
   if (parameters.length > 0) op.parameters = parameters;
   op.security = auth === 'bearer' ? [{ bearer: [] }] : [];
 
@@ -242,7 +245,9 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       version: '0',
       description:
         'Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). ' +
-        'Do not edit by hand: docs/api/README.md.',
+        'Do not edit by hand: docs/api/README.md. ' +
+        'The statuses are those of the default deployment. A backend with API_STATUS_V2=true answers the new ones of ' +
+        'docs/api/status-codes-transition.md, given in the description of each operation they change.',
     },
     servers: [{ url: '/' }],
     tags,

@@ -4,7 +4,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockTrip, mockUserApiResponse } from './fixtures/mockTrip';
 import { mockSessionIdp } from './fixtures/mockSessionIdp';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
-import { apiContract, idpContract, publicTripShape, shapeDiffs } from './fixtures/contracts';
+import { apiContract, apiStatus, idpContract, publicTripShape, shapeDiffs } from './fixtures/contracts';
 import { claimsOf } from './fixtures/realStack';
 import type { Skeleton } from './fixtures/contracts';
 import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, meRow, transitRow, tripDetail, tripRow } from './fixtures/apiRows';
@@ -175,7 +175,7 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
     expectErrorAnswer(await call(page, 'GET', '/trips'), 'emailNotVerified');
     expectErrorAnswer(await call(page, 'POST', '/trips', { name: 'x' }), 'emailNotVerified');
     // The sign-up flow reads /users/me while unverified (and public sharing needs no token).
-    expectShape(await call(page, 'GET', '/users/me'), C.statuses['meFirstCall']!, C.shapes.me);
+    expectShape(await call(page, 'GET', '/users/me'), apiStatus('meFirstCall'), C.shapes.me);
     expect(((await call(page, 'GET', '/users/me')).body as { data: { email_verified: boolean } }).data.email_verified).toBe(false);
     verification.verified = true;
     expect((await call(page, 'GET', '/trips')).status).toBe(200);
@@ -211,7 +211,7 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
   test('mockApi: trips CRUD answers with the real statuses, envelopes and row shapes', async ({ page }) => {
     await host(page);
     await mockApi(page);
-    expect((await call(page, 'GET', '/users/me')).status).toBe(C.statuses['meFirstCall']);
+    expect((await call(page, 'GET', '/users/me')).status).toBe(apiStatus('meFirstCall'));
     expectShape(await call(page, 'GET', '/users/me'), C.statuses['me']!, C.shapes.me);
 
     // List rows carry no children, detail carries the whole tree, even though the fake stores one tree.

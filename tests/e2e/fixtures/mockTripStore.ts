@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
-import { apiContract, apiError, validationFailure } from './contracts';
+import { apiContract, apiError, apiStatus, validationFailure } from './contracts';
 import { collabRoute } from './collabRoutes';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
@@ -171,7 +171,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (path === '/users/me') {
       if (method !== 'GET' && method !== 'PATCH') return unmodelled('only GET and PATCH are modelled on /users/me');
       // The first call of an account provisions its row (201), like the backend.
-      const status = method === 'GET' && !meServed ? apiContract.statuses['meFirstCall']! : apiContract.statuses['me']!;
+      const status = method === 'GET' && !meServed ? apiStatus('meFirstCall') : apiContract.statuses['me']!;
       if (method === 'GET') meServed = true;
       return route.fulfill(json(status, { success: true, data: (mockUserApiResponse as { data: unknown }).data }));
     }
