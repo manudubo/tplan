@@ -1417,7 +1417,8 @@ scope that the variable does not, add it to the variable.
   `view-profile` role. With full scope on the token had them; with it off the first CI run showed "Could not load passkey list." on the profile page.
   `client-policies.tf` therefore maps exactly those two roles to the client when `frontend_full_scope_allowed = false` (no realm role, nothing from
   `realm-management`). `manage-account` is a composite, so its child `manage-account-links` is in the token as well. Adding or removing a passkey goes
-  through the `kc_action` flow, which does not use the Account API.
+  through the `kc_action` flow, which does not use the Account API. That is v1. IDP-03 v2 (`terraform/keycloak/account-roles-v2.tf`, off) keeps `view-profile` alone, which is all the GET needs:
+  steps, order and rollback in `docs/security/api-audience-and-scopes.md`.
 - Then `client_policies_enabled`: two creations, `keycloak_realm_client_policy_profile.frontend_hardening[0]` and
   `keycloak_realm_client_policy_profile_policy.frontend_hardening[0]`. Test a sign-in and a sign-up in a private window
   right after.
