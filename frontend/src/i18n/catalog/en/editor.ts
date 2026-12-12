@@ -489,7 +489,10 @@ export const en = {
   'editor.creating.unconfirmed': 'The page was reloaded before we heard back, so we cannot tell whether "{name}" was created. Check your trips, or try again.',
   'editor.creating.back': 'Back to dashboard',
   // The destination chosen in the create dialog (audit 2026-12-12 REF-03): the trip exists, its first stop did not save.
-  'editor.creating.destFailed': 'Your trip is ready, but {city} was not added. Add it again under Add a destination.',
+  'firstStop.title': 'Your trip is ready, but {city} was not added.',
+  'firstStop.byHand': 'You can also add the stop under Add a destination.',
+  'firstStop.retry': 'Add {city}',
+  'firstStop.adding': 'Adding {city}…',
   'editor.pb.retry': 'Try again',
   'editor.pb.clear': 'Clear',
   'editor.pb.clearSearch': 'Clear search',

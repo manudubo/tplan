@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { isDestFirstEnabled } from '@/modules/destFirstFlag';
-import { firstStopBody, readPendingTrip, stashPendingTrip, PENDING_KEY } from '@/modules/pendingTrip';
+import { firstStopBody, readPendingTrip, stashPendingTrip, PENDING_KEY, FAILED_STOP_KEY, takeFailedFirstStop } from '@/modules/pendingTrip';
 import { DEFAULT_ZOOM } from '@/modules/tripAdapter';
 import { runPendingCreate } from '@/pages/trip-edit/pendingCreate';
 import type { ApiDestination, ApiTrip } from '@/types';
@@ -171,9 +171,23 @@ describe('create dialog, switch on: the destination first', () => {
     expect(api.createTrip).toHaveBeenCalledTimes(1);
     expect(api.createTrip).toHaveBeenCalledWith({ name: 'Kyoto, March 2027', description: null, start_date: '2027-03-04', end_date: '2027-03-08', is_public: false });
     await vi.waitFor(() => expect(api.createDestination).toHaveBeenCalledTimes(1));
+    // UX-03: sent with an Idempotency-Key, so the editor can try the same request again without making the stop twice.
     expect(api.createDestination).toHaveBeenCalledWith('9', {
       city_name: 'Kyoto', country: 'Japan', start_date: '2027-03-04', end_date: '2027-03-08', lat: 35.0116, lng: 135.7681, zoom_level: 12, order_index: 0,
-    });
+    }, { idempotencyKey: expect.any(String) });
+  });
+
+  it('UX-03: a first stop that fails is handed to the editor (why, and the same key), never dropped in silence', async () => {
+    api.createDestination.mockRejectedValue(Object.assign(new Error('down'), { status: 503, code: 'upstream_unavailable', retryAfterSec: null }));
+    await signedIn();
+    await openDialog();
+    await choose('Kyo');
+    await submit();
+    await vi.waitFor(() => expect(window.sessionStorage.getItem(FAILED_STOP_KEY)).not.toBeNull());
+    const key = (api.createDestination.mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
+    const failed = takeFailedFirstStop('9');
+    expect(failed).toMatchObject({ tripId: '9', key, body: { city_name: 'Kyoto', lat: 35.0116, lng: 135.7681 }, error: { status: 503, code: 'upstream_unavailable', unreached: false } });
+    expect(takeFailedFirstStop('9')).toBeNull(); // taken once
   });
 
   it('a name the person typed is theirs: choosing a place or a date never overwrites it', async () => {

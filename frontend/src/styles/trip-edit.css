@@ -629,3 +629,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 [data-shell] .te-preview { display: none; }
 [data-shell] .te-plan { display: block; }
 [data-shell] .te-layout { display: block; }
+
+/* UX-03: "your trip is ready, but <city> was not added" (modules/firstStopNotice.ts). A one-time notice above the save banners;
+   it scrolls away with the page instead of stacking a second sticky layer over the content. */
+.te-banners.te-first-stop { position: static; }
