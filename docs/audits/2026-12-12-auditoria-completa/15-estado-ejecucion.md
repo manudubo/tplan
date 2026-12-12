@@ -37,9 +37,9 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 | DB-14 / OPS-17 | preparado y pendiente de vos | 4d7a952 | Rol `travelmap_app` sin DDL: script `split-app-role.sql` y runbook `docs/security/db-app-role.md`. |
 | DB-01 | hecho | 35dcf6e | `schema.ts` como fuente de verdad con test de deriva; se quitó `db:push`. |
 | FP-02 | hecho | baecbca | Errores no previstos del planner como falla visible con reintento. |
-| FP-09 | hecho | aec3c7b | Ruta y borrador del planner en sessionStorage; atrás del sistema dentro del diálogo. Pendiente: paradas en curso y preguntas no se guardan. |
+| FP-09 | hecho | aec3c7b, 676f2ba | Ruta y borrador del planner en sessionStorage; atrás del sistema dentro del diálogo. Preguntas (con respuestas y posición) y paradas en curso (con los tramos ya listos) también se guardan y se reanudan sin volver a pedirlas. |
 | FP-03 | hecho | 57b846f | Idempotency-Key en altas de destino, día y lugar. |
-| FP-01 / UX-12 | pospuesto | b5a0e0a | Diseño de la cola persistente en `docs/design/editor-persistent-queue.md`. Es un cambio grande del editor que conviene hacer con capturas y E2E reales; el aviso honesto y `beforeunload` ya existían. |
+| FP-01 / UX-12 | hecho (E2E escrito, sin correr) | 0ebb0c3, 6297959 | Cola del editor guardada en IndexedDB (`tplan-editor-outbox`), reenviada al reabrir con su If-Match e Idempotency-Key; estado visible (en el dispositivo, reintentando, fallido, conflicto). Detalle y fuera de alcance en `docs/design/editor-persistent-queue.md`. Faltan capturas. |
 | IDP-03 / AI-10 | preparado y pendiente de vos | ec2a699 | Scopes aplicados en el backend para clientes fuera de la SPA; audiencia `japan-trip-api` en Terraform apagada. Pendiente: manage-account/view-profile en el token de la SPA. |
 | A1 / OPS-01 / OPS-04 | preparado y pendiente de vos | 2739d34, 303d7c3 | PR y Dependabot en runners de GitHub; self-hosted solo para main con `--ignore-scripts`. Pendiente: el push a main sigue en el host de producción; nftables por usuario de runner. |
 | OPS-03 | pospuesto | - | Digests, limpieza y runners efímeros: necesitan cambios en el host. Anotado en el runbook de la ola 3. |
@@ -111,7 +111,7 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 
 - Cuotas por viaje (SV-03); versionar trips, gastos, presupuesto, tasas y orden de días (SV-04); revisar DB-03 en
   altas y en el upsert de hotel.
-- Cola persistente del editor (FP-01, UX-12) y lo que falta de FP-09.
+- Cola persistente del editor (FP-01, UX-12): correr `tests/e2e/editor-offline-outbox.spec.ts` y sacar las capturas; traslados y publicar siguen solo en memoria.
 - BE-08 puntos 4 a 9 y cuerpos de éxito documentados en OpenAPI.
 - OPS-03 y el push a main fuera del host de producción (OPS-01).
 - Textos y rangos de i18n de DS-13 y UX-13; dos h1 en la pantalla "creando"; lo pendiente de UX-03.
