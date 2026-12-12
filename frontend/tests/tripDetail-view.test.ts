@@ -30,8 +30,8 @@ describe('resolveActivityMapsUrl (BIZ-03)', () => {
     );
   });
 
-  it('falls back to the demo table for demo names', () => {
-    expect(resolveActivityMapsUrl(view({ name: 'Minoh Falls' }))).toBe('https://maps.app.goo.gl/cRcu4xrQstb44Xdy5');
+  it('never uses the demo table: a saved trip place with a demo name is searched by name (DS-04)', () => {
+    expect(resolveActivityMapsUrl(view({ name: 'Ghibli Park' }))).toBe('https://www.google.com/maps/search/?api=1&query=Ghibli%20Park');
   });
 
   it('opens the PLACE for user-created activities: a text search for "name, city", not raw coordinates', () => {

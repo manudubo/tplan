@@ -94,7 +94,6 @@ import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
 import { toIsoDate } from '@/modules/dates';
-import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { tripCountryLabels } from '@/modules/countries';
@@ -778,7 +777,8 @@ function createHotelIcon(lf: typeof L): L.DivIcon {
 function hotelView(hotel: ApiHotel, city?: string): { hotel: Hotel; mapsUrl: string | null } {
   const coords = toCoords(hotel.lat, hotel.lng);
   const view: Hotel = { name: hotel.name, coords };
-  const mapsUrl = safeHttpUrl(hotel.url) ?? getMapsUrl(hotel.name)
+  // The hotel's own link, else a search for it: never the demo's table (DS-04).
+  const mapsUrl = safeHttpUrl(hotel.url)
     ?? (coords ? googleMapsPlaceUrl({ name: hotel.name, city, lat: coords[0], lng: coords[1] }) : null);
   return { hotel: view, mapsUrl };
 }
