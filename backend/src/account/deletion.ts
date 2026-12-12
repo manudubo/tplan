@@ -157,6 +157,9 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          k AS (DELETE FROM idempotency_keys WHERE user_id = ${id} AND ${marked} RETURNING 1),
          -- "Added by" of the places this person created on other people's trips (WP-16, 0032): the places stay, the name goes.
          aa AS (DELETE FROM activity_authors WHERE user_id = ${id} AND ${marked} RETURNING 1),
+         -- The planner agent's audit rows and proposals (0038), also those on other people's trips.
+         ar AS (DELETE FROM agent_runs WHERE user_id = ${id} AND ${marked} RETURNING 1),
+         ap AS (DELETE FROM agent_proposals WHERE user_id = ${id} AND ${marked} RETURNING 1),
          u AS (
            UPDATE users
               SET email = ${`deleted-${id}@invalid`}, name = '', avatar_url = NULL, preferences = '{}'::jsonb,
