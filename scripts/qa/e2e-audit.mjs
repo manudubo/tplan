@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { credentialsAllowedOn } from './targets.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -32,6 +33,8 @@ const OUT_DIR = path.resolve(process.env.QA_OUT_DIR || path.join('qa-artifacts',
 const SCREENSHOTS_DIR = path.join(OUT_DIR, 'screenshots');
 const QA_USERNAME = process.env.QA_USERNAME || '';
 const QA_PASSWORD = process.env.QA_PASSWORD || '';
+// AI-02: the IdP origin the QA credentials may be typed on (https only). Unset = no authenticated audit.
+const QA_IDP_ORIGIN = process.env.QA_IDP_ORIGIN || '';
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900, isMobile: false, hasTouch: false },
@@ -260,6 +263,9 @@ async function runAuthenticatedAudit(browser, screenshotsToKeep) {
   if (!QA_USERNAME || !QA_PASSWORD) {
     return { enabled: false, reason: 'QA_USERNAME / QA_PASSWORD not configured' };
   }
+  if (!QA_IDP_ORIGIN) {
+    return { enabled: false, reason: 'QA_IDP_ORIGIN not configured: refusing to type the QA credentials anywhere' };
+  }
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -280,6 +286,10 @@ async function runAuthenticatedAudit(browser, screenshotsToKeep) {
 
     await loginBtn.click();
     await page.waitForSelector('#username, input[name="username"]', { timeout: 15000 });
+    // AI-02: type the credentials only on the expected IdP host, never on a form some redirect led to.
+    if (!credentialsAllowedOn(page.url(), QA_IDP_ORIGIN)) {
+      return { enabled: true, success: false, reason: `Login form on unexpected host ${new URL(page.url()).host}; refusing to type credentials` };
+    }
     await page.fill('#username, input[name="username"]', QA_USERNAME);
     await page.fill('#password, input[name="password"]', QA_PASSWORD);
     await page.click('#kc-login, button[type="submit"], input[type="submit"]');
