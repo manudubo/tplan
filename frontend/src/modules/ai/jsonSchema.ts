@@ -113,3 +113,35 @@ export function validateJson(schema: JsonSchema, value: unknown): SchemaIssue[] 
   visit(schema, value, []);
   return issues.slice(0, MAX_ISSUES);
 }
+
+export interface StrictProfileOptions {
+  /** Keep minItems / maxItems (Gemini documents them; for OpenAI's strict mode they were not confirmed, so they go). */
+  keepItemCaps: boolean;
+}
+
+/**
+ * The schema as a provider's constrained decoding wants it (structured output): every object lists all its
+ * properties as required and allows no other key, the way OpenAI's strict mode needs them; an optional key stays
+ * optional in meaning because its type already admits null. A coordinate the server also accepts as a decimal
+ * string is asked for as a number only. `$comment` is left out. The result is stricter than the schema the answer
+ * is validated with, so whatever the provider enforces still passes `validateJson(schema, ...)`.
+ */
+export function strictProfile(schema: JsonSchema, opts: StrictProfileOptions): JsonSchema {
+  const out: JsonSchema = {};
+  if (schema.type !== undefined) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const narrowed = types.includes('number') ? types.filter((t) => t !== 'string') : types;
+    out.type = narrowed.length === 1 ? narrowed[0]! : narrowed;
+  }
+  if (schema.properties) {
+    out.properties = Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k, strictProfile(v, opts)]));
+    out.required = Object.keys(schema.properties);
+    out.additionalProperties = false;
+  }
+  if (schema.items) out.items = strictProfile(schema.items, opts);
+  if (opts.keepItemCaps) {
+    if (schema.minItems !== undefined) out.minItems = schema.minItems;
+    if (schema.maxItems !== undefined) out.maxItems = schema.maxItems;
+  }
+  return out;
+}

@@ -17,6 +17,7 @@ import { eachDateInRange } from '@/modules/dates';
 import { MAX_STOP_NOTE_CHARS, outlineText, type Outline, type OutlineStop } from './outline';
 import { detailsFirstByteMs } from './modelPolicy';
 import { tastesBlock } from './tastes';
+import { STOP_DAYS_SCHEMA } from './planSchema';
 import { callProvider, type FallbackInfo, type RetryInfo } from './providers';
 
 /** A stop longer than this is requested in chunks of days so every request stays small. */
@@ -173,6 +174,7 @@ export async function requestStopChunk(opts: StopChunkOptions): Promise<StopPiec
     model: opts.model,
     system,
     user,
+    responseSchema: { name: 'stop_days', schema: STOP_DAYS_SCHEMA },
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
     stage: 'stop ' + (c.stopIndex + 1) + ' chunk ' + (c.chunkIndex + 1) + ' of ' + c.chunkCount,

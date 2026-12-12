@@ -30,6 +30,17 @@ export interface AiProvider {
   streamPath: string;
   /** Ask for JSON output natively (response_format / responseMimeType). OpenRouter models differ, so it is left out there. */
   jsonMode: boolean;
+  /**
+   * How a stage that has a JSON Schema (the planner's trip and stop days, audit 2026-12-12 AI-07) asks for structured
+   * output, i.e. decoding constrained to that schema:
+   *  - 'gemini': generationConfig.responseMimeType 'application/json' plus responseJsonSchema (Gemini API
+   *    "Structured outputs" guide and GenerationConfig reference, checked 2026-12-12);
+   *  - 'openai-strict': response_format { type: 'json_schema', json_schema: { name, strict: true, schema } } (OpenAI
+   *    "Structured model outputs" guide, Chat Completions, checked 2026-12-12);
+   *  - 'none': the plain request (jsonMode above). OpenRouter fails the request when the routed model lacks
+   *    structured outputs, and its docs do not say whether openrouter/auto honours it, so it is not sent there.
+   */
+  structuredOutput: 'gemini' | 'openai-strict' | 'none';
   /** Name of the output-length cap in the request body (OpenAI renamed it; Gemini nests it in generationConfig). */
   maxTokensParam: 'maxOutputTokens' | 'max_completion_tokens' | 'max_tokens';
   /** Path of the provider's model list (GET, same origin and key header as generation). */
@@ -65,6 +76,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     streamPath: '/v1beta/models/{model}:streamGenerateContent?alt=sse',
     modelsPath: '/v1beta/models?pageSize=1000',
     jsonMode: true,
+    structuredOutput: 'gemini',
     sendTemperature: true,
     maxTokensParam: 'maxOutputTokens',
     defaultModel: 'gemini-3.6-flash',
@@ -82,6 +94,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     streamPath: '/v1/chat/completions',
     modelsPath: '/v1/models',
     jsonMode: true,
+    structuredOutput: 'openai-strict',
     sendTemperature: false,
     maxTokensParam: 'max_completion_tokens',
     defaultModel: 'gpt-6-luna',
@@ -99,6 +112,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     streamPath: '/api/v1/chat/completions',
     modelsPath: '/api/v1/models',
     jsonMode: false,
+    structuredOutput: 'none',
     sendTemperature: true,
     maxTokensParam: 'max_tokens',
     defaultModel: 'openrouter/auto',
