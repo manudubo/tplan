@@ -36,6 +36,14 @@ import type { ContextVariables, Env } from '../types';
  * default DEFAULT_USER_AGENT_PRODUCT; an invalid value falls back to the default
  * and is refused at boot by the Node server, node/config.ts).
  */
+/**
+ * Machine-readable `code` of an error that a third-party service caused (Nominatim, Google News), not this server
+ * (UX-01). It still answers 502 (the upstream failed us), but with our JSON envelope and this code, so the browser
+ * can tell it apart from a proxy's 502 when the app itself is down: the screen that asked says "that service is not
+ * answering", and the global "cannot reach the server" banner stays away.
+ */
+export const UPSTREAM_UNAVAILABLE = 'upstream_unavailable';
+
 export const DEFAULT_NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const MIN_INTERVAL_MS = 1000;
 const MAX_QUEUE_WAIT_MS = 5000;
@@ -259,7 +267,7 @@ geocode.get('/', async (c) => {
   } catch (err) {
     log.warn('geocode.upstream_error', { error: err });
   }
-  if (!results) return c.json({ success: false, error: 'geocoder_unavailable' }, 502);
+  if (!results) return c.json({ success: false, error: 'geocoder_unavailable', code: UPSTREAM_UNAVAILABLE }, 502);
 
   cache.set(key, { at: clock(), results });
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);

@@ -7,7 +7,7 @@ import { requireVerifiedEmail } from '../middleware/verified-email';
 import { isDevelopment } from '../config/environment';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
-import { userAgent } from './geocode';
+import { UPSTREAM_UNAVAILABLE, userAgent } from './geocode';
 
 /**
  * GET /api/city-feed?kind=news|events&city=…&country=…&lang=…
@@ -340,7 +340,7 @@ cityFeed.get('/', async (c) => {
   const items = await fetchItems(params, c.env);
   if (!items) {
     c.header('Cache-Control', 'no-store');
-    return c.json({ success: false, error: 'feed_unavailable' }, 502);
+    return c.json({ success: false, error: 'feed_unavailable', code: UPSTREAM_UNAVAILABLE }, 502);
   }
 
   cache.set(key, { at: clock(), items });

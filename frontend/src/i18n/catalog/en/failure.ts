@@ -9,6 +9,7 @@ import type { CatalogValue } from '../types';
 export const en = {
   'failure.network': "Couldn't reach the server. Check your connection and try again.",
   'failure.server': 'The server had a problem. Try again in a moment.',
+  'failure.upstream': "The outside service we ask for this isn't answering right now. Everything else works. Try again in a moment.",
   'failure.rate': {
     one: 'Too many requests. Wait {n} second and try again.',
     other: 'Too many requests. Wait {n} seconds and try again.',

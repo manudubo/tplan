@@ -56,6 +56,12 @@ describe('searchNominatim with a backend', () => {
     await expect(searchNominatim('Nara')).rejects.toThrow(String(status));
   });
 
+  it('keeps the status on the error, so the search box can say the service failed, not the connection (UX-01)', async () => {
+    const { searchNominatim } = await load('https://api.example.org/api');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"success":false,"code":"upstream_unavailable"}', { status: 502 }));
+    await expect(searchNominatim('Nara')).rejects.toMatchObject({ status: 502 });
+  });
+
   it('rejects a malformed proxy body', async () => {
     const { searchNominatim } = await load('https://api.example.org/api');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"success":true,"data":"nope"}', { status: 200 }));

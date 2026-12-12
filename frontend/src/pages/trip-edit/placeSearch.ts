@@ -72,7 +72,16 @@ export interface PlaceSearchOptions {
 /** Pause in typing before a search starts. 650 ms before V4-05; the proxy holds 20 searches/min/user, so not lower. */
 export const DEFAULT_DEBOUNCE_MS = 450;
 
-export const searchErrorMessage = (): string => t('editor.search.error');
+/**
+ * The error line for a failed search, by who failed (UX-01). An HTTP answer means the request got through, so the line
+ * never says "check your connection" for it: 429 is too many searches, any other status is the place search service
+ * (Nominatim, or our proxy in front of it) not answering. No answer at all (offline, timeout) keeps the connection line.
+ */
+export function searchErrorMessage(err?: unknown): string {
+  const status = typeof err === 'object' && err !== null ? (err as { status?: unknown }).status : undefined;
+  if (typeof status !== 'number' || (typeof navigator !== 'undefined' && navigator.onLine === false)) return t('editor.search.error');
+  return t(status === 429 ? 'editor.search.busy' : 'editor.search.serviceDown');
+}
 
 function normalize(q: string): string {
   return q.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -240,9 +249,9 @@ export class PlaceSearch {
       const answered = { places, ...(notice ? { notice } : {}) };
       this.remember(key, answered);
       this.set(this.answer(q, answered));
-    } catch {
+    } catch (err) {
       if (mine !== this.seq) return; // stale or aborted: a newer search owns the state
-      this.set({ status: 'error', query: q, message: searchErrorMessage() });
+      this.set({ status: 'error', query: q, message: searchErrorMessage(err) });
     } finally {
       if (this.inflight === controller) this.inflight = null;
     }

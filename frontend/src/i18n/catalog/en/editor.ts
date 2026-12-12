@@ -92,6 +92,8 @@ export const en = {
   'editor.queue.server': 'The server couldn\'t save that.',
   'editor.queue.refused': 'The server refused this change.',
   'editor.search.error': 'Couldn\'t search places right now. Check your connection and try again, or paste a Google Maps link.',
+  'editor.search.serviceDown': 'The place search service isn\'t answering right now. Your connection is fine. Try again in a moment, or paste a Google Maps link.',
+  'editor.search.busy': 'Too many searches in a row. Wait a moment and try again, or paste a Google Maps link.',
   'editor.preview.summary': '{destinations}, {places}, {hotels}, {notes} and {links} would be visible to anyone with the link.',
   'editor.loadFailed': 'Could not load trip — returning to dashboard',
   'editor.place.newDestination': 'New destination',

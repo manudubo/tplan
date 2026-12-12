@@ -1,9 +1,10 @@
 /**
  * One piece for "this could not be done", by kind of failure (WP-03, docs/design/mobile-ux-v2/WP-03-errors.md).
  *
- * Four kinds, the same words wherever they show: no connection (`network`), the server answered with an error
- * (`server`), too many requests (`rate`, with the Retry-After seconds when the server said them) and an expired
- * session (`session`, with Sign in inside). A screen supplies only what is its own: the heading ("We couldn't load
+ * Five kinds, the same words wherever they show: no connection (`network`), the server answered with an error
+ * (`server`), a third-party service the server asked did not answer (`upstream`: the news source, the place search;
+ * UX-01, never "check your connection" for it), too many requests (`rate`, with the Retry-After seconds when the
+ * server said them) and an expired session (`session`, with Sign in inside). A screen supplies only what is its own: the heading ("We couldn't load
  * your trips"), an optional reassuring note and the action to run again.
  *
  * `classifyFailure` reads an error from api/client.ts (ApiError), modules/boundedFetch.ts (FetchStatusError,
@@ -15,7 +16,10 @@ import '@/i18n/areas/failure';
 import '@/styles/failure.css';
 import { t, plural } from '@/i18n';
 
-export type FailureKind = 'network' | 'server' | 'rate' | 'session';
+export type FailureKind = 'network' | 'server' | 'upstream' | 'rate' | 'session';
+
+/** `code` of an API error that blames a third-party service (backend/src/routes/geocode.ts UPSTREAM_UNAVAILABLE). */
+const UPSTREAM_CODE = 'upstream_unavailable';
 
 export interface Failure {
   kind: FailureKind;
@@ -27,14 +31,14 @@ export interface Failure {
 export const MAX_RETRY_WAIT_SEC = 120;
 
 export function classifyFailure(err: unknown): Failure {
-  const e = typeof err === 'object' && err !== null ? (err as { status?: unknown; retryAfterSec?: unknown; name?: unknown }) : null;
+  const e = typeof err === 'object' && err !== null ? (err as { status?: unknown; code?: unknown; retryAfterSec?: unknown; name?: unknown }) : null;
   const status = typeof e?.status === 'number' ? e.status : null;
   if (status === 401) return { kind: 'session', retryAfterSec: null };
   if (status === 429) {
     const raw = typeof e?.retryAfterSec === 'number' && Number.isFinite(e.retryAfterSec) ? Math.ceil(e.retryAfterSec) : 0;
     return { kind: 'rate', retryAfterSec: raw > 0 ? Math.min(raw, MAX_RETRY_WAIT_SEC) : null };
   }
-  if (status !== null) return { kind: 'server', retryAfterSec: null };
+  if (status !== null) return { kind: e?.code === UPSTREAM_CODE ? 'upstream' : 'server', retryAfterSec: null };
   // No HTTP answer at all: the request never got there (offline, DNS, CORS, a timeout the page set itself).
   const unreached = err instanceof TypeError || e?.name === 'TimeoutError' || e?.name === 'AbortError' || e?.name === 'NetworkError';
   if (unreached || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { kind: 'network', retryAfterSec: null };
@@ -47,6 +51,7 @@ export function failureText(failure: Failure): string {
   switch (failure.kind) {
     case 'network': return t('failure.network');
     case 'server': return t('failure.server');
+    case 'upstream': return t('failure.upstream');
     case 'session': return t('failure.session');
     case 'rate': return failure.retryAfterSec ? plural('failure.rate', failure.retryAfterSec) : t('failure.rateNoWait');
   }

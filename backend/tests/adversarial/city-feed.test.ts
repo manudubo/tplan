@@ -310,7 +310,7 @@ describe('hostile feeds', () => {
     for (const doc of [xxe, laughs, lower]) {
       const r = await only(doc);
       expect(r.status).toBe(502);
-      expect(r.body).toEqual({ success: false, error: 'feed_unavailable' });
+      expect(r.body).toEqual({ success: false, error: 'feed_unavailable', code: 'upstream_unavailable' });
       expect(JSON.stringify(r.body)).not.toContain('root:');
     }
     expect(__cityFeedCacheSizeForTests()).toBe(0);
@@ -378,7 +378,8 @@ describe('upstream failures', () => {
     reply = () => new Response('nope', { status });
     const failed = await feed('kind=news&city=Kyoto');
     expect(failed.status).toBe(502);
-    expect(failed.body).toEqual({ success: false, error: 'feed_unavailable' });
+    // UX-01: the machine-readable code says the news source failed, not this server (the browser keeps its banner away).
+    expect(failed.body).toEqual({ success: false, error: 'feed_unavailable', code: 'upstream_unavailable' });
     expect(failed.headers.get('Cache-Control')).toBe('no-store');
     reply = () => xmlResponse(rss(item()));
     expect((await feed('kind=news&city=Kyoto')).body.data.items).toHaveLength(1);

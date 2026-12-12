@@ -17,6 +17,7 @@ describe('classifyFailure', () => {
     ['500', new ApiError(500, 'internal'), 'server'],
     ['502', new ApiError(502, 'unknown'), 'server'],
     ['503', new ApiError(503, 'unknown'), 'server'],
+    ['a third-party service the server asked (UX-01)', new ApiError(502, 'upstream_unavailable', 'feed_unavailable'), 'upstream'],
     ['a 404 nobody handled', new ApiError(404, 'not_found'), 'server'],
     ['a proxy answering 500', new FetchStatusError(500), 'server'],
     ['a proxy answering 429', new FetchStatusError(429, 12), 'rate'],
@@ -63,6 +64,7 @@ describe('failureText: the same sentence on every screen', () => {
     expect(failureText({ kind: 'network', retryAfterSec: null })).toBe("Couldn't reach the server. Check your connection and try again.");
     expect(failureText({ kind: 'server', retryAfterSec: null })).toBe('The server had a problem. Try again in a moment.');
     expect(failureText({ kind: 'session', retryAfterSec: null })).toBe('Your session ended. Sign in to continue.');
+    expect(failureText({ kind: 'upstream', retryAfterSec: null })).toBe("The outside service we ask for this isn't answering right now. Everything else works. Try again in a moment.");
     expect(failureText(rate(null))).toBe('Too many requests. Wait a moment and try again.');
     expect(failureText(rate(1))).toBe('Too many requests. Wait 1 second and try again.');
     expect(failureText(rate(45))).toBe('Too many requests. Wait 45 seconds and try again.');
@@ -73,6 +75,7 @@ describe('failureText: the same sentence on every screen', () => {
     expect(failureText({ kind: 'network', retryAfterSec: null })).toBe('No pudimos conectar con el servidor. Revisá tu conexión y probá de nuevo.');
     expect(failureText({ kind: 'server', retryAfterSec: null })).toBe('El servidor tuvo un problema. Probá de nuevo en un momento.');
     expect(failureText({ kind: 'session', retryAfterSec: null })).toBe('Tu sesión terminó. Iniciá sesión para continuar.');
+    expect(failureText({ kind: 'upstream', retryAfterSec: null })).toBe('El servicio externo que consultamos para esto no responde ahora. Todo lo demás funciona. Probá de nuevo en un momento.');
     expect(failureText(rate(null))).toBe('Demasiadas solicitudes. Esperá un momento y probá de nuevo.');
     expect(failureText(rate(1))).toBe('Demasiadas solicitudes. Esperá 1 segundo y probá de nuevo.');
     expect(failureText(rate(45))).toBe('Demasiadas solicitudes. Esperá 45 segundos y probá de nuevo.');

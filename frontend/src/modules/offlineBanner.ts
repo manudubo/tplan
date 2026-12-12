@@ -6,8 +6,12 @@
  * Two inputs:
  *  - `navigator.onLine` and the `online` / `offline` events: the device has no connection ("offline");
  *  - failed requests of the app's API client (api/client.ts reports every outcome through `reportApiStatus` /
- *    `reportApiFailure`) while the browser says it is online ("unreachable"): a network error or a 502/503/504, twice in
- *    a row. Third-party widgets (weather, news, tiles) never report: an ad blocker or a slow feed must not read as
+ *    `reportApiFailure`) while the browser says it is online, twice in a row. Two causes, two sentences (UX-01):
+ *    a network error or a 502/503/504 without our JSON envelope (a proxy page: the app is not there) is
+ *    "unreachable"; a 502/503/504 that our server wrote itself is "server" (it answered, but could not do the work).
+ *    A failure the server blames on a third-party service (`code: upstream_unavailable`: Nominatim, Google News) is
+ *    not the app failing: it counts as an answer, and the screen that asked says which service did not answer.
+ *    Third-party widgets (weather, news, tiles) never report: an ad blocker or a slow feed must not read as
  *    "you are offline". One answer from the API, or the `online` event, clears it. Nothing patches `fetch`.
  *
  * Accessible: one `role="status"` region that exists from the start and is only filled or emptied (a region whose own
@@ -23,8 +27,12 @@ import { isInAppBrowser } from '@/modules/inAppBrowser';
 export const OFFLINE_BANNER_ID = 'offline-banner';
 /** Failed own-server requests in a row before "unreachable" is shown. */
 export const FAILURE_THRESHOLD = 2;
+/** `code` of an error envelope that blames a third-party service, not this app (backend/src/routes/geocode.ts). */
+export const UPSTREAM_UNAVAILABLE = 'upstream_unavailable';
 
-export type OfflineReason = 'offline' | 'unreachable';
+export type OfflineReason = 'offline' | 'unreachable' | 'server';
+/** Why the last own-server request failed: no answer from the app, or an answer that says it could not do the work. */
+export type FailureCause = 'unreachable' | 'server';
 
 export interface OfflineView {
   reason: OfflineReason;
@@ -33,12 +41,19 @@ export interface OfflineView {
 }
 
 /** The words for the current state, or null when everything is fine. Pure. */
-export function describeOffline(online: boolean, failures: number): OfflineView | null {
+export function describeOffline(online: boolean, failures: number, cause: FailureCause = 'unreachable'): OfflineView | null {
   if (!online) {
     return {
       reason: 'offline',
       title: t('offline.offline.title'),
       detail: t('offline.offline.detail'),
+    };
+  }
+  if (failures >= FAILURE_THRESHOLD && cause === 'server') {
+    return {
+      reason: 'server',
+      title: t('offline.server.title'),
+      detail: t('offline.server.detail'),
     };
   }
   if (failures >= FAILURE_THRESHOLD) {
@@ -92,17 +107,28 @@ export interface OfflineBannerOptions {
 
 let active: (() => void) | null = null;
 /** Set by initOfflineBanner while it runs; the API client reports through the two functions below. */
-let sink: { ok: () => void; failed: () => void } | null = null;
+let sink: { ok: () => void; failed: (cause: FailureCause) => void } | null = null;
 
-/** The API answered with `status` (any answer from the server counts as "reachable" unless it is a gateway failure). */
-export function reportApiStatus(status: number): void {
+/** The error body our backend writes (`{ success: false, error, code? }`); null for a proxy page or an empty body. */
+export interface ApiErrorEnvelope {
+  success?: unknown;
+  code?: unknown;
+}
+
+/**
+ * The API answered with `status`. Any answer counts as "reachable" unless it is a gateway failure (502/503/504).
+ * `envelope` is the parsed error body: with our envelope the server itself answered (cause `server`), and with
+ * `code: upstream_unavailable` it only says a third-party service failed, which is not this app being down.
+ */
+export function reportApiStatus(status: number, envelope: ApiErrorEnvelope | null = null): void {
   if (!sink) return;
-  if (isGatewayFailure(status)) sink.failed(); else sink.ok();
+  if (!isGatewayFailure(status) || envelope?.code === UPSTREAM_UNAVAILABLE) { sink.ok(); return; }
+  sink.failed(envelope?.success === false ? 'server' : 'unreachable');
 }
 
 /** A request of the API client threw: only a network failure (not an abort) counts. */
 export function reportApiFailure(err: unknown): void {
-  if (sink && isNetworkFailure(err)) sink.failed();
+  if (sink && isNetworkFailure(err)) sink.failed('unreachable');
 }
 
 /**
@@ -121,6 +147,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
   if (isInAppBrowser()) void import('@/modules/inAppBanner').then((m) => { m.initInAppBanner(); }).catch(() => undefined);
 
   let failures = 0;
+  let cause: FailureCause = 'unreachable';
   const host = document.createElement('div');
   host.id = OFFLINE_BANNER_ID;
   host.className = 'offline-banner';
@@ -130,7 +157,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
 
   let shown: OfflineReason | null = null;
   function render(): void {
-    const view = describeOffline(isOnline(), failures);
+    const view = describeOffline(isOnline(), failures, cause);
     const reason = view?.reason ?? null;
     if (reason === shown) return;
     shown = reason;
@@ -144,7 +171,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
     detail.textContent = ` ${view.detail}`;
     text.append(strong, detail);
     host.append(icon(), text);
-    if (view.reason === 'unreachable') {
+    if (view.reason !== 'offline') {
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'btn btn-secondary btn-small offline-banner-retry';
@@ -159,17 +186,18 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
     failures = 0;
     render();
   }
-  function failed(): void {
+  function failed(why: FailureCause): void {
     failures += 1;
+    cause = why;
     render();
   }
 
   async function probe(): Promise<void> {
     try {
       const res = await window.fetch(window.location.href, { method: 'HEAD', cache: 'no-store' });
-      if (isGatewayFailure(res.status)) failed(); else succeeded();
+      if (isGatewayFailure(res.status)) failed('unreachable'); else succeeded();
     } catch (err) {
-      if (isNetworkFailure(err)) failed();
+      if (isNetworkFailure(err)) failed('unreachable');
     }
   }
   sink = { ok: succeeded, failed };

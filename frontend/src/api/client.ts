@@ -186,7 +186,14 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
     reportApiFailure(err); // OFFLINE-01: feeds the "cannot reach the server" banner
     throw err;
   }
-  reportApiStatus(response.status);
+  // An error body is read once, here, so the offline banner can tell who failed (UX-01): a proxy page (the app is
+  // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
+  const failedEnvelope = !response.ok && response.status !== 401
+    ? await response.json().catch(() => null) as
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[] }
+      | null
+    : null;
+  reportApiStatus(response.status, failedEnvelope);
 
   if (response.status === 401) {
     if (import.meta.env.DEV) {
@@ -206,17 +213,14 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   }
 
   if (!response.ok) {
-    const envelope = await response.json().catch(() => null) as
-      | { code?: string; error?: string; issues?: ApiValidationIssue[] }
-      | null;
-    if (response.status === 403 && envelope?.code === 'email_not_verified') {
+    if (response.status === 403 && failedEnvelope?.code === 'email_not_verified') {
       window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
     }
     throw new ApiError(
       response.status,
-      envelope?.code ?? 'unknown',
-      envelope?.error,
-      Array.isArray(envelope?.issues) ? envelope.issues : [],
+      failedEnvelope?.code ?? 'unknown',
+      failedEnvelope?.error,
+      Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
     );
   }

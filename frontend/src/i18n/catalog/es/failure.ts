@@ -5,6 +5,7 @@ import type { en } from '../en/failure';
 export const es: CatalogOf<typeof en> = {
   'failure.network': 'No pudimos conectar con el servidor. Revisá tu conexión y probá de nuevo.',
   'failure.server': 'El servidor tuvo un problema. Probá de nuevo en un momento.',
+  'failure.upstream': 'El servicio externo que consultamos para esto no responde ahora. Todo lo demás funciona. Probá de nuevo en un momento.',
   'failure.rate': {
     one: 'Demasiadas solicitudes. Esperá {n} segundo y probá de nuevo.',
     other: 'Demasiadas solicitudes. Esperá {n} segundos y probá de nuevo.',
