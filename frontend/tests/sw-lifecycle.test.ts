@@ -47,23 +47,36 @@ function load(opts: { assets?: string[]; failing?: string[]; existing?: string[]
 }
 
 describe('activate (IR-01)', () => {
-  it('removes old japan-trip-* caches but never another app\'s cache', async () => {
-    const sw = load({ existing: ['other-app-cache', 'japan-trip-older', 'japan-trip-old', 'japan-trip-new', 'workbox-precache-v2'] });
+  it('removes old tplan-* caches but never another app\'s cache', async () => {
+    const sw = load({ existing: ['other-app-cache', 'tplan-older', 'tplan-old', 'tplan-new', 'workbox-precache-v2'] });
     await sw.run('activate');
-    expect(sw.deleted).toEqual(['japan-trip-older']);
+    expect(sw.deleted).toEqual(['tplan-older']);
     expect(sw.claim).toHaveBeenCalledTimes(1);
   });
 
+  it('also retires caches written under the pre-rename japan-trip- prefix', async () => {
+    const sw = load({ existing: ['japan-trip-ancient', 'japan-trip-old', 'tplan-new', 'other-app-cache'] });
+    await sw.run('activate');
+    // the newest older cache (here a legacy one) is kept one more round, the rest go
+    expect(sw.deleted).toEqual(['japan-trip-ancient']);
+  });
+
+  it('never deletes the trip cover store, which shares the tplan- prefix', async () => {
+    const sw = load({ existing: ['tplan-covers-v1', 'tplan-older', 'tplan-old', 'tplan-new'] });
+    await sw.run('activate');
+    expect(sw.deleted).toEqual(['tplan-older']);
+  });
+
   it('keeps the immediately previous version one more round (open tabs may still need its lazy chunks)', async () => {
-    const sw = load({ existing: ['japan-trip-old', 'japan-trip-new'] });
+    const sw = load({ existing: ['tplan-old', 'tplan-new'] });
     await sw.run('activate');
     expect(sw.deleted).toEqual([]);
   });
 
   it('a cache created after the current one is not a previous version and is purged', async () => {
-    const sw = load({ existing: ['japan-trip-a', 'japan-trip-new', 'japan-trip-z'] });
+    const sw = load({ existing: ['tplan-a', 'tplan-new', 'tplan-z'] });
     await sw.run('activate');
-    expect(sw.deleted).toEqual(['japan-trip-z']);
+    expect(sw.deleted).toEqual(['tplan-z']);
   });
 
   it('enables navigation preload when the browser has it, and tolerates a failing enable()', async () => {
@@ -75,7 +88,7 @@ describe('activate (IR-01)', () => {
   });
 
   it('a cache that merely contains the prefix is not ours', async () => {
-    const sw = load({ existing: ['my-japan-trip-notes'] });
+    const sw = load({ existing: ['my-tplan-notes'] });
     await sw.run('activate');
     expect(sw.deleted).toEqual([]);
   });

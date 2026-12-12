@@ -84,7 +84,7 @@ describe('service worker precache stamping', () => {
     const a = stamp(fakeBuild({ 'assets/main-1.js': 'v1' }));
     const b = stamp(fakeBuild({ 'assets/main-1.js': 'v2' }));
     const a2 = stamp(fakeBuild({ 'assets/main-1.js': 'v1' }));
-    const name = (s: string): string => /japan-trip-([0-9a-f]{12})/.exec(s)![1]!;
+    const name = (s: string): string => /tplan-([0-9a-f]{12})/.exec(s)![1]!;
     expect(name(a)).not.toBe(name(b));
     expect(name(a)).toBe(name(a2));
   });

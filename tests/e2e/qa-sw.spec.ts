@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
  * (the SW is registered only when import.meta.env.PROD). Fixme against the dev server.
  */
 
-const CACHE_RE = /^japan-trip-[0-9a-f]{12}$/;
+const CACHE_RE = /^tplan-[0-9a-f]{12}$/;
 
 async function isProdBuild(page: Page): Promise<boolean> {
   const res = await page.request.get('sw.js');
@@ -47,7 +47,7 @@ test.describe('@qa-noauth service worker', () => {
     });
     expect(state.active).toBe('activated');
     expect(state.controlled).toBe(true);
-    expect(state.keys.filter((k) => k.startsWith('japan-trip-'))).toHaveLength(1);
+    expect(state.keys.filter((k) => k.startsWith('tplan-'))).toHaveLength(1);
     expect(state.keys[0]).toMatch(CACHE_RE);
 
     // Plant a stale cache, then force the SW to re-run activate by asking it to update via a fresh
