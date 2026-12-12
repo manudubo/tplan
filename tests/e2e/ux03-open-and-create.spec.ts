@@ -78,8 +78,9 @@ test.describe('Popular in Kyoto', () => {
 
   test('no data for the place: nothing shows', async ({ page }) => {
     await openCreate(page, []);
+    const answered = page.waitForResponse((r) => r.url().includes('/api/suggestions'));
     await chooseKyoto(page);
-    await page.waitForTimeout(300);
+    await answered;
     await expect(page.locator('#trip-dest-popular')).toBeHidden();
   });
 });
