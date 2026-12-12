@@ -160,6 +160,30 @@ describe('deleteAccount: the whole path', () => {
     expect(await count('activities', `name IN ('A1', 'A2')`)).toBe(2);
   });
 
+  it("removes the planner agent's runs and proposals of the person, also on somebody else's trip; b's stay (0038)", async () => {
+    const a = await seedPerson();
+    const b = await seedPerson();
+    const changeSet = (tripId: number) => JSON.stringify({ tripId, rationales: ['x'], ops: [{ op: 'remove_place', placeId: 1, ifMatch: 1 }] });
+    const add = async (userId: number, tripId: number) => {
+      const p = await testPool().query(`INSERT INTO agent_proposals (trip_id, user_id, change_set, op_count) VALUES ($1, $2, $3::jsonb, 1) RETURNING id`, [tripId, userId, changeSet(tripId)]);
+      await testPool().query(
+        `INSERT INTO agent_runs (user_id, trip_id, provider, model, status, steps, request_chars, context_chars, proposal_id)
+         VALUES ($1, $2, 'gemini', 'gemini-3.6-flash', 'done', 2, 10, 100, $3)`,
+        [userId, tripId, p.rows[0].id],
+      );
+    };
+    await add(a.user.id, a.trip.id);
+    await add(a.user.id, b.trip.id); // a ran the agent on b's trip (as a collaborator)
+    await add(b.user.id, b.trip.id);
+
+    expect(await deleteAccount(kc.env, db(), a.user.id)).toBe('deleted');
+
+    expect(await count('agent_runs', `user_id = ${a.user.id}`)).toBe(0);
+    expect(await count('agent_proposals', `user_id = ${a.user.id}`)).toBe(0);
+    expect(await count('agent_runs', `user_id = ${b.user.id} AND proposal_id IS NOT NULL`)).toBe(1);
+    expect(await count('agent_proposals', `user_id = ${b.user.id}`)).toBe(1);
+  });
+
   it('disables and ends sessions BEFORE it deletes (order of the Keycloak calls)', async () => {
     const a = await seedPerson();
     await deleteAccount(kc.env, db(), a.user.id);

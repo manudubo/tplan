@@ -791,3 +791,93 @@ export const clientErrors = pgTable(
     ),
   }),
 );
+
+// ---------------------------------------------------------------------------
+// agent_proposals and agent_runs (0038, audit 2026-12-12 item 15): the planner agent behind AI_AGENT_ENABLED.
+//
+// agent_proposals: what a run proposed, validated (agent/schemas.ts ProposedChangeSet), for the person who ran it to
+// accept within 24 hours (expires_at). Holds the model's proposed names and notes, which accepting writes, and nothing
+// else: no prompt, no key. Accepting applies it through the normal writes under the trip's write lock (routes/agent.ts).
+//
+// agent_runs: the audit row of each run. Counters, the tool calls by name with a summary of their checked arguments
+// (ids, numbers, lengths, op kinds; never their text), the outcome and the proposal. No API key, no prompt, no request
+// text, no answer text.
+//
+// Retention: both are deleted 30 days after created_at (agent/records.ts pruneAgentRecords, run on every new run), and
+// with the account (account/deletion.ts). A trip's proposals go with the trip; its runs keep their counters, unlinked.
+// ---------------------------------------------------------------------------
+export const AGENT_PROPOSAL_STATUSES = ['pending', 'accepted', 'stale'] as const;
+export type AgentProposalStatus = (typeof AGENT_PROPOSAL_STATUSES)[number];
+
+export const agentProposals = pgTable(
+  'agent_proposals',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id').notNull(),
+    user_id: integer('user_id').notNull(),
+    change_set: jsonb('change_set').notNull(),
+    op_count: smallint('op_count').notNull(),
+    status: text('status', { enum: AGENT_PROPOSAL_STATUSES }).notNull().default('pending'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '24 hours'`),
+    decided_at: timestamp('decided_at', { withTimezone: true }),
+  },
+  (table) => ({
+    tripIdx: index('agent_proposals_trip_id_idx').on(table.trip_id),
+    userCreatedIdx: index('agent_proposals_user_created_idx').on(table.user_id, table.created_at),
+    createdIdx: index('agent_proposals_created_idx').on(table.created_at),
+    tripFk: foreignKey({ name: 'agent_proposals_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    userFk: foreignKey({ name: 'agent_proposals_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    statusCheck: check('agent_proposals_status_check', sql`${table.status} IN ('pending', 'accepted', 'stale')`),
+    opCountCheck: check('agent_proposals_op_count_check', sql`${table.op_count} BETWEEN 1 AND 50`),
+    changeSetCheck: check('agent_proposals_change_set_check', sql`jsonb_typeof(${table.change_set}) = 'object'`),
+  }),
+);
+
+export const AGENT_RUN_PROVIDERS = ['gemini', 'openai', 'openrouter'] as const;
+
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
+    id: serial('id').primaryKey(),
+    user_id: integer('user_id').notNull(),
+    trip_id: integer('trip_id'),
+    provider: text('provider', { enum: AGENT_RUN_PROVIDERS }).notNull(),
+    model: varchar('model', { length: 100 }).notNull(),
+    status: text('status').notNull(),
+    error_kind: text('error_kind'),
+    steps: smallint('steps').notNull(),
+    request_chars: integer('request_chars').notNull(),
+    context_chars: integer('context_chars').notNull(),
+    model_requests: smallint('model_requests').notNull().default(0),
+    input_tokens: integer('input_tokens').notNull().default(0),
+    output_tokens: integer('output_tokens').notNull().default(0),
+    sent_chars: integer('sent_chars').notNull().default(0),
+    received_chars: integer('received_chars').notNull().default(0),
+    tool_calls: jsonb('tool_calls').notNull().default(sql`'[]'::jsonb`),
+    op_count: smallint('op_count').notNull().default(0),
+    proposal_id: integer('proposal_id'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    userCreatedIdx: index('agent_runs_user_created_idx').on(table.user_id, table.created_at),
+    createdIdx: index('agent_runs_created_idx').on(table.created_at),
+    tripIdx: index('agent_runs_trip_id_idx').on(table.trip_id),
+    proposalIdx: index('agent_runs_proposal_id_idx').on(table.proposal_id),
+    userFk: foreignKey({ name: 'agent_runs_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    tripFk: foreignKey({ name: 'agent_runs_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('set null'),
+    proposalFk: foreignKey({ name: 'agent_runs_proposal_id_fkey', columns: [table.proposal_id], foreignColumns: [agentProposals.id] }).onDelete('set null'),
+    providerCheck: check('agent_runs_provider_check', sql`${table.provider} IN ('gemini', 'openai', 'openrouter')`),
+    statusCheck: check(
+      'agent_runs_status_check',
+      sql`${table.status} IN ('done', 'step_cap', 'size_cap', 'trip_not_found', 'model_error', 'provider_error')`,
+    ),
+    errorKindCheck: check(
+      'agent_runs_error_kind_check',
+      sql`${table.error_kind} IS NULL OR ${table.error_kind} IN ('auth', 'rate_limit', 'server', 'network', 'timeout', 'model_unavailable', 'blocked', 'truncated', 'too_large', 'bad_request', 'bad_response')`,
+    ),
+    toolCallsCheck: check('agent_runs_tool_calls_check', sql`jsonb_typeof(${table.tool_calls}) = 'array'`),
+  }),
+);
