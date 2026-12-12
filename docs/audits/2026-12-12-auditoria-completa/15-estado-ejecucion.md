@@ -169,6 +169,14 @@ commit chico si preferís otra cosa.
 
 ## Acciones manuales del dueño, por prioridad
 
+**Urgente, antes que todo lo demás**: el deploy de GitHub Pages está frenado desde el 12 de diciembre a las 17:43 UTC.
+El escaneo de secretos (gitleaks, que recorre la historia de todas las ramas) encontró en el commit b5d7d9c de esta
+rama una clave falsa de Gemini con el formato exacto de una real. No es un secreto: es un valor de test. La línea nueva
+de `.gitleaksignore` de esta rama tiene que llegar a main para que el deploy vuelva a pasar, porque el workflow lee el
+`.gitleaksignore` de main. Alcanza con ese archivo solo: en una rama corta desde main,
+`git checkout origin/claude/clever-hypatia-ntv99h -- .gitleaksignore`, commit y PR. No hace falta mergear el resto de la
+rama. Rotar el secreto de japan-trip-worker no arregla esto.
+
 1. **Rotar o borrar el secreto de japan-trip-worker** con el runbook de A2. El repo es público.
 2. **Desplegar el backend** de esta rama y aplicar las migraciones 0035, 0036, 0037 y 0038 con `npm run db:migrate`.
    La 0037 suma columnas de versión con valor por defecto; desplegá frontend y backend juntos, porque el frontend
