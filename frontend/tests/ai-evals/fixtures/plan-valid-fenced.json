@@ -1,0 +1,15 @@
+{
+ "id": "plan-valid-fenced",
+ "note": "a model without structured output wraps the JSON in a Markdown fence",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": "```json\n{\n \"name\": \"Kansai\",\n \"description\": \"Temples and food\",\n \"start_date\": \"2026-04-01\",\n \"end_date\": \"2026-04-03\",\n \"countries\": [\n  \"JP\"\n ],\n \"destinations\": [\n  {\n   \"city_name\": \"Kyoto\",\n   \"country\": \"Japan\",\n   \"start_date\": \"2026-04-01\",\n   \"end_date\": \"2026-04-02\",\n   \"lat\": 35.0116,\n   \"lng\": 135.7681,\n   \"zoom_level\": null,\n   \"hotel\": {\n    \"name\": \"Machiya Inn\",\n    \"lat\": 35.01,\n    \"lng\": 135.76,\n    \"check_in_date\": null,\n    \"check_out_date\": null\n   },\n   \"days\": [\n    {\n     \"date\": \"2026-04-01\",\n     \"label\": \"Temples\",\n     \"activities\": [\n      {\n       \"name\": \"Fushimi Inari\",\n       \"time\": \"08:00\",\n       \"notes\": null,\n       \"is_optional\": false,\n       \"lat\": 34.9671,\n       \"lng\": 135.7727\n      },\n      {\n       \"name\": \"Kiyomizu-dera\",\n       \"time\": null,\n       \"notes\": \"Go early\",\n       \"is_optional\": true,\n       \"lat\": null,\n       \"lng\": null\n      }\n     ]\n    },\n    {\n     \"date\": \"2026-04-02\",\n     \"label\": null,\n     \"activities\": [\n      {\n       \"name\": \"Arashiyama Bamboo Grove\",\n       \"time\": null,\n       \"notes\": null,\n       \"is_optional\": false,\n       \"lat\": null,\n       \"lng\": null\n      }\n     ]\n    }\n   ]\n  },\n  {\n   \"city_name\": \"Osaka\",\n   \"country\": \"Japan\",\n   \"start_date\": \"2026-04-03\",\n   \"end_date\": \"2026-04-03\",\n   \"lat\": 34.6937,\n   \"lng\": 135.5023,\n   \"zoom_level\": null,\n   \"hotel\": null,\n   \"days\": [\n    {\n     \"date\": \"2026-04-03\",\n     \"label\": \"Food\",\n     \"activities\": [\n      {\n       \"name\": \"Dotonbori\",\n       \"time\": null,\n       \"notes\": null,\n       \"is_optional\": false,\n       \"lat\": null,\n       \"lng\": null\n      }\n     ]\n    }\n   ]\n  }\n ]\n}\n```",
+ "expect": {
+  "ok": true,
+  "warnings": 0,
+  "tripName": "Kansai"
+ }
+}

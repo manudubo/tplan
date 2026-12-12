@@ -1,0 +1,128 @@
+{
+ "id": "plan-edge-repaired",
+ "note": "values the browser repairs with a warning: latitude 91, 0,0, a place 9000 km away, 25:00, a 300-character name",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": {
+  "name": "Kansai",
+  "description": "Temples and food",
+  "start_date": "2026-04-01",
+  "end_date": "2026-04-03",
+  "countries": [
+   "JP"
+  ],
+  "destinations": [
+   {
+    "city_name": "Kyoto",
+    "country": "Japan",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-02",
+    "lat": 35.0116,
+    "lng": 135.7681,
+    "zoom_level": null,
+    "hotel": {
+     "name": "Machiya Inn",
+     "lat": 35.01,
+     "lng": 135.76,
+     "check_in_date": null,
+     "check_out_date": null
+    },
+    "days": [
+     {
+      "date": "2026-04-01",
+      "label": "Temples",
+      "activities": [
+       {
+        "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "time": null,
+        "notes": null,
+        "is_optional": false,
+        "lat": 91,
+        "lng": 10
+       },
+       {
+        "name": "Kinkaku-ji",
+        "time": "25:00",
+        "notes": null,
+        "is_optional": false,
+        "lat": 0,
+        "lng": 0
+       },
+       {
+        "name": "Eiffel Tower",
+        "time": null,
+        "notes": null,
+        "is_optional": false,
+        "lat": 48.8584,
+        "lng": 2.2945
+       },
+       {
+        "name": "Ginkaku-ji",
+        "time": "9:30",
+        "notes": null,
+        "is_optional": false,
+        "lat": null,
+        "lng": null
+       }
+      ]
+     },
+     {
+      "date": "2026-04-02",
+      "label": null,
+      "activities": [
+       {
+        "name": "Arashiyama Bamboo Grove",
+        "time": null,
+        "notes": null,
+        "is_optional": false,
+        "lat": null,
+        "lng": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "city_name": "Osaka",
+    "country": "Japan",
+    "start_date": "2026-04-03",
+    "end_date": "2026-04-03",
+    "lat": 34.6937,
+    "lng": 135.5023,
+    "zoom_level": null,
+    "hotel": null,
+    "days": [
+     {
+      "date": "2026-04-03",
+      "label": "Food",
+      "activities": [
+       {
+        "name": "Dotonbori",
+        "time": null,
+        "notes": null,
+        "is_optional": false,
+        "lat": null,
+        "lng": null
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "expect": {
+  "ok": true,
+  "warnings": 4,
+  "activityNames": [
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "Kinkaku-ji",
+   "Eiffel Tower",
+   "Ginkaku-ji",
+   "Arashiyama Bamboo Grove",
+   "Dotonbori"
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "id": "plan-invalid-array",
+ "note": "a list of days instead of a trip",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": [
+  {
+   "date": "2026-04-01"
+  }
+ ],
+ "expect": {
+  "ok": false,
+  "errors": [
+   "not a trip"
+  ]
+ }
+}

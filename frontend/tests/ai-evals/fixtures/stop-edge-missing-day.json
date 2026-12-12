@@ -1,0 +1,57 @@
+{
+ "id": "stop-edge-missing-day",
+ "note": "a day of the chunk is not planned: accepted with a warning",
+ "stage": "stop",
+ "stop": {
+  "city_name": "Kyoto",
+  "country": "Japan",
+  "start_date": "2026-04-01",
+  "end_date": "2026-04-03",
+  "lat": 35.0116,
+  "lng": 135.7681
+ },
+ "chunk": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": {
+  "days": [
+   {
+    "date": "2026-04-01",
+    "label": null,
+    "activities": [
+     {
+      "name": "Fushimi Inari",
+      "time": null,
+      "notes": null,
+      "is_optional": false,
+      "lat": null,
+      "lng": null
+     }
+    ]
+   },
+   {
+    "date": "2026-04-03",
+    "label": null,
+    "activities": [
+     {
+      "name": "Gion",
+      "time": null,
+      "notes": null,
+      "is_optional": false,
+      "lat": null,
+      "lng": null
+     }
+    ]
+   }
+  ]
+ },
+ "expect": {
+  "ok": true,
+  "warnings": 1,
+  "activityNames": [
+   "Fushimi Inari",
+   "Gion"
+  ]
+ }
+}

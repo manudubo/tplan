@@ -1,0 +1,19 @@
+{
+ "id": "plan-invalid-no-destinations",
+ "note": "an empty plan",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": {
+  "name": "Kyoto",
+  "destinations": []
+ },
+ "expect": {
+  "ok": false,
+  "errors": [
+   "no destinations"
+  ]
+ }
+}

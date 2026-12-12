@@ -1,0 +1,41 @@
+{
+ "id": "stop-invalid-day-outside",
+ "note": "a day outside the chunk asked for",
+ "stage": "stop",
+ "stop": {
+  "city_name": "Kyoto",
+  "country": "Japan",
+  "start_date": "2026-04-01",
+  "end_date": "2026-04-03",
+  "lat": 35.0116,
+  "lng": 135.7681
+ },
+ "chunk": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": {
+  "days": [
+   {
+    "date": "2026-04-05",
+    "label": null,
+    "activities": [
+     {
+      "name": "Gion",
+      "time": null,
+      "notes": null,
+      "is_optional": false,
+      "lat": null,
+      "lng": null
+     }
+    ]
+   }
+  ]
+ },
+ "expect": {
+  "ok": false,
+  "errors": [
+   "outside the range"
+  ]
+ }
+}
