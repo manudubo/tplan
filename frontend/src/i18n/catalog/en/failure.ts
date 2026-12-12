@@ -14,8 +14,13 @@ export const en = {
     one: 'Too many requests. Wait {n} second and try again.',
     other: 'Too many requests. Wait {n} seconds and try again.',
   },
+  'failure.rateUntil': {
+    one: 'Too many requests. You can try again in {n} minute ({time}).',
+    other: 'Too many requests. You can try again in {n} minutes ({time}).',
+  },
   'failure.rateNoWait': 'Too many requests. Wait a moment and try again.',
   'failure.session': 'Your session ended. Sign in to continue.',
   'failure.retryIn': 'Try again in {n} s',
+  'failure.retryInMin': 'Try again in {n} min',
   'failure.kept': 'What you typed is kept.',
 } as const satisfies Record<string, CatalogValue>;

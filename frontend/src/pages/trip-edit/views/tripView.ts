@@ -17,6 +17,8 @@ import { deleteTripCover, putTripCover } from '@/api/client';
 import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import '@/i18n/areas/failure';
+import { classifyFailure, failureText, holdRetry } from '@/modules/failure';
 
 /** `embedded`: the form lives inside the Route's trip card (no heading of its own; its button closes the card). */
 export interface TripViewOptions { embedded?: boolean; onDone?: () => void }
@@ -182,18 +184,26 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
     submit.disabled = true;
     submit.textContent = tr('editor.trip.creating');
     const chosen = picker.get();
+    let waitSec: number | null = null;
     ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, ...(coverField.takePending() ? { cover: coverField.takePending() } : {}), ...(chosen.length ? { countries: chosen } : {}) })
       .catch((err: unknown) => {
         const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
         if (e2?.status === 422 && showServerIssues(e2.issues)) return;
+        // A rate limit says the server's real wait (Retry-After) and holds the button until then (UX-02).
+        const rate = e2?.status === 429 ? classifyFailure(err) : null;
+        waitSec = rate?.retryAfterSec ?? null;
         formError.textContent = e2?.status === 422
           ? tr('editor.trip.errCheck')
-          : e2?.status === 429
-            ? tr('editor.trip.errRate')
+          : rate
+            ? (waitSec ? failureText(rate) : tr('editor.trip.errRate'))
             : tr('editor.trip.errCreate');
         formError.hidden = false;
       })
-      .finally(() => { submit.disabled = false; submit.textContent = submitLabel; });
+      .finally(() => {
+        submit.disabled = false;
+        submit.textContent = submitLabel;
+        if (waitSec) holdRetry(submit, waitSec);
+      });
   });
 
   syncBounds();

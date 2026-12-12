@@ -82,6 +82,27 @@ describe('runPendingCreate', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it('UX-02: a rate limit says the real wait and holds Try again until the Retry-After has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = Object.assign(new Error('rate'), { status: 429, retryAfterSec: 198 });
+      const create = vi.fn().mockRejectedValueOnce(limited).mockResolvedValueOnce(made);
+      runPendingCreate(host(), pending, { create, onCreated: vi.fn(), onBack: vi.fn() });
+      await vi.waitFor(() => expect(document.getElementById('te-creating-error')).not.toBeNull());
+      expect(document.getElementById('te-creating-error')!.textContent).toMatch(/^Too many requests\. You can try again in 4 minutes \(.+\)\. What you typed is kept\.$/);
+      const retry = document.getElementById('te-creating-retry') as HTMLButtonElement;
+      expect(retry.disabled).toBe(true);
+      expect(retry.textContent).toBe('Try again in 4 min');
+      vi.advanceTimersByTime(197_000);
+      expect(retry.disabled).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      expect(retry.disabled).toBe(false);
+      expect(retry.textContent).toBe('Try again');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Back to dashboard is offered on the error', async () => {
     const onBack = vi.fn();
     runPendingCreate(host(), pending, { create: vi.fn().mockRejectedValue(new Error('x')), onCreated: vi.fn(), onBack });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { classifyFailure, failureText, focusFailure, MAX_RETRY_WAIT_SEC, renderFailure, type Failure } from '@/modules/failure';
+import { classifyFailure, failureText, focusFailure, LONG_WAIT_SEC, renderFailure, type Failure } from '@/modules/failure';
 import { ApiError } from '@/api/client';
 import { FetchStatusError, FetchTimeoutError } from '@/modules/boundedFetch';
 import { parseRetryAfter } from '@/modules/retryAfter';
@@ -37,10 +37,10 @@ describe('classifyFailure', () => {
     online.mockRestore();
   });
 
-  it('keeps the Retry-After of a 429, rounded up, capped, and null when the server did not say', () => {
+  it('keeps the Retry-After of a 429, rounded up, never shortened (UX-02), and null when the server did not say', () => {
     expect(classifyFailure(new ApiError(429, 'x', undefined, [], 30))).toEqual({ kind: 'rate', retryAfterSec: 30 });
     expect(classifyFailure({ status: 429, retryAfterSec: 1.2 }).retryAfterSec).toBe(2);
-    expect(classifyFailure(new ApiError(429, 'x', undefined, [], 9999)).retryAfterSec).toBe(MAX_RETRY_WAIT_SEC);
+    expect(classifyFailure(new ApiError(429, 'x', undefined, [], 3506)).retryAfterSec).toBe(3506);
     expect(classifyFailure(new ApiError(429, 'x')).retryAfterSec).toBeNull();
     expect(classifyFailure(new ApiError(500, 'x', undefined, [], 30)).retryAfterSec).toBeNull();
   });
@@ -68,6 +68,15 @@ describe('failureText: the same sentence on every screen', () => {
     expect(failureText(rate(null))).toBe('Too many requests. Wait a moment and try again.');
     expect(failureText(rate(1))).toBe('Too many requests. Wait 1 second and try again.');
     expect(failureText(rate(45))).toBe('Too many requests. Wait 45 seconds and try again.');
+  });
+
+  it('UX-02: a long wait is the real one, in minutes and on the clock, never a made-up 120 seconds', () => {
+    const now = new Date(2026, 11, 12, 2, 6, 0).getTime(); // local 02:06
+    expect(failureText(rate(LONG_WAIT_SEC - 1), now)).toBe('Too many requests. Wait 119 seconds and try again.');
+    expect(failureText(rate(3506), now)).toBe('Too many requests. You can try again in 59 minutes (3:05).');
+    expect(failureText(rate(LONG_WAIT_SEC), now)).toBe('Too many requests. You can try again in 2 minutes (2:08).');
+    setLocale('es');
+    expect(failureText(rate(3506), now)).toBe('Demasiadas solicitudes. Podés probar de nuevo en 59 minutos (3:05).');
   });
 
   it('says each kind in Spanish (voseo)', () => {
@@ -146,6 +155,20 @@ describe('renderFailure', () => {
     expect(retry.textContent).toBe('Try again');
     // Not a live region update: the text of the alert itself never changed.
     expect(box.querySelector('.failure-body')!.textContent).toBe('Too many requests. Wait 3 seconds and try again.');
+  });
+
+  it('UX-02: a long Retry-After holds the button for all of it, counting minutes, then enables it', () => {
+    const box = view(rate(3506));
+    document.body.append(box);
+    const retry = box.querySelector<HTMLButtonElement>('.failure-retry')!;
+    expect(retry.disabled).toBe(true);
+    expect(retry.textContent).toBe('Try again in 59 min');
+    vi.advanceTimersByTime(120_000);
+    expect(retry.disabled).toBe(true); // the old 120 s cap would have let it go here, into the same limit
+    expect(retry.textContent).toBe('Try again in 57 min');
+    vi.advanceTimersByTime(3506_000 - 120_000);
+    expect(retry.disabled).toBe(false);
+    expect(retry.textContent).toBe('Try again');
   });
 
   it('without a Retry-After the button is usable at once', () => {

@@ -10,8 +10,13 @@ export const es: CatalogOf<typeof en> = {
     one: 'Demasiadas solicitudes. Esperá {n} segundo y probá de nuevo.',
     other: 'Demasiadas solicitudes. Esperá {n} segundos y probá de nuevo.',
   },
+  'failure.rateUntil': {
+    one: 'Demasiadas solicitudes. Podés probar de nuevo en {n} minuto ({time}).',
+    other: 'Demasiadas solicitudes. Podés probar de nuevo en {n} minutos ({time}).',
+  },
   'failure.rateNoWait': 'Demasiadas solicitudes. Esperá un momento y probá de nuevo.',
   'failure.session': 'Tu sesión terminó. Iniciá sesión para continuar.',
   'failure.retryIn': 'Reintentar en {n} s',
+  'failure.retryInMin': 'Reintentar en {n} min',
   'failure.kept': 'Lo que escribiste se conserva.',
 };

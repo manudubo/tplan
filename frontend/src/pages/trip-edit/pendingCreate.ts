@@ -11,7 +11,7 @@
  */
 import { t, formatDay } from '@/i18n';
 import '@/i18n/areas/failure';
-import { classifyFailure, failureText } from '@/modules/failure';
+import { classifyFailure, failureText, holdRetry } from '@/modules/failure';
 import { clearPendingTrip, markPendingSent, type PendingTrip } from '@/modules/pendingTrip';
 import type { ApiTrip } from '@/types';
 
@@ -51,7 +51,8 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
   section.setAttribute('aria-labelledby', 'te-creating-title');
   host.prepend(section);
 
-  const draw = (state: 'working' | 'failed', message = ''): void => {
+  /** `waitSec`: the server's Retry-After of a rate limit; Try again stays held, counting down, until then (UX-02). */
+  const draw = (state: 'working' | 'failed', message = '', waitSec: number | null = null): void => {
     if (state === 'working' && h.statusHost) {
       const status = el('p', 'te-creating-status', t('editor.creating.title'));
       status.setAttribute('role', 'status');
@@ -90,6 +91,7 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
       back.addEventListener('click', h.onBack);
       actions.append(retry, back);
       children.push(error, actions);
+      if (waitSec) holdRetry(retry, waitSec);
     }
     section.replaceChildren(...children);
     if (state === 'failed') title.focus();
@@ -107,7 +109,7 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
       h.onCreated(trip);
     } catch (err) {
       const failure = classifyFailure(err);
-      draw('failed', `${failureText(failure)} ${t('failure.kept')}`);
+      draw('failed', `${failureText(failure)} ${t('failure.kept')}`, failure.kind === 'rate' ? failure.retryAfterSec : null);
     } finally {
       busy = false;
     }

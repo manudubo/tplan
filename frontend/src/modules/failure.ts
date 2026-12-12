@@ -14,7 +14,7 @@
 
 import '@/i18n/areas/failure';
 import '@/styles/failure.css';
-import { t, plural } from '@/i18n';
+import { t, plural, formatDateTime } from '@/i18n';
 
 export type FailureKind = 'network' | 'server' | 'upstream' | 'rate' | 'session';
 
@@ -27,8 +27,12 @@ export interface Failure {
   retryAfterSec: number | null;
 }
 
-/** A Retry-After longer than this is shown as this: nobody waits for minutes on a button. */
-export const MAX_RETRY_WAIT_SEC = 120;
+/**
+ * From this wait on, the words give the clock time and the minutes ("you can try again in 58 minutes (3:04 AM)") and
+ * the held button counts minutes. The wait itself is never shortened (UX-02): a shorter promise than the server's
+ * Retry-After sends the person into the same limit again.
+ */
+export const LONG_WAIT_SEC = 120;
 
 export function classifyFailure(err: unknown): Failure {
   const e = typeof err === 'object' && err !== null ? (err as { status?: unknown; code?: unknown; retryAfterSec?: unknown; name?: unknown }) : null;
@@ -36,7 +40,7 @@ export function classifyFailure(err: unknown): Failure {
   if (status === 401) return { kind: 'session', retryAfterSec: null };
   if (status === 429) {
     const raw = typeof e?.retryAfterSec === 'number' && Number.isFinite(e.retryAfterSec) ? Math.ceil(e.retryAfterSec) : 0;
-    return { kind: 'rate', retryAfterSec: raw > 0 ? Math.min(raw, MAX_RETRY_WAIT_SEC) : null };
+    return { kind: 'rate', retryAfterSec: raw > 0 ? raw : null };
   }
   if (status !== null) return { kind: e?.code === UPSTREAM_CODE ? 'upstream' : 'server', retryAfterSec: null };
   // No HTTP answer at all: the request never got there (offline, DNS, CORS, a timeout the page set itself).
@@ -46,14 +50,22 @@ export function classifyFailure(err: unknown): Failure {
   return { kind: 'server', retryAfterSec: null };
 }
 
-/** The sentence for a failure, the same on every screen. */
-export function failureText(failure: Failure): string {
+/** The sentence for a failure, the same on every screen. `now` places a long wait on the clock (tests). */
+export function failureText(failure: Failure, now: number = Date.now()): string {
   switch (failure.kind) {
     case 'network': return t('failure.network');
     case 'server': return t('failure.server');
     case 'upstream': return t('failure.upstream');
     case 'session': return t('failure.session');
-    case 'rate': return failure.retryAfterSec ? plural('failure.rate', failure.retryAfterSec) : t('failure.rateNoWait');
+    case 'rate': {
+      const wait = failure.retryAfterSec;
+      if (!wait) return t('failure.rateNoWait');
+      if (wait < LONG_WAIT_SEC) return plural('failure.rate', wait);
+      // Rounded up to the minute, like the count, so "in 59 minutes (3:05)" agree and 3:05 is never too early.
+      const at = Math.ceil((now + wait * 1000) / 60_000) * 60_000;
+      const time = formatDateTime(new Date(at), { hour: 'numeric', minute: '2-digit' });
+      return plural('failure.rateUntil', Math.ceil(wait / 60), { time });
+    }
   }
 }
 
@@ -129,23 +141,31 @@ export function renderFailure(view: FailureView): HTMLElement {
     retry.addEventListener('click', view.onRetry);
     actions.append(retry);
     const wait = view.failure.kind === 'rate' && view.waitForRetryAfter !== false ? view.failure.retryAfterSec : null;
-    if (wait) holdUntilReady(retry, wait);
+    if (wait) holdRetry(retry, wait);
   }
   if (view.extra) actions.append(...view.extra);
   if (actions.childElementCount > 0) root.append(actions);
   return root;
 }
 
-/** Disable `button` for `seconds`, showing "Try again in 12 s" (not live: only the button text changes), then restore it. */
-function holdUntilReady(button: HTMLButtonElement, seconds: number): void {
+/**
+ * Disable `button` for `seconds`, showing "Try again in 12 s", or "Try again in 58 min" for a long wait (not live: only
+ * the button text changes), then restore it. Counted against the clock, not by ticks, so a background tab that slows
+ * the timer never enables the button early or late. Exported for screens that build their own retry button.
+ */
+export function holdRetry(button: HTMLButtonElement, seconds: number): void {
   const label = button.textContent ?? '';
-  let left = seconds;
-  const paint = (): void => { button.textContent = t('failure.retryIn', { n: left }); };
+  const until = Date.now() + seconds * 1000;
+  const paint = (left: number): void => {
+    button.textContent = seconds >= LONG_WAIT_SEC
+      ? t('failure.retryInMin', { n: Math.ceil(left / 60) })
+      : t('failure.retryIn', { n: left });
+  };
   button.disabled = true;
-  paint();
+  paint(seconds);
   const timer = setInterval(() => {
-    left -= 1;
-    if (left > 0 && button.isConnected) { paint(); return; }
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left > 0 && button.isConnected) { paint(left); return; }
     clearInterval(timer);
     button.disabled = false;
     button.textContent = label;
