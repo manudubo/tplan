@@ -1,0 +1,140 @@
+name: Agent deps update
+
+# Repository agent: refreshes the lockfiles inside the ranges package.json already allows and opens ONE pull request
+# for a human to review (audit 2026-12-12, annex 13, Frente 1, and OPS-04; docs/design/agentes-repo.md; guarded by
+# frontend/tests/workflows-agents.test.ts).
+#
+# OFF until the owner turns it on: every job requires the repository variable AGENT_DEPS_UPDATE_ENABLED == 'true'.
+#
+# Complements Dependabot (.github/dependabot.yml), which bumps direct dependencies monthly: this agent refreshes
+# the transitive ones, mid-month, with the same rules (a release must be a week old, Playwright 1.61+ held, no
+# majors). It never edits package.json.
+#
+#   prepare  contents: read only. npm update --package-lock-only --ignore-scripts (scripts/agents/deps-guard.mjs),
+#            checks the lockfiles, installs without scripts, verifies registry signatures, runs the typechecks and
+#            the frontend tests. Its only output is the two lockfiles.
+#   open-pr  holds the only write permissions (contents: write, pull-requests: write) and no secret. It installs
+#            and runs no package code; it checks the lockfiles again and opens one pull request from a new agent/
+#            branch through the Git data API. Nothing merges by itself: a human reads the pull request.
+#
+# GitHub-hosted runners only: the self-hosted runner is for trusted runs of main (A1, OPS-01).
+
+on:
+  schedule:
+    # Day 15 of each month, 10:00 ART (13:00 UTC): halfway between Dependabot's monthly runs.
+    - cron: '0 13 15 * *'
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: agent-deps-update
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: vars.AGENT_DEPS_UPDATE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+
+      - name: Keep the lockfiles of the base commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/base/tests"
+          cp package-lock.json "$RUNNER_TEMP/base/package-lock.json"
+          cp tests/package-lock.json "$RUNNER_TEMP/base/tests/package-lock.json"
+
+      # No install and no lifecycle script; only releases at least a week old; Playwright held.
+      - name: Refresh the lockfiles
+        run: |
+          node scripts/agents/deps-guard.mjs update .
+          node scripts/agents/deps-guard.mjs update tests
+
+      - name: Check the lockfiles (held packages, majors, registry, integrity)
+        id: check
+        run: |
+          node scripts/agents/deps-guard.mjs check "$RUNNER_TEMP/base/package-lock.json" package-lock.json "$RUNNER_TEMP/root-report.json"
+          node scripts/agents/deps-guard.mjs check "$RUNNER_TEMP/base/tests/package-lock.json" tests/package-lock.json "$RUNNER_TEMP/tests-report.json"
+          extra="$(git status --porcelain | grep -v -E '^ M (package-lock\.json|tests/package-lock\.json)$' || true)"
+          if [ -n "$extra" ]; then echo "::error::the update changed more than the lockfiles: $extra"; exit 1; fi
+          if git diff --quiet -- package-lock.json tests/package-lock.json; then echo "changed=false"; else echo "changed=true"; fi >> "$GITHUB_OUTPUT"
+
+      - name: Install without scripts and verify registry signatures
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          npm ci --ignore-scripts
+          npm audit signatures
+          npm ci --ignore-scripts --prefix tests
+
+      - name: Typecheck and frontend tests on the updated lockfile
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          npm run typecheck --workspace=frontend
+          npm run typecheck --workspace=backend
+          npm run test:run --workspace=frontend
+
+      - name: Collect the lockfiles
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/tests"
+          cp package-lock.json "$RUNNER_TEMP/out/package-lock.json"
+          cp tests/package-lock.json "$RUNNER_TEMP/out/tests/package-lock.json"
+
+      - name: Upload the lockfiles
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-deps-lockfiles
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 3
+
+  open-pr:
+    needs: prepare
+    if: vars.AGENT_DEPS_UPDATE_ENABLED == 'true' && needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The same commit the prepare job updated; root files (package-lock.json) come with any sparse checkout.
+      - name: Checkout repository (agent scripts and base lockfiles)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/agents
+            scripts/qa
+            tests
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+
+      - name: Download the lockfiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-deps-lockfiles
+          path: ${{ runner.temp }}/lockfiles
+
+      - name: Open one pull request (checked again, new agent/ branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.sha }}
+        run: node scripts/agents/deps-open-pr.mjs "$RUNNER_TEMP/lockfiles"
