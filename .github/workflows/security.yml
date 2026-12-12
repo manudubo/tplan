@@ -29,7 +29,7 @@ concurrency:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -43,7 +43,7 @@ jobs:
         run: scripts/ci/changed-paths.sh "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   gitleaks:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +64,7 @@ jobs:
         run: ./gitleaks detect --source . --redact --no-banner --verbose
 
   accessibility:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
     needs: [changes]
     if: needs.changes.outputs.ui == 'true'
     steps:

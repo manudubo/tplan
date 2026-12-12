@@ -25,12 +25,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/
 COPY backend/package.json backend/
-# Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
+# No lifecycle scripts (audit 2026-12-12 OPS-04), as in CI: esbuild and sharp find their platform
+# packages without them. Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
 #   docker build --secret id=extra_ca,src=/path/ca.crt ...
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
-    npm ci --workspace=frontend --include-workspace-root=false --no-audit --no-fund
+    npm ci --ignore-scripts --workspace=frontend --include-workspace-root=false --no-audit --no-fund
 
 FROM deps AS build
 COPY frontend/ frontend/

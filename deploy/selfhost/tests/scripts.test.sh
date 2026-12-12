@@ -1153,6 +1153,7 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
   }
   # A3: the proxy also publishes the tailnet-only admin listener, on 127.0.0.1 too.
   # OPS-03: the stock Caddy image is whatever the compose default says (tag, or tag@sha256 once pinned).
+  # shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
   caddy_default="$(sed -n 's/^  image: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
     "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json FRONTEND_MODE=selfhost)"
@@ -2414,6 +2415,110 @@ chmod +x "$WORK/bad-resolve"
 out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/bad-resolve" "$PIN" --write 2>&1)"; rc=$?
 expect_eq "pin --write: a reference that does not resolve to a digest fails" 1 "$rc"
 expect_eq "  and nothing is written (all or nothing)" "" "$(diff "$HERE/../docker-compose.prod.yml" "$PD/docker-compose.prod.yml")"
+
+# --- OPS-01/OPS-03: releases built on GitHub, deployed here by digest (deploy-release.sh) ------------------
+FBA="$SCRIPTS/frontend-build-args.sh"
+out="$(env -i PATH="$PATH" "$FBA")"
+expect_has "frontend-build-args: compose defaults from an empty environment" "VITE_FEATURE_TODAY=true" "$out"
+# shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
+expect_has "  the base image is the compose default too" "CADDY_IMAGE=$(sed -n 's/^        CADDY_IMAGE: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.frontend.yml")" "$out"
+expect_eq "  the commit is not a setting (APP_COMMIT left out)" 0 "$(printf '%s\n' "$out" | grep -c '^APP_COMMIT=')"
+expect_has "frontend-build-args: a setting of this server changes the arg" "VITE_FEATURE_TODAY=false" "$(env -i PATH="$PATH" FEATURE_TODAY=false "$FBA")"
+expect_has "  an empty setting falls back to the default (like :- in compose)" "VITE_FEATURE_TODAY=true" "$(env -i PATH="$PATH" FEATURE_TODAY= "$FBA")"
+
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  base_env; sed -i 's/^APP_DB_PASSWORD=$/APP_DB_PASSWORD=test-only/' "$WORK/.env"
+  rel_images="$(
+    d0="$(printf '%063d' 0)"
+    export FRONTEND_MODE=selfhost BACKEND_IMAGE="ghcr.io/o/travelmap-backend@sha256:${d0}1" \
+      BACKEND_TOOLS_IMAGE="ghcr.io/o/travelmap-backend-tools@sha256:${d0}2" \
+      KEYCLOAK_IMAGE="ghcr.io/o/travelmap-keycloak@sha256:${d0}3" PROXY_IMAGE="ghcr.io/o/travelmap-proxy@sha256:${d0}4"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+    COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}tools" compose config --format json | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["services"]
+print(" ".join(s[k]["image"].split("@sha256:")[1][-1] + ":" + k if k in s else "missing:" + k for k in ("backend", "migrate", "keycloak", "proxy")))'
+  )"
+  expect_eq "compose: BACKEND_IMAGE, BACKEND_TOOLS_IMAGE, KEYCLOAK_IMAGE and PROXY_IMAGE replace the local builds" "1:backend 2:migrate 3:keycloak 4:proxy" "$rel_images"
+else
+  printf 'skip release image compose check (no docker compose CLI)\n'
+fi
+
+DR="$SCRIPTS/deploy-release.sh"
+HEAD_SHA="$(git -C "$HERE/../../.." rev-parse HEAD)"
+PARENT_SHA="$(git -C "$HERE/../../.." rev-parse HEAD~1)"
+mkdir -p "$WORK/rel"
+manifest() { # <file> <commit> [extra line] -> a well-formed manifest for prefix ghcr.io/owner/travelmap-
+  {
+    printf 'RELEASE_COMMIT=%s\n' "$2"
+    printf 'BACKEND_IMAGE=ghcr.io/owner/travelmap-backend@sha256:%064d\n' 1
+    printf 'BACKEND_TOOLS_IMAGE=ghcr.io/owner/travelmap-backend-tools@sha256:%064d\n' 2
+    printf 'KEYCLOAK_IMAGE=ghcr.io/owner/travelmap-keycloak@sha256:%064d\n' 3
+    printf 'PROXY_IMAGE=ghcr.io/owner/travelmap-proxy@sha256:%064d\n' 4
+    printf 'FRONTEND_BUILD_ARGS=%s\n' "$(env -i PATH="$PATH" "$FBA" | paste -sd ';' -)"
+    [ -z "${3:-}" ] || printf '%s\n' "$3"
+  } > "$1"
+}
+dr() { out="$(env RELEASE_MAIN_REF="${RMR:-HEAD}" RELEASE_STATE_DIR="$WORK/rel/state" RELEASE_SPOOL_DIR="$WORK/rel/spool" "$@" 2>&1)"; rc=$?; }
+base_env
+manifest "$WORK/rel/ok.env" "$HEAD_SHA"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release: off (exit 1) while RELEASE_IMAGE_PREFIX is not set" 1 "$rc"
+expect_has "  and says so" "RELEASE_IMAGE_PREFIX is not set" "$out"
+printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate: a manifest of main, pinned by digest, at the checkout commit passes" 0 "$rc"
+expect_has "  and says what it checked" "pinned by digest" "$out"
+dr_bad() { # <label> <expected message> <manifest file>
+  dr "$DR" --validate "$3"
+  expect_eq "deploy-release --validate refuses $1" 1 "$rc"
+  expect_has "  ($1)" "$2" "$out"
+}
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=ghcr.io/owner/travelmap-backend:latest|" "$WORK/rel/m.env"
+dr_bad "an image by tag" "is not ghcr.io/owner/travelmap-backend@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^KEYCLOAK_IMAGE=ghcr.io/owner/|KEYCLOAK_IMAGE=ghcr.io/evil/|" "$WORK/rel/m.env"
+dr_bad "an image of another namespace" "is not ghcr.io/owner/travelmap-keycloak@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'EXTRA_HOOK=x'
+dr_bad "an unknown key" "unknown key EXTRA_HOOK" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" "RELEASE_COMMIT=$HEAD_SHA"
+dr_bad "a key given twice" "RELEASE_COMMIT given twice" "$WORK/rel/m.env"
+# shellcheck disable=SC2016  # the literal $(...) is the point: the manifest is data, never run
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'PROXY_IMAGE=$(touch /tmp/pwned)'
+dr_bad "a line with shell syntax (it is never sourced)" "unexpected line" "$WORK/rel/m.env"
+ln -sf "$WORK/rel/ok.env" "$WORK/rel/link.env"
+dr_bad "a symlink" "missing or a symlink" "$WORK/rel/link.env"
+manifest "$WORK/rel/m.env" "$(printf '%040d' 9)"
+dr_bad "a commit this checkout does not have" "is not in this checkout" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$PARENT_SHA"
+dr_bad "an older commit (no silent downgrade)" "use --rollback" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"
+RMR="$PARENT_SHA" dr "$DR" --validate "$WORK/rel/m.env"
+expect_eq "deploy-release --validate refuses a commit that is not on main" 1 "$rc"
+expect_has "  (not on main)" "is not on $PARENT_SHA" "$out"
+printf 'FRONTEND_MODE=selfhost\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): same frontend settings as this .env passes" 0 "$rc"
+printf 'FEATURE_TODAY=false\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): a frontend built with other settings is refused" 1 "$rc"
+expect_has "  naming the setting" "VITE_FEATURE_TODAY=false" "$out"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+mkdir -p "$WORK/rel/spool"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: nothing waiting is not an error" 0 "$rc"
+expect_has "  and says so" "No release waiting" "$out"
+manifest "$WORK/rel/spool/release-$PARENT_SHA.env" "$PARENT_SHA"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: a refused manifest fails the unit" 1 "$rc"
+expect_eq "  and is kept in state/failed, out of the spool" "1 0" "$(find "$WORK/rel/state/failed" -name 'release-*.env' | wc -l | tr -d ' ') $(find "$WORK/rel/spool" -name 'release-*.env' | wc -l | tr -d ' ')"
+dr "$DR" --rollback
+expect_eq "deploy-release --rollback without a previous release fails" 1 "$rc"
+expect_has "  and says so" "no previous release recorded" "$out"
+for f in travelmap-release.path travelmap-release.service; do
+  expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
+done
+expect_has "the release service runs as the deploy user, from the spool" "ExecStart=@SELFHOST_DIR@/scripts/deploy-release.sh --spool" "$(cat "$HERE/../systemd/examples/travelmap-release.service.example")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

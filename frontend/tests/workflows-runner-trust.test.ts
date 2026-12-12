@@ -142,7 +142,15 @@ const SELF = '["self-hosted","linux","x64","travelmap"]';
 const isSelfHosted = (labels: string[]) => labels.some((l) => l.toLowerCase() === 'self-hosted');
 const ctx = (event: string, ref: string, actor = 'owner'): Ctx => ({
   github: { event_name: event, ref, actor, repository: 'owner/repo' },
-  vars: { RUNNER: SELF, RUNNER_LIGHT: SELF },
+  vars: { RUNNER: SELF, RUNNER_LIGHT: SELF, RUNNER_DEPLOY: SELF },
+});
+// A workflow_run event (release-images.yml follows CI): the triggering CI run decides.
+const wfRun = (event: string, branch: string, repo = 'owner/repo', vars: Record<string, string> = {}): Ctx => ({
+  github: {
+    event_name: 'workflow_run', ref: 'refs/heads/main', actor: 'owner', repository: 'owner/repo',
+    event: { workflow_run: { event, head_branch: branch, head_repository: { full_name: repo } } },
+  },
+  vars: { RUNNER: SELF, RUNNER_LIGHT: SELF, RUNNER_DEPLOY: SELF, ...vars },
 });
 
 const UNTRUSTED: Array<[string, Ctx]> = [
@@ -153,6 +161,9 @@ const UNTRUSTED: Array<[string, Ctx]> = [
   ['a push to a feature branch', ctx('push', 'refs/heads/feature/x')],
   ['a manual run of a feature branch', ctx('workflow_dispatch', 'refs/heads/feature/x')],
   ['a pull request whose head is called main', ctx('pull_request', 'refs/heads/main')],
+  ['a CI run of a pull request (workflow_run)', wfRun('pull_request', 'feature/x', 'owner/repo', { MAIN_BUILD_ON_GITHUB: 'true' })],
+  ['a CI run of a fork branch called main (workflow_run)', wfRun('push', 'main', 'evil/repo', { MAIN_BUILD_ON_GITHUB: 'true' })],
+  ['a CI run of main before the owner turned releases on', wfRun('push', 'main')],
 ];
 const TRUSTED: Array<[string, Ctx]> = [
   ['a push to main', ctx('push', 'refs/heads/main')],
@@ -187,7 +198,7 @@ describe('runner trust: pull requests and Dependabot never reach the self-hosted
   }
 
   it('the jobs that used to run self-hosted still do for trusted runs of main', () => {
-    const switchable = ALL_JOBS.filter(([, , j]) => String(j['runs-on']).includes('vars.RUNNER'));
+    const switchable = ALL_JOBS.filter(([f, , j]) => String(j['runs-on']).includes('vars.RUNNER') && f !== 'release-images.yml');
     expect(switchable.length).toBeGreaterThan(10);
     for (const [why, c] of TRUSTED) {
       for (const [f, n, j] of switchable) {
@@ -199,6 +210,27 @@ describe('runner trust: pull requests and Dependabot never reach the self-hosted
   it('with the runner variables unset every job is GitHub-hosted, even on main', () => {
     const none: Ctx = { github: { event_name: 'push', ref: 'refs/heads/main', actor: 'owner' }, vars: {} };
     for (const [f, n, j] of ALL_JOBS) expect(resolveRunsOn(String(j['runs-on']), none), `${f}:${n}`).toEqual([expect.stringMatching(/^ubuntu-/)]);
+  });
+});
+
+describe('main off the production host behind MAIN_BUILD_ON_GITHUB (OPS-01)', () => {
+  const on = (c: Ctx): Ctx => ({ ...c, vars: { ...(c.vars as Record<string, Val>), MAIN_BUILD_ON_GITHUB: 'true' } });
+
+  it('with the variable set, every build and test job of main is GitHub-hosted', () => {
+    for (const [why, c] of TRUSTED) {
+      for (const [f, n, j] of ALL_JOBS.filter(([file]) => file !== 'release-images.yml')) {
+        expect(isSelfHosted(resolveRunsOn(String(j['runs-on']), on(c))), `${f}:${n} on ${why}`).toBe(false);
+      }
+    }
+  });
+
+  it('the only job left on the host is the release hand-off, and only for a CI run of main of this repository', () => {
+    const release = load('release-images.yml').jobs;
+    const trusted = wfRun('push', 'main', 'owner/repo', { MAIN_BUILD_ON_GITHUB: 'true' });
+    expect(isSelfHosted(resolveRunsOn(String(release['deploy']!['runs-on']), trusted))).toBe(true);
+    expect(isSelfHosted(resolveRunsOn(String(release['build']!['runs-on']), trusted))).toBe(false);
+    // The variable is the gate: unset, even the hand-off would not land on the host.
+    expect(isSelfHosted(resolveRunsOn(String(release['deploy']!['runs-on']), wfRun('push', 'main')))).toBe(false);
   });
 });
 
