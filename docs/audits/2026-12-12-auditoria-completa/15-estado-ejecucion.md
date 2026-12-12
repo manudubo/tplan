@@ -63,7 +63,7 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 | PRD-02 | hecho; despliegue pendiente de vos | 8c54653, de74288, e37c5be | Se olvida la cookie de login hint al borrar la cuenta y "Recordarme" queda sin tildar en el tema clonado `japan-trip-v5`. |
 | PRD-05 | hecho; despliegue pendiente de vos | 7fc2c9d | Un solo término, "passkey". |
 | REF-03 | hecho | 46b5c97 | Crear el viaje empezando por el destino (`VITE_FEATURE_DEST_FIRST`). |
-| UX-03 | hecho | 53dbec9 | Foco al buscador del día y atajo de 5 días. Pendiente: abrir viajes existentes en su ciudad, "Populares en X", aviso si falla la parada, chips de fecha a 390 px. |
+| UX-03 | hecho | 53dbec9, 51cea53, 3574929, 015970e, 649b503 | Foco al buscador del día y atajo de 5 días. Ola B: un viaje existente abre en su ciudad (regla en docs/design/TRIP-CREATION-UX.md), "Populares en X" desde /api/suggestions, aviso con motivo y reintento (misma Idempotency-Key) si la primera parada no se guarda, atajos de duración en una fila pareja a 390 px. Capturas pendientes; E2E escritos, sin correr. |
 | QA-01 | hecho | cf786db | Fake de trips fiel a If-Match con contrato común. |
 | QA-02 | hecho, sin correr | eac05fd | E2E de colaboración entre dos usuarios en el stack real. |
 | QA-03 | hecho | 72ef1b2, 09fed32 | axe en CI sobre el tema activo v5. |
