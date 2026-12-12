@@ -304,7 +304,8 @@ networks:
 
 volumes:
   pgdata:
-  # Deletion ledger (ACC-01): one line per deleted account, never rotated, never in a backup.
+  # Deletion ledger (ACC-01): one line per deleted account, never rotated. This volume is the live copy; backup.sh
+  # puts a copy in every backup (encrypted with BACKUP_AGE_RECIPIENTS_FILE; backups run on the host, no mount here).
   ledger:
   caddy_data:
   caddy_config:

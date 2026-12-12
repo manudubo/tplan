@@ -2178,6 +2178,7 @@ bh() { # AGE_HOURS|none REMOTE [max] -> report text; sets rc
     # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
     . "$SCRIPTS/lib/checks.sh"
     export BACKUP_RCLONE_REMOTE="$remote"
+    export BACKUP_AGE_RECIPIENTS_FILE="${BH_RCP-$WORK/recipients.txt}"
     backup_health_report "$dir" ${3:+"$3"}
   ) 2>&1 )"; rc=$?
 }
@@ -2200,6 +2201,36 @@ bh 37 "gdrive:tm" 48
 expect_has "backup health: a 48 h limit accepts 37 h" "[ OK ] last backup" "$out"
 bh none "gdrive:tm"
 expect_has "backup health: no backup at all warns with the commands" "[WARN] no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install" "$out"
+# OPS-02: status.sh says whether backups are encrypted, with the same checks backup.sh makes.
+bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file with an age1 key is OK" "[ OK ] backups encrypted with age" "$out"
+BH_RCP="" bh 3 "gdrive:tm"
+expect_has "backup health: empty BACKUP_AGE_RECIPIENTS_FILE warns that backups are not encrypted" "[WARN] backups are NOT encrypted (BACKUP_AGE_RECIPIENTS_FILE is empty)" "$out"
+expect_has "  with the runbook" "docs/security/backups-cifrados.md" "$out"
+expect_eq "  and it is only a warning (exit 0)" 0 "$rc"
+BH_RCP="$WORK/missing.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a missing recipients file warns that no backup will be made" "is not a readable file: backup.sh makes NO backup" "$out"
+printf 'AGE-SECRET-KEY-1NOTAREALKEY\n' > "$WORK/bh-private.txt"
+BH_RCP="$WORK/bh-private.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a private key in the recipients file warns" "holds an age PRIVATE key" "$out"
+expect_not_has "  and never prints the key" "NOTAREALKEY" "$out"
+printf 'not a key\n' > "$WORK/bh-nokey.txt"
+BH_RCP="$WORK/bh-nokey.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file without age1 warns" "holds no age public key" "$out"
+# OPS-02 / M3: the setting is documented where an operator looks for it.
+envex="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: BACKUP_AGE_RECIPIENTS_FILE is written out, empty by default (plaintext, local only)" 1 \
+  "$(grep -c '^BACKUP_AGE_RECIPIENTS_FILE=$' <<<"$envex")"
+expect_has ".env.example: gives the recommended recipients path" "/etc/travelmap/backup-recipients.txt" "$envex"
+expect_has ".env.example: documents BACKUP_OFFSITE_KEEP" "# BACKUP_OFFSITE_KEEP=14" "$envex"
+expect_not_has ".env.example: no longer says the off-site copy is not rotated" "does NOT rotate the off-site copy" "$envex"
+expect_has "root .env.example points to the self-hosting settings" "BACKUP_AGE_RECIPIENTS_FILE" "$(cat "$HERE/../../../.env.example")"
+selfhost_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_has "SELF-HOSTING.md documents BACKUP_AGE_RECIPIENTS_FILE" "BACKUP_AGE_RECIPIENTS_FILE=/etc/travelmap/backup-recipients.txt" "$selfhost_doc"
+expect_has "SELF-HOSTING.md links the encrypted backups runbook" "docs/security/backups-cifrados.md" "$selfhost_doc"
+expect_has "SELF-HOSTING.md restores with --identity" "--identity -" "$selfhost_doc"
+expect_not_has "SELF-HOSTING.md no longer says the off-site copy is not rotated" "is **not** rotated by this script" "$selfhost_doc"
+expect_not_has "compose no longer says the ledger is never in a backup" "never rotated, never in a backup" "$(cat "$HERE/../docker-compose.prod.yml")"
 # shellcheck disable=SC2016  # the literal $BACKUP_DIR is the text status.sh must contain
 expect_has "status.sh uses backup_health_report" 'backup_health_report "$BACKUP_DIR"' "$(cat "$SCRIPTS/status.sh")"
 
