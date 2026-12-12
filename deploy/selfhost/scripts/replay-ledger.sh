@@ -4,32 +4,41 @@
 #   ./scripts/replay-ledger.sh --app        # delete their app rows (the data goes by cascade)
 #   ./scripts/replay-ledger.sh --keycloak   # delete their Keycloak users (Keycloak must be running)
 #   ./scripts/replay-ledger.sh --app --keycloak
+#   --extra-ledger FILE   also replay the ids in FILE (a ledger copy from a backup, OPS-02); repeatable
+#   --write-back          append to the live ledger the lines of --extra-ledger whose id it lacks, so a
+#                         server rebuilt from a backup keeps the full list for the next backup and restore
 #   --dry-run   list how many ids would be replayed, change nothing
 #
 # restore.sh runs this after it restores a backup, so a person who deleted their account is not brought back
 # by an older backup: --app right after the app database is restored (before the backend starts) and
-# --keycloak once Keycloak is healthy (before the backend starts). Run by hand after a restore that did
-# not use restore.sh. Idempotent: an id that is already gone changes nothing.
+# --keycloak once Keycloak is healthy (before the backend starts). It passes the ledger copy inside the
+# backup as --extra-ledger. Run by hand after a restore that did not use restore.sh. Idempotent: an id that
+# is already gone changes nothing.
 #
 # The ledger is one line per deleted account, `<keycloak id> <UTC time>`, written by the backend into the
-# `ledger` Docker volume, which no backup contains and no rotation touches (docs/SELF-HOSTING.md,
-# "Deleting an account"). Nothing but random ids is read or printed: no e-mail, no name.
+# `ledger` Docker volume, which no rotation touches (docs/SELF-HOSTING.md, "Deleting an account"). backup.sh
+# also keeps a copy in every backup (encrypted when BACKUP_AGE_RECIPIENTS_FILE is set), because the volume
+# dies with the server. Nothing but random ids is read or printed: no e-mail, no name.
 #
-# Fail closed: if the ledger cannot be read, or one delete fails, the script stops with a non-zero exit and
-# restore.sh leaves the backend stopped, because starting it would serve the people the ledger says are gone.
-# Replaceable for tests:
-#   LEDGER_READ_CMD        prints the ledger (default: from the backend container or the ledger volume)
+# Fail closed: if the ledger or an --extra-ledger cannot be read, or one delete fails, the script stops with a
+# non-zero exit and restore.sh leaves the backend stopped, because starting it would serve the people the
+# ledger says are gone.
+# Replaceable for tests (see also lib/ledger.sh: LEDGER_READ_CMD, LEDGER_APPEND_CMD):
 #   LEDGER_DB_DELETE_CMD   deletes the app row of keycloak id "$1"
 #   LEDGER_KC_DELETE_CMD   deletes the Keycloak user "$1" (404 must exit 0)
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
+# shellcheck source=SCRIPTDIR/lib/ledger.sh
+. "$(dirname "$0")/lib/ledger.sh"
 
-DO_APP=0; DO_KC=0
+DO_APP=0; DO_KC=0; WRITE_BACK=0; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --app) DO_APP=1; shift ;;
     --keycloak) DO_KC=1; shift ;;
+    --extra-ledger) [ $# -ge 2 ] || die "--extra-ledger needs a file"; EXTRA+=("$2"); shift 2 ;;
+    --write-back) WRITE_BACK=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
@@ -39,34 +48,15 @@ done
 
 load_config
 PG="$COMPOSE_PROJECT_NAME-postgres"
-BACKEND="$COMPOSE_PROJECT_NAME-backend"
-VOLUME="${COMPOSE_PROJECT_NAME}_ledger"
 LEDGER_ID_RE='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'  # a Keycloak id; anything else is not replayed
 
-# The ledger text. Absent ledger (no account was ever deleted, or no volume) is an empty list, not an error;
-# a ledger that exists and cannot be read is an error.
-read_ledger() {
-  if [ -n "${LEDGER_READ_CMD:-}" ]; then bash -c "$LEDGER_READ_CMD"; return; fi
-  if docker inspect "$BACKEND" >/dev/null 2>&1; then
-    # docker cp works on a stopped container. "No such file" = no deletion yet; any other failure is an error.
-    local tmp rc=0
-    tmp="$(mktemp)"
-    docker cp "$BACKEND:/ledger/deleted-subs.log" "$tmp" 2>"$tmp.err" || rc=$?
-    if [ "$rc" = 0 ]; then cat "$tmp"; rm -f "$tmp" "$tmp.err"; return 0; fi
-    if grep -qiE 'could not find|no such file|not found' "$tmp.err"; then rm -f "$tmp" "$tmp.err"; return 0; fi
-    rm -f "$tmp" "$tmp.err"
-    return 1
-  fi
-  if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
-    docker run --rm --entrypoint sh -v "$VOLUME:/ledger:ro" "$COMPOSE_PROJECT_NAME-backend:local" \
-      -c 'if [ -e /ledger/deleted-subs.log ]; then cat /ledger/deleted-subs.log; fi'
-    return
-  fi
-  warn "No backend container and no $VOLUME volume: there is no deletion ledger to replay."
-  return 0
-}
-
-text="$(read_ledger)" || die "The deletion ledger exists but could not be read: nothing was replayed. Do not start the backend until it is."
+live="$(ledger_read)" || die "The deletion ledger exists but could not be read: nothing was replayed. Do not start the backend until it is."
+extra=""
+for f in "${EXTRA[@]+"${EXTRA[@]}"}"; do
+  [ -f "$f" ] && [ -r "$f" ] || die "The ledger copy $f cannot be read: nothing was replayed. Do not start the backend until it is."
+  extra+="$(cat -- "$f")"$'\n'
+done
+text="$live"$'\n'"$extra"
 ids=()
 while read -r id _rest; do
   [ -n "${id:-}" ] || continue
@@ -76,6 +66,33 @@ done <<< "$text"
 mapfile -t ids < <(printf '%s\n' "${ids[@]+"${ids[@]}"}" | awk 'NF && !seen[$0]++')
 
 say "Deletion ledger: ${#ids[@]} account(s) to delete again."
+
+# --write-back: the valid lines of the copies whose id the live ledger lacks, once each, as they were written.
+if [ "$WRITE_BACK" = 1 ] && [ -n "$extra" ]; then
+  declare -A known=()
+  while read -r id _rest; do
+    if [[ "${id:-}" =~ $LEDGER_ID_RE ]]; then known["$id"]=1; fi
+  done <<< "$live"
+  missing=""
+  while read -r id when _rest; do
+    [[ "${id:-}" =~ $LEDGER_ID_RE ]] || continue
+    [ -z "${known[$id]:-}" ] || continue
+    known["$id"]=1
+    [[ "${when:-}" =~ ^[0-9][0-9TZ:.+-]*$ ]] || when=restored   # only a time goes back in, never other text
+    missing+="$id $when"$'\n'
+  done <<< "$extra"
+  missing="${missing%$'\n'}"
+  if [ -z "$missing" ]; then
+    ok "the live ledger already lists every account in the backup's copy"
+  elif [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] would add $(printf '%s\n' "$missing" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
+  else
+    printf '%s\n' "$missing" | ledger_append \
+      || die "Could not write the backup's ledger lines into the live ledger: stopped. Do not start the backend until it is."
+    ok "added $(printf '%s\n' "$missing" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
+  fi
+fi
+
 [ "${#ids[@]}" -gt 0 ] || { ok "Nothing to replay."; exit 0; }
 
 db_delete() {

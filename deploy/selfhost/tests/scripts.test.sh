@@ -898,34 +898,177 @@ expect_eq "sweep-accounts.sh with a bad --max exits 2" 2 "$rc"
 out="$(pgenv "$SCRIPTS/sweep-accounts.sh" --delete-all 2>&1)"; rc=$?
 expect_eq "sweep-accounts.sh with an unknown argument exits 2" 2 "$rc"
 
+# OPS-02: a stub age (stands in for the real one, which backend/tests/system/encrypted-backup.test.ts uses
+# against a real Postgres): "encrypts" by writing the age header and base64, refuses to decrypt with another key.
+cat > "$FB/age" <<'EOS'
+#!/usr/bin/env bash
+echo "age $*" >> "$FAKE_LOG"
+mode=enc; out=""; ident=""; in=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d) mode=dec; shift ;;
+    -R|-r) shift 2 ;;
+    -i) ident="$2"; shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    *) in="$1"; shift ;;
+  esac
+done
+if [ "$mode" = enc ]; then
+  { echo "age-encryption.org/v1"; base64 -w0; echo; } > "$out"
+else
+  grep -q 'AGE-SECRET-KEY-STUB' "$ident" || { echo "age: no identity matched" >&2; exit 1; }
+  tail -n +2 "$in" | base64 -d > "$out"
+fi
+EOS
+chmod +x "$FB/age"
+printf '# public key only\nage1stubrecipient0000000000000000000000000000000000000000000000\n' > "$WORK/recipients.txt"
+printf 'AGE-SECRET-KEY-STUB\n' > "$WORK/stub-identity.txt"
+encenv() { pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/recipients.txt" "$@"; }
+
 # OPS-03: off-site failure is a failure, and nothing is rotated before the off-site copy works.
 cat > "$FB/rclone" <<'EOS'
 #!/usr/bin/env bash
 echo "rclone $*" >> "$FAKE_LOG"
-echo "BACKUPS-AT-RCLONE-TIME: $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' ')" >> "$FAKE_LOG"
-exit "${RCLONE_RC:-0}"
+case "$1" in
+  copy) echo "BACKUPS-AT-RCLONE-TIME: $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' ')" >> "$FAKE_LOG"
+        exit "${RCLONE_RC:-0}" ;;
+  check) exit "${RCLONE_CHECK_RC:-0}" ;;
+  lsf) [ -f "$FAKE/remote-dirs" ] && cat "$FAKE/remote-dirs"; exit 0 ;;
+  purge) exit 0 ;;
+esac
+exit 0
 EOS
 chmod +x "$FB/rclone"
 fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+out="$(encenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
 expect_eq "backup.sh succeeds when rclone succeeds" 0 "$rc"
 expect_has "  the off-site copy ran while all 3 backups still existed (rotation comes after)" "BACKUPS-AT-RCLONE-TIME: 3" "$(cat "$FAKE_LOG")"
+expect_has "  and is checked against the local backup" "rclone check" "$(cat "$FAKE_LOG")"
 expect_eq "  then rotates" 1 "$(ndirs)"
 fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-out="$(pgenv RCLONE_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+out="$(encenv RCLONE_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
 expect_eq "backup.sh fails when rclone fails" 1 "$rc"
 expect_has "  says old backups were not rotated" "NOT rotated" "$out"
 expect_eq "  nothing was deleted (2 old + the new one)" 3 "$(ndirs)"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(encenv RCLONE_CHECK_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh fails when the off-site copy does not match" 1 "$rc"
+expect_eq "  nothing was deleted" 3 "$(ndirs)"
+
+# OPS-02: the off-site copy is rotated too (only folders named like a backup), and never gets a plaintext backup.
+fake_reset
+printf '20250101-000000/\n20250102-000000/\n20250103-000000/\nnotes/\n' > "$FAKE/remote-dirs"
+out="$(encenv BACKUP_KEEP=2 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh rotates the off-site copy" 0 "$rc"
+expect_has "  purges the oldest off-site backup" "rclone purge r:tm/20250101-000000" "$(cat "$FAKE_LOG")"
+expect_eq "  and only that one" 1 "$(grep -c 'rclone purge' "$FAKE_LOG")"
+case "$(cat "$FAKE_LOG")" in *"purge r:tm/notes"*) t_fail "  never touches a folder that is not a backup" ;; *) t_ok "  never touches a folder that is not a backup" ;; esac
+fake_reset
+printf '20250101-000000/\n20250102-000000/\n20250103-000000/\n' > "$FAKE/remote-dirs"
+out="$(encenv BACKUP_KEEP=1 BACKUP_OFFSITE_KEEP=0 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "BACKUP_OFFSITE_KEEP=0 never deletes off-site" 0 "$(grep -c 'rclone purge' "$FAKE_LOG")"
+rm -f "$FAKE/remote-dirs"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "an unencrypted backup is never copied off-site" 1 "$rc"
+expect_has "  says why and where the fix is" "docs/security/backups-cifrados.md" "$out"
+case "$(cat "$FAKE_LOG")" in *"rclone copy"*) t_fail "  rclone never ran" ;; *) t_ok "  rclone never ran" ;; esac
+expect_eq "  keeps the old backups and the new local one" 3 "$(ndirs)"
 rm -f "$FB/rclone"
 if command -v rclone >/dev/null 2>&1; then
   printf 'skip rclone-missing test (rclone is installed on this host)\n'
 else
   fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-  out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+  out="$(encenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
   expect_eq "backup.sh fails when BACKUP_RCLONE_REMOTE is set but rclone is missing" 1 "$rc"
   expect_has "  says why" "rclone is not installed" "$out"
   expect_eq "  keeps the old backups and the new local one" 3 "$(ndirs)"
 fi
+
+# OPS-02: the recipients file holds public keys only.
+fake_reset
+printf 'AGE-SECRET-KEY-1NOTAREALKEY\n' > "$WORK/bad-recipients.txt"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/bad-recipients.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a private key in BACKUP_AGE_RECIPIENTS_FILE is refused" 1 "$rc"
+expect_has "  says only the public key belongs on the server" "Only the public key (age1...) belongs on the server" "$out"
+expect_eq "  and makes no backup" 0 "$(ndirs)"
+printf 'not a key\n' > "$WORK/bad-recipients.txt"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/bad-recipients.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a recipients file without an age1 key is refused" 1 "$rc"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/missing.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a missing recipients file is refused" 1 "$rc"
+expect_eq "  no backup from either" 0 "$(ndirs)"
+
+# OPS-02: the encrypted backup holds only .age files and the checksums; the ledger is inside.
+fake_reset; printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+out="$(encenv "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "encrypted backup.sh succeeds" 0 "$rc"
+nb="$BK/$(newest)"
+expect_eq "  files are the five .age files and SHA256SUMS" \
+  "SHA256SUMS deletion-ledger.log.age env.age keycloak.dump.age terraform.tar.gz.age travelmap.dump.age" \
+  "$(find "$nb" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+expect_has "  the ledger copy is in the backup" "$ID1" "$(tail -n +2 "$nb/deletion-ledger.log.age" | base64 -d)"
+expect_eq "  nothing is left next to it" 0 "$(leftovers)"
+expect_has "  --list says encrypted" "encrypted" "$(pgenv "$SCRIPTS/backup.sh" --list 2>&1)"
+
+# OPS-02: restoring an encrypted backup needs the key, and a wrong key changes nothing.
+fake_reset; out="$(encenv "$SCRIPTS/backup.sh" 2>&1)"; echo LIVE1 > "$FAKE/live-travelmap"; rm -f "$FAKE_LOG"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore of an encrypted backup without --identity fails" 1 "$rc"
+expect_has "  says to pass the key" "--identity" "$out"
+printf 'AGE-SECRET-KEY-OTHER\n' > "$WORK/wrong-identity.txt"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes --identity "$WORK/wrong-identity.txt" 2>&1)"; rc=$?
+expect_eq "restore with the wrong key fails" 1 "$rc"
+expect_has "  says nothing was changed" "Nothing was changed" "$out"
+expect_eq "  live data untouched" LIVE1 "$(cat "$FAKE/live-travelmap")"
+case "$(cat "$FAKE_LOG")" in *"compose"*" stop "*) t_fail "  no service was stopped" ;; *) t_ok "  no service was stopped" ;; esac
+expect_eq "  no working copy left" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes --identity "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "restore with the key succeeds" 0 "$rc"
+expect_eq "  live app data is the backup's" LIVE0 "$(cat "$FAKE/live-travelmap")"
+expect_eq "  no decrypted working copy left" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" --drill --identity "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "the drill decrypts and restores an encrypted backup" 0 "$rc"
+expect_eq "  and leaves no decrypted copy" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" --drill --identity - < "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "--identity - reads the key from standard input" 0 "$rc"
+
+# OPS-02: the ledger copy inside the backup is replayed too, and its missing lines go back into the live ledger
+# (a server rebuilt from an off-site backup starts with an empty ledger volume).
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\nnot an id; rm -rf /\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+# shellcheck disable=SC2016  # run later by bash -c
+APPEND='while read -r l; do echo "LEDGER-APPEND $l" >> "$FAKE_LOG"; done'
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD="$APPEND" "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore replays the backup's ledger copy" 0 "$rc"
+log="$(cat "$FAKE_LOG")"
+expect_has "  the live ledger's account" "LEDGER-DELETE $ID1" "$log"
+expect_has "  the account only in the backup's copy (app)" "LEDGER-DELETE $ID2" "$log"
+expect_has "  and in Keycloak" "KC-DELETE $ID2" "$log"
+expect_has "  writes the missing line back into the live ledger" "LEDGER-APPEND $ID2 2026-10-29T01:02:03.000Z" "$log"
+expect_eq "  once, and only the missing valid one" 1 "$(grep -c 'LEDGER-APPEND' "$FAKE_LOG")"
+append_line="$(grep -n 'LEDGER-APPEND' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+up_line="$(grep -n 'compose.* up ' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ "$append_line" -lt "$up_line" ] && t_ok "  before any service starts" || t_fail "  before any service starts" "$log"
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD="$APPEND" "$SCRIPTS/restore.sh" latest --only keycloak --yes 2>&1)"; rc=$?
+expect_eq "restore --only keycloak replays the backup's copy in Keycloak" 0 "$rc"
+expect_has "  deletes the user" "KC-DELETE $ID2" "$(cat "$FAKE_LOG")"
+expect_has "  and writes the line back" "LEDGER-APPEND $ID2" "$(cat "$FAKE_LOG")"
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD='exit 1' "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore fails when the ledger cannot be written back" 1 "$rc"
+expect_has "  says why" "Could not write the backup's ledger lines" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" up "*) t_fail "  nothing is started" ;; *) t_ok "  nothing is started" ;; esac
+fake_reset; out="$(pgenv LEDGER_READ_CMD='exit 3' "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh fails when the ledger exists but cannot be read" 1 "$rc"
+expect_eq "  and keeps no partial backup" 0 "$(ndirs)"
 
 cp "$WORK/.env.before-backup-tests" "$WORK/.env"
 
