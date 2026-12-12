@@ -9,6 +9,7 @@
 import { ZodError } from 'zod';
 import { AgentDisabledError, agentEnabled } from './flag';
 import type { AgentMessage, ModelProvider } from './provider';
+import { AgentProviderError, type ProviderErrorKind } from './providers/http';
 import { ModelTurn, ProposedChangeSet, type ToolCall } from './schemas';
 import { newSpotlightNonce, spotlight, spotlightRule, type UntrustedSource } from './spotlight';
 import { AGENT_TOOLS, ToolInputError, toolSpecs, type AgentTool, type ToolContext, type ToolKind } from './tools';
@@ -40,15 +41,26 @@ export const MAX_REQUEST_CHARS = 1_500;
 
 export type CallOutcome = 'ok' | 'unknown_tool' | 'invalid_input' | 'rejected' | 'too_large' | 'over_cap';
 
+/**
+ * What the audit row keeps of a call's arguments once they passed the tool's schema: ids, numbers and flags as they
+ * are, every string as its length only, every list as its length (and, for proposed changes, the kind of each). Never
+ * the text itself: a search query or a proposed note may carry the person's words or injected text.
+ */
+export type ArgsSummary = Record<string, number | boolean | string[]>;
+
 export interface CallRecord {
   step: number;
   /** The name the model asked for (cut to 64 characters by the turn schema). */
   name: string;
   kind: ToolKind | 'unknown';
   outcome: CallOutcome;
+  /** Only for arguments that passed the tool's schema. */
+  args?: ArgsSummary;
 }
 
-export type RunStatus = 'done' | 'step_cap' | 'size_cap' | 'trip_not_found' | 'model_error';
+export type RunStatus = 'done' | 'step_cap' | 'size_cap' | 'trip_not_found' | 'model_error' | 'provider_error';
+
+export const RUN_STATUSES: readonly RunStatus[] = ['done', 'step_cap', 'size_cap', 'trip_not_found', 'model_error', 'provider_error'];
 
 export interface AgentRunResult {
   status: RunStatus;
@@ -58,6 +70,10 @@ export interface AgentRunResult {
   proposal: ProposedChangeSet | null;
   calls: CallRecord[];
   steps: number;
+  /** Why the provider failed, when status is provider_error. */
+  error: ProviderErrorKind | null;
+  /** Characters of the largest request the model was sent (system, messages and calls). */
+  contextChars: number;
 }
 
 export interface RunOptions {
@@ -113,6 +129,20 @@ export function renderToolResult(value: unknown, nonce: string, toolName?: strin
   return JSON.stringify(walk(value, null, 0));
 }
 
+export function summarizeArgs(input: unknown): ArgsSummary {
+  const out: ArgsSummary = {};
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return out;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>).slice(0, 20)) {
+    if (typeof value === 'number' || typeof value === 'boolean') out[key] = value;
+    else if (typeof value === 'string') out[`${key}Chars`] = value.length;
+    else if (Array.isArray(value)) {
+      out[`${key}Count`] = value.length;
+      if (key === 'ops') out.ops = value.map((op) => String((op as { op?: unknown }).op ?? '?')).slice(0, 50);
+    }
+  }
+  return out;
+}
+
 function contextSize(system: string, messages: readonly AgentMessage[]): number {
   let n = system.length;
   for (const m of messages) {
@@ -136,13 +166,16 @@ export async function runPlannerAgent(opts: RunOptions): Promise<AgentRunResult>
   const specs = toolSpecs(tools);
   const calls: CallRecord[] = [];
   const proposalBuffer: ToolContext['proposal'] = { rationales: [], ops: [] };
+  let contextChars = 0;
 
-  const result = (status: RunStatus, steps: number, final: string | null = null): AgentRunResult => ({
+  const result = (status: RunStatus, steps: number, final: string | null = null, error: ProviderErrorKind | null = null): AgentRunResult => ({
     status,
     final,
     proposal: proposalBuffer.ops.length > 0 ? ProposedChangeSet.parse({ tripId: opts.tripId, ...proposalBuffer }) : null,
     calls,
     steps,
+    error,
+    contextChars,
   });
 
   const trip = await opts.reader.readTrip(opts.tripId);
@@ -155,8 +188,18 @@ export async function runPlannerAgent(opts: RunOptions): Promise<AgentRunResult>
   ];
 
   for (let step = 1; step <= caps.maxSteps; step++) {
-    if (contextSize(system, messages) > caps.maxContextChars) return result('size_cap', step - 1);
-    const parsed = ModelTurn.safeParse(await opts.provider.complete({ system, messages, tools: specs }));
+    const size = contextSize(system, messages);
+    if (size > caps.maxContextChars) return result('size_cap', step - 1);
+    contextChars = Math.max(contextChars, size);
+    let answer: unknown;
+    try {
+      answer = await opts.provider.complete({ system, messages, tools: specs });
+    } catch (err) {
+      // A real adapter throws only this, with a fixed message (providers/http.ts); anything else is a bug and goes up.
+      if (err instanceof AgentProviderError) return result('provider_error', step, null, err.kind);
+      throw err;
+    }
+    const parsed = ModelTurn.safeParse(answer);
     if (!parsed.success) return result('model_error', step);
     const turn = parsed.data;
     if (turn.type === 'final') {
@@ -187,6 +230,7 @@ export async function runPlannerAgent(opts: RunOptions): Promise<AgentRunResult>
         reply({ error: 'invalid input', issues: issuesOf(input.error) });
         return;
       }
+      record.args = summarizeArgs(input.data);
       let output: unknown;
       try {
         output = t.output.parse(t.run(input.data, ctx));
