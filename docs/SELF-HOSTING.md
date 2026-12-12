@@ -1955,7 +1955,9 @@ a test checks that compose forwards it): `ENVIRONMENT`, `DATABASE_URL`,
 origins), `NOMINATIM_CONTACT`, optional `NOMINATIM_USER_AGENT` and
 `NOMINATIM_URL`, `TRUSTED_PROXY_HOPS`, `CLIENT_IP_HEADER`, `LOG_LEVEL`
 (`info`; `warn` hides the per-request lines), optional `PG_POOL_MAX` (10),
-`PG_IDLE_TIMEOUT_MS`, `PG_CONNECT_TIMEOUT_MS`, `SHUTDOWN_TIMEOUT_MS`,
+`PG_IDLE_TIMEOUT_MS`, `PG_CONNECT_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS` (15000),
+`PG_LOCK_TIMEOUT_MS` (5000), `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` (15000; 0 turns
+any of the three off), `SHUTDOWN_TIMEOUT_MS`,
 `LOG_REQUESTS`. Every other variable is passed to the app unchanged.
 
 **What could not be tested before go-live** (see
