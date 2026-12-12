@@ -1949,7 +1949,7 @@ problem; the list is `SERVER_ENV_CONTRACT` in `backend/src/node/config.ts`, and
 a test checks that compose forwards it): `ENVIRONMENT`, `DATABASE_URL`,
 `DB_DRIVER=pg`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `VALID_AUDIENCES`,
 `KEYCLOAK_JWKS_URL` (internal, set by compose), optional `KEYCLOAK_ISSUER` and
-`ALLOWED_AZP`, `OTP_SECRET` (≥32 chars), `EMAIL_PROVIDER`, `MAIL_FROM` + `MAIL_FROM_NAME`
+`ALLOWED_AZP`, `FULL_ACCESS_AZP` (optional, see docs/security/api-audience-and-scopes.md), `OTP_SECRET` (≥32 chars), `EMAIL_PROVIDER`, `MAIL_FROM` + `MAIL_FROM_NAME`
 (aliases `EMAIL_FROM`, `SMTP_FROM`; must agree) + `RESEND_API_KEY` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`
 (`starttls`/`tls`)/`SMTP_USER`/`SMTP_PASS`, `ALLOWED_ORIGINS` (exact https
 origins), `NOMINATIM_CONTACT`, optional `NOMINATIM_USER_AGENT` and

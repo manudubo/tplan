@@ -1,6 +1,7 @@
 import type { Context, Next } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { verifyJwt } from '../auth/keycloak';
+import { missingScope } from '../auth/scopes';
 import { log } from '../observability/logger';
 
 /** Upper bound on a logged rejection reason — the reason embeds token claims. */
@@ -52,14 +53,22 @@ export async function authMiddleware(
 
   const token = bearer[1]!;
 
+  let payload;
   try {
-    const payload = await verifyJwt(token, c.env);
-    c.set('user', payload);
+    payload = await verifyJwt(token, c.env);
   } catch (err) {
     log.warn('auth.jwt_rejected', { request_id: c.get('requestId'), reason: formatJwtRejection(err) });
     c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
     return c.json({ success: false, error: 'invalid_token' }, 401);
   }
+
+  // IDP-03 / AI-10: a client that is not first-party gets only what its scopes allow (RFC 6750 §3.1).
+  const lacking = missingScope(payload, c.env, c.req.method, c.req.path);
+  if (lacking !== null) {
+    c.header('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${lacking}"`);
+    return c.json({ success: false, error: 'insufficient_scope', code: 'insufficient_scope' }, 403);
+  }
+  c.set('user', payload);
 
   await next();
 }

@@ -693,3 +693,15 @@ variable "master_passkeys_enabled" {
   type        = bool
   default     = false
 }
+
+variable "api_audience" {
+  description = "IDP-03 step 1: also put japan-trip-api (the resource server) in the access token's aud, next to japan-trip-frontend. Set the backend's VALID_AUDIENCES to both before turning this on; step 2 drops the old audience."
+  type        = bool
+  default     = false
+}
+
+variable "api_scopes" {
+  description = "AI-10: create the optional client scopes tplan:read, tplan:write and tplan:account for clients other than the SPA. They are attached to no client here."
+  type        = bool
+  default     = false
+}

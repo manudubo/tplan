@@ -30,6 +30,7 @@ const SELFHOST: RawEnv = {
   KEYCLOAK_ISSUER: 'https://legion-server.tailad4a36.ts.net/auth/realms/japan-trip',
   KEYCLOAK_JWKS_URL: 'http://keycloak:8080/auth/realms/japan-trip/protocol/openid-connect/certs',
   ALLOWED_AZP: 'japan-trip-frontend',
+  FULL_ACCESS_AZP: 'japan-trip-frontend',
   KC_ADMIN_CLIENT_ID: 'unused-id',
   KC_ADMIN_CLIENT_SECRET: 'unused-secret',
   OTP_SECRET: 'o'.repeat(64),

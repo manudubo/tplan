@@ -61,6 +61,11 @@ export interface Env {
   KEYCLOAK_JWKS_URL?: string;
   /** Comma-separated client ids allowed as `azp` (default: VALID_AUDIENCES). */
   ALLOWED_AZP?: string;
+  /**
+   * Comma-separated client ids that keep full access without scopes (IDP-03 / AI-10). Default: every client in
+   * ALLOWED_AZP. A client in ALLOWED_AZP but not here must carry tplan:read, tplan:write or tplan:account.
+   */
+  FULL_ACCESS_AZP?: string;
   /** "development" enables localhost CORS + Mailpit; anything else = production (fail-closed). */
   ENVIRONMENT?: string;
   /**
@@ -138,6 +143,8 @@ export interface KeycloakJwtPayload {
   typ?: string;
   /** Authorized party: the client the token was issued to. */
   azp?: string;
+  /** Space-separated OAuth scopes granted to the token (IDP-03 / AI-10, auth/scopes.ts). */
+  scope?: string;
   /** Keycloak session id; PWD-OTP-01 keeps this session when it ends the user's others. */
   sid?: string;
   email?: string;
