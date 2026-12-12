@@ -529,7 +529,8 @@ function mountDestinationStep(holder: HTMLElement, mod: DestinationModule | null
   const nameInput = holder.querySelector<HTMLInputElement>('#trip-name');
   const startInput = holder.querySelector<HTMLInputElement>('#trip-start');
   if (!group || !input || !list || !status || !error || !nameInput || !startInput) return;
-  destStep = { field: mod.mountDestinationField({ input, list, status, error, nameInput, startInput }), mod };
+  const popular = holder.querySelector<HTMLElement>('#trip-dest-popular') ?? undefined;
+  destStep = { field: mod.mountDestinationField({ input, list, status, error, nameInput, startInput, popular }), mod };
   group.hidden = false;
   nameInput.required = false;
   const label = holder.querySelector<HTMLElement>('label[for="trip-name"]');

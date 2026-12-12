@@ -256,6 +256,64 @@ describe('create dialog, switch on: the destination first', () => {
   });
 });
 
+describe('UX-03: "Popular in Kyoto" under the chosen place', () => {
+  const answer = [
+    { name: 'Fushimi Inari-taisha', description: 'shrine', lat: 34.9671, lng: 135.7727, imageUrl: null },
+    { name: 'Kinkaku-ji', description: 'temple', lat: 35.0394, lng: 135.7292, imageUrl: null },
+    { name: 'Kinkaku-ji', description: 'the same again', lat: 35.0394, lng: 135.7292, imageUrl: null },
+    { name: 'Kiyomizu-dera', lat: 34.9949, lng: 135.785, imageUrl: null },
+    { name: 'Nijo Castle', lat: 35.0142, lng: 135.7482, imageUrl: null },
+    { name: 'Ryoan-ji', lat: 35.0345, lng: 135.7183, imageUrl: null },
+    { name: 'Ginkaku-ji', lat: 35.0270, lng: 135.7982, imageUrl: null },
+  ];
+  const popular = (): HTMLElement => $('trip-dest-popular');
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async () => new Response(JSON.stringify(answer), { status: 200 }));
+  });
+  afterEach(() => { fetchSpy.mockRestore(); });
+
+  it('names five well-known places of the chosen place, from the suggestions the editor uses, as plain text', async () => {
+    await signedIn();
+    await openDialog();
+    expect(popular().hidden).toBe(true);
+    await choose('Kyo');
+    await vi.waitFor(() => expect(popular().hidden).toBe(false));
+    expect(String(fetchSpy.mock.calls[0]![0])).toBe('http://localhost:8787/api/suggestions?lat=35.0116&lng=135.7681&city=Kyoto');
+    expect(popular().querySelector('.create-dest-popular-title')?.textContent).toBe('Popular in Kyoto');
+    expect(Array.from(popular().querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Fushimi Inari-taisha', 'Kinkaku-ji', 'Kiyomizu-dera', 'Nijo Castle', 'Ryoan-ji']);
+    expect(popular().querySelector('ul')?.getAttribute('aria-labelledby')).toBe('trip-dest-popular-title');
+    expect(popular().querySelectorAll('button, a, input')).toHaveLength(0);
+  });
+
+  it('nothing when there is no data for the place (empty answer, error, offline)', async () => {
+    fetchSpy.mockImplementation(async () => new Response('[]', { status: 200 }));
+    await signedIn();
+    await openDialog();
+    await choose('Kyo');
+    await sleep(30);
+    expect(popular().hidden).toBe(true);
+    expect(popular().childElementCount).toBe(0);
+    type('trip-dest', 'Kyot');
+    fetchSpy.mockImplementation(async () => new Response('{}', { status: 503 }));
+    await choose('Kyo');
+    await sleep(30);
+    expect(popular().hidden).toBe(true);
+  });
+
+  it('changing the place takes the list away; a late answer for the old place never shows', async () => {
+    let release: (r: Response) => void = () => undefined;
+    fetchSpy.mockImplementation(() => new Promise<Response>((r) => { release = r; }));
+    await signedIn();
+    await openDialog();
+    await choose('Kyo');
+    type('trip-dest', 'Osa');
+    release(new Response(JSON.stringify(answer), { status: 200 }));
+    await sleep(30);
+    expect(popular().hidden).toBe(true);
+  });
+});
+
 describe('create dialog, switch off: the name-first form, as before', () => {
   it('no destination field, focus on the name, the name required', async () => {
     vi.stubEnv('VITE_FEATURE_DEST_FIRST', 'off');
