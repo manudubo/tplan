@@ -79,6 +79,11 @@ RUN npm exec --workspace=frontend -- vite build
 # the CSP hashes from the originals; the originals stay byte for byte. To turn it off, delete this
 # line: Caddy then falls back to its own `encode zstd gzip`.
 RUN node frontend/build/precompress.mjs frontend/dist
+# Deployed commit in /version.json (audit 2026-12-12 annex 14; frontend/build/versionFile.mjs). deploy.sh passes
+# `git rev-parse HEAD`; empty or not a commit = "unknown". Declared here, after the build and the compression, so a
+# new commit only redoes this one small step. The file is under the compression threshold: no stale sidecar.
+ARG APP_COMMIT=
+RUN node frontend/build/versionFile.mjs frontend/dist "${APP_COMMIT}"
 
 FROM scratch AS dist
 COPY --from=build /app/frontend/dist /

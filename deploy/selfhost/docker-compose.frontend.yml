@@ -46,6 +46,8 @@ services:
         VITE_TILE_URL: ${TILE_URL:-}
         # Trip page to editor inside the same document, no second session check (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): opt-in, off by default.
         VITE_FEATURE_INDOC_HANDOFF: ${FEATURE_INDOC_HANDOFF:-false}
+        # Deployed commit in /version.json (deploy.sh exports it from git; audit 2026-12-12 annex 14).
+        APP_COMMIT: ${APP_COMMIT:-}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost

@@ -442,6 +442,7 @@ migrated. (`/api/health` only proves the backend process answers.)
 | Task | Command |
 |---|---|
 | Health report (includes which From is in effect and whether SMTP is set) | `./scripts/status.sh` |
+| Which commit is deployed: `status.sh` section *Deployed commit* compares the backend image label and the frontend's `/version.json` with this checkout; from anywhere, `curl -s https://PUBLIC_HOST/version.json` (self-hosted frontend) or the Pages site's `version.json`. The API never shows it (SEC-24) | `./scripts/status.sh` |
 | Send one test e-mail (`--dry-run` = show settings only) | `./scripts/mail-test.sh you@example.com` |
 | Summary of the backend logs: 5xx, 429, `auth.jwt_rejected`, recovery client use (`--since 1h`, `--json`) | `./scripts/logs-report.sh` |
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |

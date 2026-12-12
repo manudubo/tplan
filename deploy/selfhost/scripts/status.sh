@@ -34,6 +34,20 @@ if [ "$INGRESS" = cloudflared ]; then
   [ "$state" = running ] && ok "cloudflared: running" || bad "cloudflared: $state"
 fi
 
+step "Deployed commit"
+# The commit each running image was built from (deploy.sh APP_COMMIT; audit 2026-12-12 annex 14), against this checkout.
+head="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
+show_commit() {
+  case "$2" in
+    "") say "  $1: no commit recorded (built before this check existed, or outside a git checkout)" ;;
+    unknown) say "  $1: commit unknown (built outside a git checkout)" ;;
+    "$head") ok "$1: $2 (this checkout)" ;;
+    *) warn "$1: $2, this checkout is $head (./scripts/deploy.sh deploys it)" ;;
+  esac
+}
+show_commit backend "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$COMPOSE_PROJECT_NAME-backend" 2>/dev/null || true)"
+[ "$FRONTEND_MODE" != selfhost ] || show_commit "frontend (/version.json)" "$(proxy_version_commit "$PUBLIC_HOST")"
+
 step "Readiness"
 code="$(backend_get_status /api/health/ready)"
 [ "$code" = 200 ] && ok "backend /api/health/ready: 200" || bad "backend /api/health/ready: $code (503 = database down or not migrated)"

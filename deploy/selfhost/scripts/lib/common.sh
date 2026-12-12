@@ -472,6 +472,14 @@ proxy_status() {
     -H "Host: $host" -H 'X-Forwarded-Proto: https' "$(local_proxy_url)$path" 2>/dev/null || true
 }
 
+# The commit in /version.json served by the local proxy (FRONTEND_MODE=selfhost), or empty. Only hex or "unknown"
+# is printed, whatever the file holds.
+proxy_version_commit() {
+  local host="$1" body
+  body="$(curl -s --max-time 10 -H "Host: $host" -H 'X-Forwarded-Proto: https' "$(local_proxy_url)/version.json" 2>/dev/null || true)"
+  printf '%s' "$body" | sed -n 's/^{"commit":"\([0-9a-f]\{7,40\}\|unknown\)"}$/\1/p' | head -n 1
+}
+
 # Wait until GET <path> through the proxy answers 200, up to <seconds>.
 wait_for_ready() {
   local host="$1" path="$2" seconds="${3:-120}" waited=0 code

@@ -72,7 +72,17 @@ const NETWORK_ONLY_DOMAINS = [
 const NAV_TIMEOUT_MS = 3000;
 
 function isNetworkOnly(url) {
-  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isTileUrl(url) || isSameOriginBackend(url);
+  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isTileUrl(url) || isSameOriginBackend(url) || isVersionFile(url);
+}
+
+// The deployed commit (build/buildInfoPlugin.ts): it must always come from the server, or a cached
+// copy would report an old build after a redeploy.
+function isVersionFile(url) {
+  try {
+    return /\/version\.json$/.test(new URL(url).pathname);
+  } catch (err) {
+    return false;
+  }
 }
 
 // Map tiles of ANY host (VITE_TILE_PROVIDER=selfhost, a path like /tiles/{z}/{x}/{y}.png): never stored either.

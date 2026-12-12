@@ -97,6 +97,10 @@ services:
       context: ../..
       dockerfile: deploy/selfhost/backend/Dockerfile
       target: runtime
+      args:
+        # Deployed commit as the image label org.opencontainers.image.revision and in the start log line
+        # (deploy.sh exports it from git; audit 2026-12-12 annex 14). Not served by the API (SEC-24).
+        APP_COMMIT: ${APP_COMMIT:-}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-backend:local
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-backend
     init: true

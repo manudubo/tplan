@@ -71,6 +71,10 @@ if [ "$BUILD" = 1 ]; then
   # FRONTEND_MODE=selfhost: the frontend is built into the proxy image (Vite, base /, /api and /auth
   # relative); an unchanged frontend is a cache hit and the proxy container is not recreated.
   [ "$FRONTEND_MODE" != selfhost ] || images+=(proxy)
+  # Deployed commit (audit 2026-12-12 annex 14): image label and start log of the backend, /version.json of the
+  # self-hosted frontend. Compose passes it as the APP_COMMIT build arg; outside a git checkout it is "unknown".
+  export APP_COMMIT="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
+  [ -n "$APP_COMMIT" ] && ok "Building commit $APP_COMMIT" || warn "Not a git checkout: the images will report commit \"unknown\""
   run compose build "${images[@]}"
 fi
 
