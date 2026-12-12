@@ -1,0 +1,18 @@
+{
+  "name": "tplan-spike-svelte-profile",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Spike Svelte 5: solo la vista de perfil. Fuera de los workspaces y del build de produccion (docs/design/svelte5-spike-perfil.md).",
+  "type": "module",
+  "scripts": {
+    "build": "VITE_FEATURE_SVELTE_PROFILE=1 CSP_ALLOW_MISSING_ORIGINS=true vite build",
+    "build:baseline": "VITE_FEATURE_SVELTE_PROFILE=1 CSP_ALLOW_MISSING_ORIGINS=true SPIKE_BASELINE=1 vite build",
+    "measure": "node --experimental-strip-types scripts/measure.ts dist-baseline dist",
+    "test": "VITE_FEATURE_SVELTE_PROFILE=1 ../../frontend/node_modules/.bin/vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "svelte": "5.60.2",
+    "vite": "8.3.8"
+  }
+}

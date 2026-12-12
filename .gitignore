@@ -63,3 +63,8 @@ qa-artifacts/
 # Terraform lock info (transient, not the state lock itself)
 *.tfstate.lock.info
 tests/node_modules
+
+# Spike Svelte 5 (docs/design/svelte5-spike-perfil.md): its own dependencies and builds, never committed.
+spikes/svelte-profile/node_modules/
+spikes/svelte-profile/dist/
+spikes/svelte-profile/dist-baseline/
