@@ -187,3 +187,23 @@ describe('GET /api/openapi.json (BE-08)', () => {
     }
   });
 });
+
+describe('BE-08 point 9: the action routes keep their names (docs/api/status-codes-transition.md)', () => {
+  // Decided not to rename them: they are actions, documented as such, and moving them would change every client for
+  // nothing the user sees. A rename must come with a change of that decision in the document, which names each one.
+  const ACTIONS: Array<[route: string, inDoc: string]> = [
+    ['post /api/trips/{tripId}/share/revoke', 'POST /trips/{id}/share/revoke'],
+    ['post /api/trips/{tripId}/destinations/{destId}/days/{dayId}/activities/reorder', 'POST .../activities/reorder'],
+    ['post /api/trips/{tripId}/destinations/{destId}/days/{dayId}/activities/{actId}/move', 'POST .../activities/{actId}/move'],
+    ['post /api/trips/{tripId}/calendar/reset', 'POST /trips/{id}/calendar/reset'],
+    ['post /api/trips/{tripId}/transfer', 'POST /trips/{id}/transfer'],
+    ['post /api/trips/transfers/{tripId}/accept', 'POST /trips/transfers/{id}/accept|decline'],
+    ['post /api/trips/transfers/{tripId}/decline', 'POST /trips/transfers/{id}/accept|decline'],
+  ];
+  const doc = readFileSync(resolve(ROOT, 'docs/api/status-codes-transition.md'), 'utf8');
+
+  it.each(ACTIONS)('%s is still served, and the decision names it', (route, inDoc) => {
+    expect(ROUTES.map(key)).toContain(route);
+    expect(doc).toContain(inDoc);
+  });
+});
