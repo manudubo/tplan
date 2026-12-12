@@ -38,6 +38,8 @@ describe('one Spanish word for a passkey (PRD-05)', () => {
     expect(theme).toBe('japan-trip-v5'); // update with the next clone
     const files = ['login', 'email'].map((part) => resolve(repo, 'keycloak/themes', theme, part, 'messages/messages_es.properties'));
     expect(offenders(files)).toEqual([]);
+    // The realm shows the newest version: the term is what the person reads, not only what is in the repository.
+    expect(readFileSync(resolve(repo, 'terraform/keycloak/main.tf'), 'utf8')).toMatch(new RegExp(`active_login_theme\\s*=\\s*"${theme}"`));
     const login = readFileSync(files[0]!, 'utf8');
     for (const key of ['jpPasskeyContinue', 'jpPasskeyButton', 'webauthn-login-title', 'webauthn-registration-title', 'jpSignInSubtitle']) {
       expect(new RegExp(`^${key}=.*passkey`, 'im').test(login), key).toBe(true);
