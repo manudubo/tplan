@@ -43,6 +43,7 @@
 .te-card-title { margin: 0; }
 .te-card-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 12px; border-top: 1px solid var(--jp-border); }
 .te-card-foot > * { margin: 0; }
+.te-card-foot[hidden] { display: none; }
 .te-card-foot .te-h3 { font-size: 14px; }
 .te-collab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .te-collab-row {

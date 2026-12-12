@@ -205,7 +205,7 @@ describe('share view', () => {
     expect((document.getElementById('public-link') as HTMLInputElement).value).toBe('https://x/trip.html?slug=abc');
   });
 
-  it('Stop sharing appears only while public, makes the trip private and drops the old link at once (F8)', () => {
+  it('Stop sharing appears only while public; turning the switch off makes the trip private and drops the old link at once (F8, PRD-03)', () => {
     const { store, ctx } = setup();
     const view = mountShareView(ctx);
     document.body.append(view.el);
@@ -216,11 +216,13 @@ describe('share view', () => {
     store.trip.public_slug = 'old-link';
     view.update({ kind: 'trip' });
     expect(stop.hidden).toBe(false);
-    expect(stop.textContent).toBe('Stop sharing');
+    expect(stop.textContent).toBe('Stop sharing…'); // asks first: trip-edit-share-revoke.test.ts covers the confirmation
     expect(document.getElementById(stop.getAttribute('aria-describedby')!)!.textContent).toMatch(/stops working for good/);
     expect((document.getElementById('public-link') as HTMLInputElement).value).toContain('old-link');
 
-    stop.click();
+    const box = document.getElementById('trip-public') as HTMLInputElement;
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
     expect(store.trip.is_public).toBe(false);
     expect(store.trip.public_slug).toBeNull();
     expect(stop.hidden).toBe(true);
