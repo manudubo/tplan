@@ -49,7 +49,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/src/routes/` | Hono routes under `/api` |
 | `backend/src/db/schema.ts` | Drizzle schema, the source of truth; migrations in `backend/src/db/migrations/` |
 | `backend/src/validation/` | zod schemas; the planner's JSON Schema is generated from them |
-| `backend/src/agent/` | Planner agent spike (read and propose tools, spotlighting, evals), off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
+| `backend/src/agent/` | Planner agent (read and propose tools, spotlighting, provider adapters, accepting proposals, evals), route `backend/src/routes/agent.ts`, off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
 | `backend/src/http/problem.ts` | RFC 9457 errors (`application/problem+json`) |
 | `backend/src/openapi/` | OpenAPI registry and generator; output in `docs/api/openapi.json` |
 | `tools/mcp-tplan/` | Read-only local MCP server spike (stdio, no SDK, localhost API only); not deployed; `docs/design/mcp-oauth-keycloak.md` |
