@@ -788,7 +788,8 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   const stop = stops[index]!;
   const dest = destinations[index]!;
   const data = apiDestinationToCityData(dest);
-  const dayCount = Object.keys(data.days).length;
+  // Days of stay, as on the overview card and the trip header, not the days that have places (PRD-01).
+  const dayCount = stop.dayCount || Object.keys(data.days).length;
 
   renderHeader({
     title: stop.name,

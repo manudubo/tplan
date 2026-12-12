@@ -247,6 +247,20 @@ function stopLabel(name: string, visits: number): string {
   return visits === 2 ? t('trip.stop.return', { name }) : t('trip.stop.visit', { name, n: visits });
 }
 
+/**
+ * Days of stay at a stop, counted like the trip header (summarizeTrip): from the first to the last date, both
+ * included. A stop without a valid range falls back to the day records saved, which only exist for the days that
+ * have places, so a five-day stay with places on one day read "1 day" (PRD-01).
+ */
+export function stayDayCount(start: string | null | undefined, end: string | null | undefined, savedDays = 0): number {
+  const s = isIsoDate(start) ? start : null;
+  const e = isIsoDate(end) ? end : null;
+  const first = s ?? e;
+  const last = e && first && e >= first ? e : first;
+  if (!first || !last) return savedDays;
+  return (daysBetween(first, last) ?? 0) + 1;
+}
+
 /** Stops of a list row, which carries the route summary but no days or activities. */
 function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
   const seen = new Map<string, number>();
@@ -264,7 +278,7 @@ function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
         dates: formatShortRange(stop.start_date, stop.end_date),
         coords: toCoords(stop.lat, stop.lng) ?? null,
         color: STOP_PALETTE[index % STOP_PALETTE.length]!,
-        dayCount: 0,
+        dayCount: stayDayCount(stop.start_date, stop.end_date),
         placeCount: 0,
       };
     });
@@ -287,7 +301,7 @@ export function buildTripStops(trip: ApiTrip): TripStop[] {
         dates: formatShortRange(dest.start_date, dest.end_date),
         coords: destinationCoords(dest),
         color: STOP_PALETTE[index % STOP_PALETTE.length]!,
-        dayCount: dest.days?.length ?? 0,
+        dayCount: stayDayCount(dest.start_date, dest.end_date, dest.days?.length ?? 0),
         placeCount: (dest.days ?? []).reduce((s, d) => s + (d.activities?.length ?? 0), 0),
       };
     });

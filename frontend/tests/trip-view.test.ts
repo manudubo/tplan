@@ -10,6 +10,7 @@ import {
   groupTrips,
   parseTripLocation,
   resolveDestIndex,
+  stayDayCount,
   summarizeTrip,
   tripDateSpan,
   tripHref,
@@ -138,6 +139,21 @@ describe('buildTripStops', () => {
   it('names blank cities and counts days/places', () => {
     const [s] = buildTripStops(trip({}, [dest({ city_name: '  ', days: [{ id: '1', date: '2027-01-01', label: null, color_hex: null, order_index: 0, activities: [act()] }] })]));
     expect(s).toMatchObject({ name: 'Stop 1', dayCount: 1, placeCount: 1 });
+  });
+
+  it('counts the days of stay, as the trip header does, not only the days that have places (PRD-01)', () => {
+    const oneDayWithPlaces = [{ id: '1', date: '2027-03-01', label: null, color_hex: null, order_index: 0, activities: [act()] }];
+    const t = trip({ start_date: '2027-03-01', end_date: '2027-03-05' }, [
+      dest({ start_date: '2027-03-01', end_date: '2027-03-05', days: oneDayWithPlaces }),
+    ]);
+    const [s] = buildTripStops(t);
+    expect(s!.dayCount).toBe(5);
+    expect(s!.dayCount).toBe(summarizeTrip(t, NOW).dayCount);
+    const route = [{ city_name: 'Kyoto', lat: 1, lng: 2, order_index: 0, start_date: '2027-03-01', end_date: '2027-03-05' }];
+    expect(buildTripStops(trip({ destinations: undefined as never, route }))[0]!.dayCount).toBe(5);
+    expect(stayDayCount('2027-03-01', null)).toBe(1);
+    expect(stayDayCount(null, null, 3)).toBe(3);
+    expect(stayDayCount('2027-03-05', '2027-03-01')).toBe(1);
   });
 
   it('coordinates: destination, else hotel, else first located activity, else null (never 0,0)', () => {
