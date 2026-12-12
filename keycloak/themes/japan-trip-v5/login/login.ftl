@@ -39,10 +39,12 @@
                         </#if>
                     </div>
 
+                    <#-- PRD-02: never ticked in advance. Keycloak fills login.rememberMe from its login-hint cookie, which outlives a
+                         deleted account; the person opts in on each sign-in, and signing in without it expires that cookie. -->
                     <#if realm.rememberMe && !usernameEditDisabled??>
                         <div class="${properties.kcFormGroupClass!}">
                             <label class="${properties.kcCheckLabelClass!}" for="rememberMe">
-                                <input tabindex="3" id="rememberMe" name="rememberMe" type="checkbox" class="${properties.kcCheckInputClass!}"<#if login.rememberMe??> checked</#if>>
+                                <input tabindex="3" id="rememberMe" name="rememberMe" type="checkbox" class="${properties.kcCheckInputClass!}">
                                 <span>${msg("rememberMe")}</span>
                             </label>
                         </div>
