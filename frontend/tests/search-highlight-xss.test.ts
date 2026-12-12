@@ -64,9 +64,10 @@ describe('highlightMatch — behaviour', () => {
     expect(marks(div).every((m) => text.includes(m))).toBe(true);
   });
 
-  it('mark styling is applied via CSSOM (no style attribute string built)', () => {
+  it('mark styling comes from a class (DS-01: no inline white-on-accent, no style attribute string built)', () => {
     const mark = render('Tokyo', 'tok').querySelector('mark')!;
-    expect(mark.style.padding).toBe('0px 2px');
+    expect(mark.className).toBe('search-hl');
+    expect(mark.hasAttribute('style')).toBe(false);
   });
 });
 
@@ -96,7 +97,7 @@ describe('highlightMatch — XSS (SEC-10)', () => {
 
   it('< and > are serialized escaped', () => {
     const div = render('a<b>c', 'b');
-    expect(div.innerHTML).toBe('a&lt;<mark style="background: var(--jp-accent); color: var(--jp-white); padding: 0px 2px;">b</mark>&gt;c');
+    expect(div.innerHTML).toBe('a&lt;<mark class="search-hl">b</mark>&gt;c');
   });
 
   it.each([

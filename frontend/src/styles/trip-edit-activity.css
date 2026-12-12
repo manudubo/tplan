@@ -236,7 +236,7 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
 .te-composer-or { display: flex; align-items: center; gap: 10px; color: var(--jp-text-tertiary); font-size: 12px; }
 .te-composer-or::before, .te-composer-or::after { content: ''; flex: 1; height: 1px; background: var(--jp-border); }
 .te-pick { align-self: flex-start; min-height: 44px; }
-.te-pick.is-on { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.te-pick.is-on { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-on-accent); }
 .te-pick-hint { margin: 0; }
 .te-pick-hint[hidden] { display: none; }
 .te-pick-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -365,7 +365,7 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
 .te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
 .te-suggestions-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.75rem; }
 .te-suggestion-card { min-width: 0; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; background: var(--jp-surface); }
-.te-suggestion-add { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.te-suggestion-add { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-on-accent); }
 @media (hover: hover) { .te-suggestion-add:hover { background: var(--jp-accent-solid); filter: brightness(0.92); } }
 .te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
 .te-suggestion-body { padding: 0.5rem; }

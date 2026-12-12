@@ -179,9 +179,12 @@
   --jp-accent: #234a8f;
   --jp-accent-hover: #2c5aa8;
   --jp-accent-text: #234a8f;
-  /* Filled accent surfaces behind white text (buttons, active tabs): >= 4.5:1 */
+  /* Fill / on-fill pairs (DS-01): every --jp-<role>-solid or --jp-<role>-fill (and its -hover) is a fill, and the
+     text or icon on it is --jp-on-<role>, declared in both themes. --jp-accent is for text and borders, never a
+     fill under text. frontend/tests/ui-fill-pairs.test.ts checks every pair (>= 4.5:1) in light and dark. */
   --jp-accent-solid: #234a8f;
   --jp-accent-solid-hover: #1b3b75;
+  --jp-on-accent: #ffffff;
   --jp-accent-subtle: rgba(35, 74, 143, 0.08);
   --jp-success: #34c759;
   --jp-success-subtle: rgba(52, 199, 89, 0.1);
@@ -271,6 +274,7 @@
   /* Dark accent (#8fabe8) is too light behind white text: the solid fill is a deeper indigo (6.5:1) */
   --jp-accent-solid: #2f5bb0;
   --jp-accent-solid-hover: #2a53a3;
+  --jp-on-accent: #ffffff; /* 6.5:1 on the solid fill; white on --jp-accent (#8fabe8) would be 2.29:1 */
   --jp-accent-subtle: rgba(143, 171, 232, 0.15);
   --jp-success: #30d158;
   --jp-success-subtle: rgba(48, 209, 88, 0.14);
@@ -508,7 +512,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
 .btn-primary {
   background: var(--jp-accent-solid);
   border-color: var(--jp-accent-solid);
-  color: var(--jp-white);
+  color: var(--jp-on-accent);
 }
 
 @media (hover: hover) {
@@ -654,7 +658,7 @@ select:not([multiple]):not([size]):disabled {
 }
 
 .te-countries { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
-.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: var(--jp-radius); background: var(--jp-accent-solid); color: var(--jp-white); font-size: 0.75rem; font-weight: 500; }
+.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: var(--jp-radius); background: var(--jp-accent-solid); color: var(--jp-on-accent); font-size: 0.75rem; font-weight: 500; }
 
 .form-group--checkbox .form-hint {
   flex-basis: 100%;
@@ -857,9 +861,9 @@ select:not([multiple]):not([size]):disabled {
 }
 
 .day-btn.active {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
+  background: var(--jp-accent-solid);
+  border-color: var(--jp-accent-solid);
+  color: var(--jp-on-accent);
   box-shadow: none;
 }
 
@@ -1097,9 +1101,9 @@ select:not([multiple]):not([size]):disabled {
 
 @media (hover: hover) {
   .legend-action-btn:hover {
-    background: var(--jp-accent);
-    border-color: var(--jp-accent);
-    color: var(--jp-white);
+    background: var(--jp-accent-solid);
+    border-color: var(--jp-accent-solid);
+    color: var(--jp-on-accent);
     transform: scale(1.05);
   }
 }
@@ -1368,9 +1372,9 @@ select:not([multiple]):not([size]):disabled {
 
 @media (hover: hover) {
   .calendar-btn:hover {
-    background: var(--jp-accent);
-    color: var(--jp-white);
-    border-color: var(--jp-accent);
+    background: var(--jp-accent-solid);
+    color: var(--jp-on-accent);
+    border-color: var(--jp-accent-solid);
     transform: none;
   }
 }
@@ -1489,9 +1493,9 @@ select:not([multiple]):not([size]):disabled {
 
 @media (hover: hover) {
   .popup-link:hover {
-    background: var(--jp-accent);
-    border-color: var(--jp-accent);
-    color: var(--jp-white);
+    background: var(--jp-accent-solid);
+    border-color: var(--jp-accent-solid);
+    color: var(--jp-on-accent);
   }
 }
 
@@ -1885,7 +1889,7 @@ input.sr-only { font-size: var(--jp-text-md); }
   padding: 12px 24px;
   /* --jp-accent is #0a84ff in dark: white on it is 3.65:1. The solid accent is the pair made for white text (>= 4.5:1). */
   background: var(--jp-accent-solid);
-  color: var(--jp-white);
+  color: var(--jp-on-accent);
   text-decoration: none;
   font-weight: 600;
   z-index: var(--jp-z-skip);

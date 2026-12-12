@@ -73,6 +73,15 @@ export const SEARCH_PANEL_CSS = `
   text-overflow: ellipsis;
 }
 
+/* The matched part of a title (highlight.ts). Accent ink on the accent tint, not white on the accent: it reads in both
+   themes and on a selected row (frontend/tests/ui-fill-pairs.test.ts). Bold, so colour is not the only cue. */
+.search-hl {
+  padding: 0 2px;
+  font-weight: 700;
+  color: var(--jp-accent-text);
+  background: var(--jp-accent-subtle);
+}
+
 .result-subtitle {
   font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);

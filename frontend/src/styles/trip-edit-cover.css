@@ -67,7 +67,7 @@
   border: 2px solid var(--jp-accent);
   background: var(--jp-accent-subtle);
 }
-.te-cover-frame.is-dragging .te-cover-droptext { display: block; background: var(--jp-accent-solid); color: #fff; border-color: var(--jp-accent-solid); }
+.te-cover-frame.is-dragging .te-cover-droptext { display: block; background: var(--jp-accent-solid); color: var(--jp-on-accent); border-color: var(--jp-accent-solid); }
 
 .te-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .te-cover-btn { min-height: var(--jp-target); }

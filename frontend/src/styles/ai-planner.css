@@ -296,7 +296,7 @@
 .ai-check-icon { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--jp-text-tertiary); background: var(--jp-surface); color: transparent; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .ai-check-icon path { opacity: 0; transition: opacity 0.15s ease; }
 .ai-chip:has(input:checked), .ai-option:has(input:checked) { border-color: var(--jp-accent); background: var(--jp-accent-subtle); box-shadow: inset 0 0 0 1px var(--jp-accent); }
-.ai-chip:has(input:checked) .ai-check-icon, .ai-option:has(input:checked) .ai-check-icon { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.ai-chip:has(input:checked) .ai-check-icon, .ai-option:has(input:checked) .ai-check-icon { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-on-accent); }
 .ai-chip:has(input:checked) .ai-check-icon path, .ai-option:has(input:checked) .ai-check-icon path { opacity: 1; }
 .ai-chip:has(input:focus-visible), .ai-option:has(input:focus-visible) { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
 .ai-reveal { margin-top: 12px; }

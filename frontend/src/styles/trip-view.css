@@ -574,7 +574,7 @@
 .dest-tab.is-active {
   background: var(--jp-accent-solid);
   border-color: var(--jp-accent-solid);
-  color: var(--jp-white);
+  color: var(--jp-on-accent);
 }
 
 #day-selector .day-btn {

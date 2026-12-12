@@ -24,10 +24,9 @@ export function highlightMatch(text: string, query: string): DocumentFragment {
     return frag;
   }
 
+  // Painted by the `.search-hl` rule (searchPanelStyles.ts), never inline: white on the dark accent was 2.29:1 (DS-01).
   const mark = document.createElement('mark');
-  mark.style.background = 'var(--jp-accent)';
-  mark.style.color = 'var(--jp-white)';
-  mark.style.padding = '0 2px';
+  mark.className = 'search-hl';
   mark.textContent = text.slice(index, index + query.length);
 
   if (index > 0) frag.appendChild(document.createTextNode(text.slice(0, index)));

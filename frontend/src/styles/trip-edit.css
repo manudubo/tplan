@@ -158,7 +158,7 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   cursor: pointer;
 }
 /* The selected one is filled AND underlined: never colour alone. */
-.te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
+.te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-on-accent); text-decoration: underline; text-underline-offset: 4px; }
 /* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
 /* V4-04: Share and Budget have no map, so no Plan | Map switch (it covered the exchange rates). */
 .te[data-step="share"] .te-tabs,
@@ -204,7 +204,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   padding: 8px 8px 8px 14px;
   font-size: 13px;
   background: var(--jp-accent-solid);
-  color: var(--jp-white);
+  color: var(--jp-on-accent);
 }
 .te-pick-banner[hidden] { display: none; }
 .te-pick-banner .btn { background: var(--jp-surface); }

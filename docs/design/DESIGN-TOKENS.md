@@ -19,6 +19,7 @@ token is not.
 | Safe area | `--jp-safe-top / right / bottom / left` | `env(safe-area-inset-*, 0px)`; non-zero only with `viewport-fit=cover` |
 | Shared runtime | `--jp-kb`, `--jp-bottomnav-h` | `0px` at `:root`; `viewportKeyboard` and `BottomNav` set them. Always read with a fallback: `var(--jp-kb, 0px)` |
 | Text colours | `--jp-success-text`, `--jp-info-text`, `--jp-directions-icon` | AA on their tint (4.5:1) and 3:1 for the icon, light and dark (`ui-contrast-tokens`) |
+| Fill pairs | `--jp-<role>-solid` / `--jp-<role>-fill` (and `-hover`) with `--jp-on-<role>` | every fill has its ink in both themes, >= 4.5:1, and rules use them together (`ui-fill-pairs`) |
 | Scheme | `color-scheme` | `light` at `:root`, `dark` on `[data-theme="dark"]` (native pickers, selects, scrollbars) |
 
 Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
@@ -58,6 +59,7 @@ Warm paper neutrals and one brand accent. Radius stays 0 and the 8 marker colour
 | `--jp-accent`, `--jp-accent-text` | `#234a8f` | `#8fabe8`, text `#a9bdf0` | 7.8 on bg / 8.2 |
 | `--jp-accent-solid` (white text) | `#234a8f` | `#2f5bb0` | 8.6 / 6.5 |
 | `--jp-accent-solid-hover` | `#1b3b75` | `#2a53a3` | 10.9 / 7.3 with white |
+| `--jp-on-accent` | `#ffffff` | `#ffffff` | ink on `--jp-accent-solid` and its hover; never on `--jp-accent` (2.29:1 in dark) |
 | `--jp-accent-hover` | `#2c5aa8` | `#a9bdf0` | link and outline hover |
 | `--jp-accent-subtle`, `--jp-accent-border` | 8 % / 20 % of the accent | 15 % of `#8fabe8`; border = same mix as light | tints |
 | Borders | ink at 8 % and 14 % | white at 8 % and 12 % | decorative |
