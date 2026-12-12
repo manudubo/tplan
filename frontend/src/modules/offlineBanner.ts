@@ -14,6 +14,10 @@
  *    Third-party widgets (weather, news, tiles) never report: an ad blocker or a slow feed must not read as
  *    "you are offline". One answer from the API, or the `online` event, clears it. Nothing patches `fetch`.
  *
+ * One message per cause (UX-14): a page that shows its own, fuller offline state (the auth-gated pages: "You're
+ * offline" with the trips saved on this device) calls `setPageShowsOffline(true)`, and the banner then stays empty
+ * for the "offline" reason; it still speaks for the other reasons, which the page's state does not cover.
+ *
  * Accessible: one `role="status"` region that exists from the start and is only filled or emptied (a region whose own
  * `hidden` flips is announced unreliably); state is carried by an icon, a title and a sentence, never by colour.
  * Square corners and tokens come from main.css (`.offline-banner`).
@@ -106,6 +110,20 @@ export interface OfflineBannerOptions {
 }
 
 let active: (() => void) | null = null;
+/** True while the page shows its own offline state (see setPageShowsOffline). */
+let pageShowsOffline = false;
+/** Re-render of the running banner, for a change that is not an event it listens to. */
+let rerender: (() => void) | null = null;
+
+/**
+ * The page shows (true) or stopped showing (false) its own offline state, which says "You're offline" and lists what
+ * works: the banner leaves the "offline" reason to it, so the same cause is said once on the screen (UX-14).
+ */
+export function setPageShowsOffline(shown: boolean): void {
+  if (pageShowsOffline === shown) return;
+  pageShowsOffline = shown;
+  rerender?.();
+}
 /** Set by initOfflineBanner while it runs; the API client reports through the two functions below. */
 let sink: { ok: () => void; failed: (cause: FailureCause) => void } | null = null;
 
@@ -157,7 +175,8 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
 
   let shown: OfflineReason | null = null;
   function render(): void {
-    const view = describeOffline(isOnline(), failures, cause);
+    const described = describeOffline(isOnline(), failures, cause);
+    const view = described?.reason === 'offline' && pageShowsOffline ? null : described;
     const reason = view?.reason ?? null;
     if (reason === shown) return;
     shown = reason;
@@ -201,6 +220,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
     }
   }
   sink = { ok: succeeded, failed };
+  rerender = render;
 
   const onOnline = (): void => { failures = 0; render(); };
   const onOffline = (): void => render();
@@ -213,6 +233,8 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
     window.removeEventListener('offline', onOffline);
     host.remove();
     sink = null;
+    rerender = null;
+    pageShowsOffline = false;
     active = null;
   };
   return active;
