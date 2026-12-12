@@ -54,7 +54,8 @@ describe('runPendingCreate', () => {
     const onCreated = vi.fn();
     runPendingCreate(host(), pending, { create, onCreated, onBack: vi.fn() });
     const screen = document.getElementById('te-creating')!;
-    expect(screen.querySelector('h1')?.textContent).toBe('Creating your trip');
+    // The card titles itself with an h2: the page's one h1 is the trip name in the editor bar (two h1 before, UX-02).
+    expect(screen.querySelector('h2')?.textContent).toBe('Creating your trip');
     expect(screen.textContent).toContain('Lisbon');
     expect(screen.querySelector('[role="status"]')).not.toBeNull();
     expect(readPendingTrip()?.sent).toBe(true); // a reload now will not create a second trip
