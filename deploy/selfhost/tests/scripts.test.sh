@@ -302,6 +302,40 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
 expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
 expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
 
+# MASTER-MFA-01 (A3): second factor for the admin console, cloned flow plus one pointer, both off by default.
+apply_stubbed
+expect_eq "tfvars: the master MFA flow is off and the pointer stays on v1 by default" "False v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true
+expect_eq "MASTER_MFA_FLOW_ENABLED=true plans (clone created, pointer unchanged)" 0 "$rc"
+expect_eq "  tfvars: clone on, pointer v1" "True v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "MASTER_BROWSER_FLOW_VERSION=v2 with the clone plans" 0 "$rc"
+expect_eq "  tfvars: pointer v2" v2 \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_MFA_FLOW_ENABLED=true
+expect_eq "keycloak-apply.sh: the MFA flow without MASTER_PASSKEYS_ENABLED is refused" 1 "$rc"
+expect_has "  and says why" "MASTER_MFA_FLOW_ENABLED=true needs MASTER_PASSKEYS_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "keycloak-apply.sh: pointer v2 without the clone is refused" 1 "$rc"
+expect_has "  and says to create the clone first" "MASTER_BROWSER_FLOW_VERSION=v2 needs MASTER_MFA_FLOW_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=yes
+expect_eq "keycloak-apply.sh: MASTER_MFA_FLOW_ENABLED=yes refused" 1 "$rc"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v3
+expect_eq "keycloak-apply.sh: MASTER_BROWSER_FLOW_VERSION=v3 refused" 1 "$rc"
+envex_mfa="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: MASTER_MFA_FLOW_ENABLED=false and MASTER_BROWSER_FLOW_VERSION=v1 are written out" 2 \
+  "$(grep -cE '^(MASTER_MFA_FLOW_ENABLED=false|MASTER_BROWSER_FLOW_VERSION=v1)$' <<<"$envex_mfa")"
+mfa_tf="$(cat "$HERE/../../../terraform/keycloak/master-mfa.tf")"
+expect_has "master-mfa.tf: the clone is named -v2 (practice: clone, edit, repoint)" 'alias       = "master-browser-passkey-v2"' "$mfa_tf"
+expect_has "master-mfa.tf: the OTP form is REQUIRED" 'authenticator     = "auth-otp-form"' "$mfa_tf"
+case "$mfa_tf" in *'alias       = "master-browser-passkey"'*) t_fail "master-mfa.tf: the v1 flow is not redefined there" ;; *) t_ok "master-mfa.tf: the v1 flow is not redefined there" ;; esac
+expect_has "master-passkeys.tf: the binding reads the one pointer" "browser_flow = local.master_active_browser_flow" \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+expect_has "master-passkeys.tf: v1 keeps its alias" 'alias       = "master-browser-passkey"' \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+
 expect_eq "tfvars: Keycloak's delete_credential action is switched off by default (the backend deletes passkeys)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["delete_credential_action_enabled"]).lower())' "$tfvars")"
 apply_stubbed DELETE_CREDENTIAL_ACTION_ENABLED=true
@@ -2217,6 +2251,20 @@ expect_not_has "  and never prints the key" "NOTAREALKEY" "$out"
 printf 'not a key\n' > "$WORK/bh-nokey.txt"
 BH_RCP="$WORK/bh-nokey.txt" bh 3 "gdrive:tm"
 expect_has "backup health: a recipients file without age1 warns" "holds no age public key" "$out"
+# A3: the admin section describes the tailnet-only listener, not the old header gate on the public name.
+admin_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_not_has "SELF-HOSTING.md no longer sends anyone to the console on the public URL" "https://<PUBLIC_HOST>/auth/admin/" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer offers the master account console on the public URL" "https://<PUBLIC_HOST>/auth/realms/master/account" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer describes a header-gated route on the public name" "header-gated one of option A" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailnet console URL" "https://<PUBLIC_HOST>:9443/auth/admin/" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailscale serve command for the listener" "sudo tailscale serve --bg --https=9443 http://127.0.0.1:28082" "$admin_doc"
+expect_has "SELF-HOSTING.md sets the master Frontend URL" "attributes.frontendUrl=https://<PUBLIC_HOST>:9443/auth" "$admin_doc"
+expect_has "SELF-HOSTING.md points to the master MFA runbook" "docs/security/mfa-master-realm.md" "$admin_doc"
+if [ -f "$HERE/../../../docs/security/mfa-master-realm.md" ]; then t_ok "docs/security/mfa-master-realm.md exists"; else t_fail "docs/security/mfa-master-realm.md exists"; fi
+mfa_doc="$(cat "$HERE/../../../docs/security/mfa-master-realm.md" 2>/dev/null)"
+for want in MASTER_MFA_FLOW_ENABLED MASTER_BROWSER_FLOW_VERSION master-browser-passkey-v2 "kcadm.sh update realms/master -s browserFlow=master-browser-passkey" "https://<PUBLIC_HOST>:9443/auth/admin/"; do
+  expect_has "mfa-master-realm.md mentions $want" "$want" "$mfa_doc"
+done
 # OPS-02 / M3: the setting is documented where an operator looks for it.
 envex="$(cat "$HERE/../.env.example")"
 expect_eq ".env.example: BACKUP_AGE_RECIPIENTS_FILE is written out, empty by default (plaintext, local only)" 1 \

@@ -298,8 +298,9 @@ resource "keycloak_authentication_execution" "master_password_condition" {
 resource "keycloak_authentication_bindings" "master_browser_flow" {
   count = local.master_passkeys_enabled ? 1 : 0
 
-  realm_id     = keycloak_realm.master["master"].id
-  browser_flow = keycloak_authentication_flow.master_browser_passkey[0].alias
+  realm_id = keycloak_realm.master["master"].id
+  # The pointer (master-mfa.tf): "master-browser-passkey" (v1, default) or "master-browser-passkey-v2".
+  browser_flow = local.master_active_browser_flow
 
   depends_on = [
     keycloak_realm.master,
@@ -309,5 +310,19 @@ resource "keycloak_authentication_bindings" "master_browser_flow" {
     keycloak_authentication_execution.master_passkey_condition,
     keycloak_authentication_execution.master_password_form,
     keycloak_authentication_execution.master_password_condition,
+    # v2 (MASTER-MFA-01): bound only once every execution exists, like v1.
+    keycloak_authentication_execution.master_cookie_v2,
+    keycloak_authentication_execution.master_username_form_v2,
+    keycloak_authentication_execution.master_webauthn_passwordless_v2,
+    keycloak_authentication_execution.master_passkey_condition_v2,
+    keycloak_authentication_execution.master_password_form_v2,
+    keycloak_authentication_execution.master_otp_form_v2,
   ]
+
+  lifecycle {
+    precondition {
+      condition     = var.master_browser_flow_version == "v1" || local.master_mfa_flow_enabled
+      error_message = "master_browser_flow_version = \"v2\" needs master_mfa_flow_enabled = true (the v2 flow must exist before the pointer moves to it). docs/security/mfa-master-realm.md"
+    }
+  }
 }

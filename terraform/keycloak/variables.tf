@@ -712,6 +712,25 @@ variable "master_passkeys_enabled" {
   default     = false
 }
 
+# MASTER-MFA-01: a second factor required for the admin console (master realm), opt-in, both off by default.
+# Needs master_passkeys_enabled. docs/security/mfa-master-realm.md; flow in master-mfa.tf.
+variable "master_mfa_flow_enabled" {
+  description = "Create the master browser flow v2 (master-browser-passkey-v2: a passkey, or the password and an OTP code). Unbound until master_browser_flow_version = v2. Needs master_passkeys_enabled."
+  type        = bool
+  default     = false
+}
+
+variable "master_browser_flow_version" {
+  description = "The one pointer for the master realm browser flow: v1 = master-browser-passkey (password or passkey), v2 = master-browser-passkey-v2 (second factor required). Rollback = v1."
+  type        = string
+  default     = "v1"
+
+  validation {
+    condition     = contains(["v1", "v2"], var.master_browser_flow_version)
+    error_message = "master_browser_flow_version must be \"v1\" or \"v2\"."
+  }
+}
+
 variable "api_audience" {
   description = "IDP-03 step 1: also put japan-trip-api (the resource server) in the access token's aud, next to japan-trip-frontend. Set the backend's VALID_AUDIENCES to both before turning this on; step 2 drops the old audience."
   type        = bool

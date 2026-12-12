@@ -133,8 +133,8 @@ no puede iniciar sesión hasta que el realm `master` tenga como Frontend URL
 `master` no sea esa URL. **No verificado contra un Keycloak real**: que la consola complete el login
 de punta a punta con esta combinación. El paso 6 lo comprueba y la vuelta atrás está abajo.
 
-Sigue pendiente de A3, sin preparar en esta ola: exigir MFA en el realm `master` (passkeys con
-`master_passkeys_enabled`, MASTER-PASSKEY-01 en `docs/SELF-HOSTING.md`, o la acción requerida de OTP).
+El segundo factor obligatorio en el realm `master` (passkey, o contraseña más OTP) está preparado aparte,
+apagado: `docs/security/mfa-master-realm.md`.
 
 ### Qué hacés (en el servidor, con el PR mergeado)
 
@@ -232,11 +232,10 @@ De menor a mayor:
 - **Volver al gate por header en el nombre público** (reabre A3; sólo si lo anterior no alcanza):
   `git revert e86d28f`, desplegar, vaciar el Frontend URL de `master` y sacar el serve de 9443.
 
-### Documentación que queda desactualizada
+### Documentación
 
-`docs/SELF-HOSTING.md`, sección "Admin console" > "Option A", todavía describe el gate por header en
-el nombre público y la URL `https://<PUBLIC_HOST>/auth/admin/`. No se tocó en esta rama; actualizala
-cuando este cambio esté activo, con lo de esta sección.
+Ya actualizada: `docs/SELF-HOSTING.md`, sección "Admin console" > "Option A", describe el listener de la
+tailnet (`https://<PUBLIC_HOST>:9443/auth/admin/`), el `tailscale serve` y el Frontend URL de `master`.
 
 ---
 
