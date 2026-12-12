@@ -5,7 +5,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { getUserByEmail, getUserByKeycloakId, markEmailVerified, revokeTokensIssuedBefore } from '../db';
 import { users } from '../db/schema';
 import { consumePendingRecovery, issuePendingRecovery } from '../auth/pending-recovery';
-import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
+import { consumeOtpAttempt, getLatestUnexpiredOtp, isOtpLocked, otpSubjectForUser, recordOtpFailure, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
 import { requestEmailLang } from '../email/layout';
 import { notifyPasswordChanged } from '../auth/security-notice';
@@ -208,8 +208,11 @@ recovery.post(
     //    not resettable, the same rule the pending branch above applies.
     if (!user || user.deletion_state) {
       await getLatestUnexpiredOtp(db, 0, 'recovery');
+      // The same reads and writes as the daily cap does for a real account (AU-02), on a subject no account has.
+      await isOtpLocked(db, otpSubjectForUser(0), 'recovery');
       await consumeOtpAttempt(db, 0);
       await timingSafeCompare(code, DECOY_HASH, c.env.OTP_SECRET);
+      await recordOtpFailure(db, otpSubjectForUser(0), 'recovery');
       recordEvent(c, 'otp_failed'); // no actor: the caller is unauthenticated and the address is never hashed
       return invalidCode(c);
     }

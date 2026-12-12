@@ -1131,3 +1131,25 @@ describe('0033 trip covers (cover image)', () => {
     expect(await q('SELECT cover_version FROM trips')).toEqual([{ cover_version: 'c'.repeat(16) }]);
   });
 });
+
+describe('0035 otp_failures (AU-02)', () => {
+  it('creates an empty table on a populated database, and the CHECKs refuse bad rows', async () => {
+    db = await scratchDbAt('0034_pending_email_invitations');
+    await seedUser('a@example.com');
+    await db.migrateToLatest();
+    expect(await q('SELECT count(*)::int AS n FROM otp_failures')).toEqual([{ n: 0 }]);
+    await expect(q(`INSERT INTO otp_failures (subject, purpose) VALUES ('u:1', 'nope')`)).rejects.toMatchObject({ code: '23514' });
+    await expect(q(`INSERT INTO otp_failures (subject, purpose) VALUES ('', 'login')`)).rejects.toMatchObject({ code: '23514' });
+    await expect(q(`INSERT INTO otp_failures (subject, purpose, failures) VALUES ('u:1', 'login', -1)`)).rejects.toMatchObject({ code: '23514' });
+    await q(`INSERT INTO otp_failures (subject, purpose) VALUES ('u:1', 'login')`);
+    await expect(q(`INSERT INTO otp_failures (subject, purpose) VALUES ('u:1', 'login')`)).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('is idempotent: the file can run again and keeps the rows', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    await q(`INSERT INTO otp_failures (subject, purpose, failures) VALUES ('u:7', 'recovery', 3)`);
+    const file = readFileSync(new URL('./migrations/0035_otp_failures.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT failures FROM otp_failures')).toEqual([{ failures: 3 }]);
+  });
+});

@@ -715,6 +715,63 @@ describe('SV-01 / BE-01: the reset is bound to the account behind the code', () 
   });
 });
 
+describe('AU-02: cumulative cap on failed guesses per account (24 h)', () => {
+  it('after 10 failed guesses across several codes the purpose is locked: even the right code is refused', async () => {
+    const a = await account();
+    let failures = 0;
+    while (failures < 10) {
+      const code = await issue(a.email);
+      for (let i = 0; i < 4 && failures < 10; i++, failures++) expect((await confirm(a.email, wrong(code))).status).toBe(400);
+      // Spend what is left of this code so the next request issues a fresh one.
+      await sql(dbUrl, `update email_otp_codes set used_at = now() where user_id = $1 and used_at is null`, [a.userId]);
+    }
+    await sql(dbUrl, `delete from email_otp_codes where user_id = $1`, [a.userId]); // skip the hourly issue cap
+    const code = await issue(a.email);
+    const res = await confirm(a.email, code);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ success: false, error: 'invalid_code' });
+    expect(kc.passwordSets).toEqual([]);
+    const [row] = await sql<{ failures: number }>(dbUrl, `select failures from otp_failures where subject = $1 and purpose = 'recovery'`, [`u:${a.userId}`]);
+    expect(row!.failures).toBe(10);
+  });
+
+  it('a window older than 24 hours starts again: the right code works', async () => {
+    const a = await account();
+    await sql(dbUrl, `insert into otp_failures (subject, purpose, window_started_at, failures) values ($1, 'recovery', now() - interval '25 hours', 10)`, [`u:${a.userId}`]);
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(200);
+  });
+
+  it('the cap is per purpose: a locked recovery does not lock anything else', async () => {
+    const a = await account();
+    await sql(dbUrl, `insert into otp_failures (subject, purpose, failures) values ($1, 'login', 10)`, [`u:${a.userId}`]);
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(200);
+  });
+
+  it('Keycloak-only recovery has the same cap, keyed by the subject (no address stored)', async () => {
+    const email = `cap-pending-${++seq}-${process.pid}@example.test`;
+    const id = uuid();
+    kc.users.push({ id, email, enabled: true, emailVerified: false, requiredActions: [], credentials: [] });
+    await sql(dbUrl, `insert into otp_failures (subject, purpose, failures) values ($1, 'recovery', 10)`, [`k:${id}`]);
+    const code = await issue(email);
+    expect((await confirm(email, code)).status).toBe(400);
+    expect(kc.passwordSets).toEqual([]);
+    const rows = await sql<{ subject: string }>(dbUrl, `select subject from otp_failures where subject like 'k:%' and subject = $1`, [`k:${id}`]);
+    expect(rows[0]!.subject).not.toContain('@');
+  });
+
+  it('a wrong guess on a Keycloak-only challenge counts toward the cap', async () => {
+    const email = `cap-pending2-${++seq}-${process.pid}@example.test`;
+    const id = uuid();
+    kc.users.push({ id, email, enabled: true, emailVerified: false, requiredActions: [], credentials: [] });
+    const code = await issue(email);
+    expect((await confirm(email, wrong(code))).status).toBe(400);
+    const [row] = await sql<{ failures: number }>(dbUrl, `select failures from otp_failures where subject = $1`, [`k:${id}`]);
+    expect(row!.failures).toBe(1);
+  });
+});
+
 describe('password policy (enforced before Keycloak, without burning a guess)', () => {
   const email = 'policy.user@example.test';
   const cases: [string, string, string][] = [

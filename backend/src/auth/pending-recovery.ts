@@ -2,9 +2,9 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import type { Env } from '../types';
 import type { EmailLang } from '../email/layout';
-import { generateOtpCode, hashOtp, timingSafeCompare } from './otp-core';
+import { generateOtpCode, hashOtp, noteOtpFailure, timingSafeCompare } from './otp-core';
 import { sendOtpEmail } from './otp-email';
-import { OTP_TTL_MS, OTP_MAX_PER_HOUR, OTP_MAX_ATTEMPTS } from '../db/queries/otp';
+import { OTP_TTL_MS, OTP_MAX_PER_HOUR, OTP_MAX_ATTEMPTS, isOtpLocked, otpSubjectForKeycloak } from '../db/queries/otp';
 
 /** Identity and destination are obtained from Keycloak, never from anonymous claims. */
 export async function issuePendingRecovery(db: Db, env: Env, user: { id: string; email: string }, lang: EmailLang) {
@@ -46,7 +46,17 @@ export async function consumePendingRecovery(db: Db, env: Env, email: string, co
   const row = rows[0];
   // Do comparable cryptographic work for unknown/exhausted codes too.
   const matches = await timingSafeCompare(code, row?.code_hash ?? 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', env.OTP_SECRET);
-  if (!row || !matches) return null;
+  if (!row) return null;
+  // AU-02: the same daily cap as app accounts, keyed by the Keycloak subject the challenge was issued for.
+  const subject = otpSubjectForKeycloak(row.keycloak_id);
+  if (await isOtpLocked(db, subject, 'recovery')) {
+    await db.execute(sql`UPDATE pending_recovery SET used_at = now() WHERE email = ${wanted} AND used_at IS NULL`);
+    return null;
+  }
+  if (!matches) {
+    await noteOtpFailure(db, subject, 'recovery');
+    return null;
+  }
   const claimed = await db.execute(sql`UPDATE pending_recovery SET used_at = now()
     WHERE email = ${wanted} AND code_hash = ${row.code_hash} AND keycloak_id = ${row.keycloak_id}
       AND used_at IS NULL AND expires_at > now() RETURNING email`);

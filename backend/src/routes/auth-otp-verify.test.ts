@@ -31,7 +31,7 @@ interface Row {
   created_at: Date;
 }
 
-const store = vi.hoisted(() => ({ rows: [] as Row[], nextId: 1, compareCalls: 0 }));
+const store = vi.hoisted(() => ({ rows: [] as Row[], nextId: 1, compareCalls: 0, failures: new Map<string, number>() }));
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 vi.mock('../db/queries/otp', async (importOriginal) => {
@@ -64,6 +64,19 @@ vi.mock('../db/queries/otp', async (importOriginal) => {
       if (!row || row.used_at !== null) return false;
       row.used_at = new Date();
       return true;
+    }),
+    // AU-02: cumulative failure cap per subject and purpose (otp_failures,
+    // migration 0035). In-memory, one atomic step each, like the real upsert.
+    isOtpLocked: vi.fn(async (_db: unknown, subject: string, purpose: string) => {
+      await tick();
+      return (store.failures.get(`${subject}|${purpose}`) ?? 0) >= actual.OTP_MAX_FAILURES_PER_DAY;
+    }),
+    recordOtpFailure: vi.fn(async (_db: unknown, subject: string, purpose: string) => {
+      await tick();
+      const key = `${subject}|${purpose}`;
+      const n = (store.failures.get(key) ?? 0) + 1;
+      store.failures.set(key, n);
+      return n;
     }),
     // Mirrors otp_issue() (migration 0009): one atomic step — no tick
     // between the checks and the insert, as the advisory lock guarantees.
@@ -151,6 +164,7 @@ function tally(results: { status: number; error?: string }[]) {
 beforeEach(() => {
   store.rows = [];
   store.nextId = 1;
+  store.failures.clear();
   vi.mocked(consumeOtpAttempt).mockClear();
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
 });
@@ -306,5 +320,24 @@ describe('OTP request cap + verify attempts combined (BUG-16 × SEC-07)', () => 
     expect(((await res.json()) as { error: string }).error).toBe('otp_pending');
     const rest = await Promise.all(Array.from({ length: 10 }, (_, i) => verify(WRONG(i + 10))));
     expect(tally(rest)).toEqual({ invalid_code: 2, max_attempts: 8 });
+  });
+});
+
+describe('POST /api/auth/otp-verify — cumulative cap (AU-02)', () => {
+  it('10 failed guesses across two codes lock the purpose: a fresh correct code is refused', async () => {
+    for (let round = 0; round < 2; round++) {
+      await seedOtp();
+      for (let i = 0; i < 5; i++) await verify(WRONG(round * 10 + i));
+    }
+    expect(store.failures.get('u:1|login')).toBe(10);
+    const row = await seedOtp();
+    expect(await verify(CORRECT)).toEqual({ status: 429, error: 'max_attempts' });
+    expect(row.used_at).not.toBeNull();
+  });
+
+  it('9 failures still let the right code through', async () => {
+    store.failures.set('u:1|login', 9);
+    await seedOtp();
+    expect(await verify(CORRECT)).toEqual({ status: 200, error: undefined });
   });
 });

@@ -191,3 +191,45 @@ export async function markOtpUsedIfUnused(db: Db, otpId: number): Promise<boolea
     .returning({ id: emailOtpCodes.id });
   return rows.length > 0;
 }
+
+// ---------------------------------------------------------------------------
+// Cumulative failure cap (AU-02, migration 0035)
+//
+// Per code there are 5 guesses and per hour 5 codes, which left ~600 guesses a day for one account. Failed guesses
+// are now also counted per account subject and purpose over a rolling 24-hour window; at the cap the purpose is
+// locked until the window ends, whatever code is pending. NIST SP 800-63B 5.2.2 asks for a per-account limit on
+// consecutive failures; 10 a day keeps a typo-prone person well inside it and cuts the guess budget 60-fold.
+// Subjects: `u:<users.id>` for app accounts, `k:<keycloak id>` for Keycloak-only recovery (no address is stored).
+// ---------------------------------------------------------------------------
+
+export const OTP_MAX_FAILURES_PER_DAY = 10;
+export const OTP_FAILURE_WINDOW_HOURS = 24;
+
+export const otpSubjectForUser = (userId: number): string => `u:${userId}`;
+export const otpSubjectForKeycloak = (keycloakId: string): string => `k:${keycloakId}`;
+
+/** True while `subject` has used up its failed guesses for `purpose` in the current window. */
+export async function isOtpLocked(db: Db, subject: string, purpose: OtpPurpose): Promise<boolean> {
+  const { rows } = await db.execute<{ locked: boolean }>(sql`
+    SELECT (failures >= ${OTP_MAX_FAILURES_PER_DAY}
+            AND window_started_at > now() - ${OTP_FAILURE_WINDOW_HOURS} * interval '1 hour') AS locked
+      FROM otp_failures WHERE subject = ${subject} AND purpose = ${purpose}`);
+  return rows[0]?.locked === true;
+}
+
+/**
+ * Count one failed guess (atomic upsert; a window older than 24 hours starts again at 1).
+ * Returns the failures in the current window.
+ */
+export async function recordOtpFailure(db: Db, subject: string, purpose: OtpPurpose): Promise<number> {
+  const { rows } = await db.execute<{ failures: number }>(sql`
+    INSERT INTO otp_failures (subject, purpose, window_started_at, failures)
+    VALUES (${subject}, ${purpose}, now(), 1)
+    ON CONFLICT (subject, purpose) DO UPDATE SET
+      failures = CASE WHEN otp_failures.window_started_at <= now() - ${OTP_FAILURE_WINDOW_HOURS} * interval '1 hour'
+                      THEN 1 ELSE otp_failures.failures + 1 END,
+      window_started_at = CASE WHEN otp_failures.window_started_at <= now() - ${OTP_FAILURE_WINDOW_HOURS} * interval '1 hour'
+                      THEN now() ELSE otp_failures.window_started_at END
+    RETURNING failures`);
+  return Number(rows[0]?.failures ?? 0);
+}
