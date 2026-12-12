@@ -8,6 +8,10 @@
 #   1. already present locally            -> nothing to do;
 #   2. tarball in $DOCKER_IMAGE_CACHE_DIR -> docker load (a restored actions/cache entry);
 #   3. docker pull, retried with exponential backoff, then saved to the cache dir.
+# An image pinned by digest (name:tag@sha256:...) counts as present, in 1 and 2, only when one of
+# its local RepoDigests is that digest (audit 2026-12-12 OPS-03): a job that retagged something
+# else under the same name on a persistent runner is pulled over, not reused. Pinned images
+# skip the mirror fallback (a retag from a mirror would not carry the pinned digest).
 # Callers then start the image with `docker run --pull never`, so no hidden second pull
 # happens (and gets rate-limited) at first use.
 #
@@ -87,6 +91,16 @@ try_pull() { # <reference> <attempts>
   done
 }
 
+# 0 when the image is not pinned, or when a local RepoDigest of it is the pinned digest.
+digest_ok() { # <image>
+  case "$1" in *@sha256:*) ;; *) return 0 ;; esac
+  local want="@${1##*@}" d
+  while IFS= read -r d; do
+    [ "${d##*@}" = "${want#@}" ] && return 0
+  done < <(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null)
+  return 1
+}
+
 save_cache() { # <image> <file>
   [ -n "$CACHE_DIR" ] || return 0
   { mkdir -p "$CACHE_DIR" && docker save -o "$2" "$1" >/dev/null 2>&1; } \
@@ -96,13 +110,16 @@ save_cache() { # <image> <file>
 pull_one() { # <image>
   local image="$1" file="" rc mirror
   if docker image inspect "$image" >/dev/null 2>&1; then
-    log "$image already present"
-    return 0
+    if digest_ok "$image"; then
+      case "$image" in *@sha256:*) log "$image already present, digest verified" ;; *) log "$image already present" ;; esac
+      return 0
+    fi
+    log "$image: present locally but no RepoDigest matches the pinned digest; pulling it again"
   fi
   if [ -n "$CACHE_DIR" ]; then
     file="$(cache_file "$image")"
     if [ -f "$file" ]; then
-      if docker load -i "$file" >/dev/null 2>&1 && docker image inspect "$image" >/dev/null 2>&1; then
+      if docker load -i "$file" >/dev/null 2>&1 && docker image inspect "$image" >/dev/null 2>&1 && digest_ok "$image"; then
         log "$image loaded from cache"
         return 0
       fi
@@ -116,6 +133,7 @@ pull_one() { # <image>
     return 0
   fi
   [ "$rc" -eq 1 ] || return 1
+  case "$image" in *@sha256:*) log "$image: pinned by digest, no mirror fallback"; return 1 ;; esac
   while IFS= read -r mirror; do
     [ -n "$mirror" ] || continue
     log "$image: trying the mirror $mirror"
