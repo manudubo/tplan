@@ -248,6 +248,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateDestinationSchema,
     idempotent: true,
     ok: [created('The new destination.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   { method: 'patch', path: DEST, ifMatch: 'required', etag: true, summary: 'Change a destination.', tag: STRUCTURE, body: UpdateDestinationSchema },
   { method: 'delete', path: DEST, ifMatch: 'required', summary: 'Delete a destination.', tag: STRUCTURE },
@@ -260,6 +261,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateDaySchema,
     idempotent: true,
     ok: [created('The new day.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   { method: 'patch', path: DAY, ifMatch: 'required', etag: true, summary: 'Change a day.', tag: STRUCTURE, body: UpdateDaySchema },
   { method: 'delete', path: DAY, ifMatch: 'required', summary: 'Delete a day.', tag: STRUCTURE },
@@ -272,6 +274,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateActivitySchema,
     idempotent: true,
     ok: [created('The new activity.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   {
     method: 'post',
