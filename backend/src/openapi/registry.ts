@@ -306,6 +306,8 @@ export const ROUTES: readonly RouteDoc[] = [
     tag: STRUCTURE,
     body: ReorderActivitiesSchema,
     problems: { 400: ['invalid_order'] },
+    statusV2:
+      'An ordered_ids that is not the places of the day is 409 ordering_mismatch, and one that names a place twice is 422 invalid_order with an issue, instead of 400 invalid_order (point 6).',
   },
   { method: 'patch', path: `${DAY}/activities/{actId}`, ifMatch: 'required', etag: true, summary: 'Change an activity.', tag: STRUCTURE, body: UpdateActivitySchema },
   { method: 'delete', path: `${DAY}/activities/{actId}`, ifMatch: 'required', summary: 'Delete an activity.', tag: STRUCTURE },

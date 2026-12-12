@@ -7051,7 +7051,7 @@
         "tags": [
           "Itinerary"
         ],
-        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7). An ordered_ids that is not the places of the day is 409 ordering_mismatch, and one that names a place twice is 422 invalid_order with an issue, instead of 400 invalid_order (point 6).",
         "parameters": [
           {
             "name": "tripId",
