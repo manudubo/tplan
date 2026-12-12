@@ -28,8 +28,9 @@ import {
 import { parseId } from '../validation/ids';
 import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
+import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
 import { refuseIfMatch } from './preconditions';
+import { problem, problemBody } from '../http/problem';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -43,36 +44,31 @@ const budgetRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
 const writeLimit = rateLimit(POLICIES.budgetWritePerUser);
 
-const notFound = (c: Ctx, what: string) => {
-  const response: ApiResponse<never> = { success: false, error: `${what} not found` };
-  return c.json(response, 404);
-};
+const notFound = (c: Ctx, what: string) => problem(c, 404, 'not_found', { error: `${what} not found` });
 
-const invalidBody = (path: string, code: RuleCode, message: string, params?: IssueParams) => ({
-  success: false,
+const invalidOptions = (path: string, code: RuleCode, message: string, params?: IssueParams) => ({
   error: 'Validation failed',
-  code: 'validation_error',
-  issues: [apiIssue(path, code, message, params)],
+  extensions: { issues: [apiIssue(path, code, message, params)] },
 });
 
+/** A 422 body for a create's answer (sent by sendCreateResult, never stored). */
+const invalidBody = (c: Ctx, path: string, code: RuleCode, message: string, params?: IssueParams) =>
+  problemBody(422, 'validation_error', invalidOptions(path, code, message, params), c.req.path);
+
 const invalid = (c: Ctx, path: string, code: RuleCode, message: string, params?: IssueParams) =>
-  c.json(invalidBody(path, code, message, params), 422);
+  problem(c, 422, 'validation_error', invalidOptions(path, code, message, params));
 
 /** The trip id when the caller owns that trip; otherwise the response to return. */
 async function ownedTrip(c: Ctx): Promise<number | Response> {
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   const access = await resolveTrip(c.get('db'), tripId, c.get('dbUserId'), 'owner_data');
   if ('error' in access) {
     // A collaborator knows the trip exists: 403. Anyone else cannot tell it from a missing one (SEC-22).
     if (access.error === 'forbidden') {
-      return c.json(
-        { success: false, error: 'Your role on this trip does not allow this', code: 'insufficient_role', role: access.role },
-        403,
-      );
+      return problem(c, 403, 'insufficient_role', { error: 'Your role on this trip does not allow this', extensions: { role: access.role } });
     }
     return notFound(c, 'Trip');
   }
@@ -83,8 +79,7 @@ async function ownedTrip(c: Ctx): Promise<number | Response> {
 function expenseId(c: Ctx): number | Response {
   const id = parseId(c.req.param('expenseId'));
   if (isNaN(id)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid expense id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid expense id' });
   }
   return id;
 }
@@ -165,10 +160,10 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   const body = c.req.valid('json');
   const create = async (handle: Db): Promise<{ status: number; body: unknown }> => {
     if ((await countExpenses(handle, tripId)) >= MAX_EXPENSES_PER_TRIP) {
-      return { status: 422, body: invalidBody('', 'too_many_expenses', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`, { maximum: MAX_EXPENSES_PER_TRIP }) };
+      return { status: 422, body: invalidBody(c, '', 'too_many_expenses', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`, { maximum: MAX_EXPENSES_PER_TRIP }) };
     }
     if (body.transit_id != null && !(await getTransit(handle, tripId, body.transit_id))) {
-      return { status: 422, body: invalidBody('transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
+      return { status: 422, body: invalidBody(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip') };
     }
     const response: ApiResponse = { success: true, data: await createExpense(handle, tripId, body) };
     return { status: 201, body: response };
@@ -178,7 +173,7 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   if (key.kind === 'invalid') return invalidKeyResponse(c);
   if (key.kind === 'key') return respondIdempotent(c, db, c.get('dbUserId'), key.value, body, create);
   const result = await create(db);
-  return c.json(result.body as object, result.status as 201 | 422);
+  return sendCreateResult(c, result);
 });
 
 /** PATCH /api/trips/:tripId/expenses/:expenseId */

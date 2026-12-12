@@ -11,6 +11,7 @@
 import app from '../index';
 import type { Env } from '../types';
 import { testEnv, testPool } from './db';
+import { isProblemPath, problemViolations } from './problem';
 
 export interface CallResult {
   status: number;
@@ -49,6 +50,12 @@ export async function call(
     parsed = JSON.parse(text) as Record<string, unknown>;
   } catch {
     parsed = { raw: text };
+  }
+  // Every error of every route test is checked against the error contract (RFC 9457 phase 0, docs/api/README.md):
+  // a route that answers an error without problem() fails the test that reaches it.
+  if (res.status >= 400 && isProblemPath(path)) {
+    const wrong = problemViolations(res.status, res.headers, parsed);
+    if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
   }
   return { status: res.status, body: parsed };
 }

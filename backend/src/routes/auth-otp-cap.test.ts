@@ -67,7 +67,9 @@ describe('POST /api/auth/otp-request — hourly cap (BUG-16)', () => {
 
     const res = await app.request('/api/auth/otp-request', { method: 'POST' }, mockEnv);
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ success: false, error: 'otp_rate_limited', retryAfter: 600 });
+    expect(await res.json()).toMatchObject({ success: false, error: 'otp_rate_limited', code: 'otp_rate_limited', retryAfter: 600 });
+    // BE-08 point 3: the wait is also the Retry-After header, as on every other 429.
+    expect(res.headers.get('retry-after')).toBe('600');
     expect(fetch).not.toHaveBeenCalled(); // no email for a refused request
   });
 
@@ -76,7 +78,8 @@ describe('POST /api/auth/otp-request — hourly cap (BUG-16)', () => {
 
     const res = await app.request('/api/auth/otp-request', { method: 'POST' }, mockEnv);
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ success: false, error: 'otp_pending', retryAfter: 321 });
+    expect(await res.json()).toMatchObject({ success: false, error: 'otp_pending', code: 'otp_pending', retryAfter: 321 });
+    expect(res.headers.get('retry-after')).toBe('321');
     expect(fetch).not.toHaveBeenCalled();
   });
 

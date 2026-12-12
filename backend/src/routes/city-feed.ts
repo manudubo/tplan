@@ -8,6 +8,7 @@ import { isDevelopment } from '../config/environment';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
 import { UPSTREAM_UNAVAILABLE, userAgent } from './geocode';
+import { problem } from '../http/problem';
 
 /**
  * GET /api/city-feed?kind=news|events&city=…&country=…&lang=…
@@ -326,7 +327,7 @@ cityFeed.use('*', rateLimit(POLICIES.cityFeedPerIp), authMiddleware, dbMiddlewar
 
 cityFeed.get('/', async (c) => {
   const params = parseParams({ kind: c.req.query('kind'), city: c.req.query('city'), country: c.req.query('country'), lang: c.req.query('lang') });
-  if ('error' in params) return c.json({ success: false, error: params.error }, 400);
+  if ('error' in params) return problem(c, 400, params.error);
 
   const key = [params.city, params.country, params.kind, params.lang].map((s) => s.toLowerCase()).join('|');
   const hit = cache.get(key);
@@ -340,7 +341,7 @@ cityFeed.get('/', async (c) => {
   const items = await fetchItems(params, c.env);
   if (!items) {
     c.header('Cache-Control', 'no-store');
-    return c.json({ success: false, error: 'feed_unavailable', code: UPSTREAM_UNAVAILABLE }, 502);
+    return problem(c, 502, UPSTREAM_UNAVAILABLE, { error: 'feed_unavailable' });
   }
 
   cache.set(key, { at: clock(), items });

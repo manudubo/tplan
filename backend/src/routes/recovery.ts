@@ -15,6 +15,7 @@ import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/sche
 import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * Account recovery for passkey-only users on a device without passkey
@@ -52,8 +53,7 @@ recovery.use('*', dbMiddleware);
 /** Sent when recovery is switched off or Keycloak cannot be used right now. */
 function tryAgainLater(c: Context) {
   c.header('Cache-Control', 'no-store');
-  const body: ApiResponse<never> = { success: false, error: 'try_again_later', code: 'service_unavailable' };
-  return c.json(body, 503);
+  return problem(c, 503, 'service_unavailable', { error: 'try_again_later' });
 }
 
 // ---------------------------------------------------------------------------
@@ -146,8 +146,7 @@ const DECOY_HASH = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 const invalidCode = (c: Context) => {
   c.header('Cache-Control', 'no-store');
-  const body: ApiResponse<never> = { success: false, error: 'invalid_code' };
-  return c.json(body, 400);
+  return problem(c, 400, 'invalid_code');
 };
 
 /** IDP-01: RECOVERY_PASSKEY_POLICY=password restores the old behaviour; anything else re-enrols a passkey. */
@@ -179,10 +178,10 @@ recovery.post(
     const { email, code, new_password: password } = c.req.valid('json');
 
     // 1. Password policy: no account, no state, no Keycloak.
-    const problem = passwordProblem(password, email);
-    if (problem) {
+    const weakness = passwordProblem(password, email);
+    if (weakness) {
       c.header('Cache-Control', 'no-store');
-      return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: problem }, 422);
+      return problem(c, 422, 'weak_password', { extensions: { reason: weakness } });
     }
 
     if (!recoveryClientConfig(c.env)) {
@@ -217,7 +216,7 @@ recovery.post(
         if (!(err instanceof KeycloakAdminError)) throw err;
         if (err.kind === 'user_not_found' || err.kind === 'ambiguous') return invalidCode(c);
         if (err.kind === 'rejected') {
-          return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: 'rejected' }, 422);
+          return problem(c, 422, 'weak_password', { extensions: { reason: 'rejected' } });
         }
         return tryAgainLater(c);
       }
@@ -267,13 +266,12 @@ recovery.post(
       if (err.kind === 'user_not_found' || err.kind === 'ambiguous') {
         // The code is spent: retrying cannot help. Operator-visible in the log.
         log.error('recovery.account_not_resettable', { request_id: c.get('requestId'), kind: err.kind });
-        const body: ApiResponse<never> = { success: false, error: 'recovery_unavailable', code: 'recovery_unavailable' };
-        return c.json(body, 422);
+        return problem(c, 422, 'recovery_unavailable');
       }
       // The failure was not the user's: give the code back so they can retry.
       await releaseOtp(db, check.otpId).catch(() => {});
       if (err.kind === 'rejected') {
-        return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: 'rejected' }, 422);
+        return problem(c, 422, 'weak_password', { extensions: { reason: 'rejected' } });
       }
       return tryAgainLater(c);
     }

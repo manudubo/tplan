@@ -7,6 +7,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { isDevelopment } from '../config/environment';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * GET /api/geocode?q=… — Nominatim proxy (SEC-18).
@@ -212,19 +213,19 @@ geocode.use('*', rateLimit(POLICIES.geocodePerIp), authMiddleware, dbMiddleware,
 
 geocode.get('/', async (c) => {
   const q = normaliseQuery(c.req.query('q'));
-  if (!q) return c.json({ success: false, error: 'invalid_query' }, 400);
+  if (!q) return problem(c, 400, 'invalid_query');
 
   const countrycodes = normaliseCountrycodes(c.req.query('countrycodes'));
-  if (countrycodes === null) return c.json({ success: false, error: 'invalid_countrycodes' }, 400);
+  if (countrycodes === null) return problem(c, 400, 'invalid_countrycodes');
   const viewbox = normaliseViewbox(c.req.query('viewbox'));
-  if (viewbox === null) return c.json({ success: false, error: 'invalid_viewbox' }, 400);
+  if (viewbox === null) return problem(c, 400, 'invalid_viewbox');
   const bounded = viewbox !== '' && c.req.query('bounded') === '1';
 
   const contact = c.env.NOMINATIM_CONTACT?.trim() || (isDevelopment(c.env) ? 'development@localhost' : '');
   const upstream = upstreamUrl(c.env);
   if (!contact || !upstream) {
     log.error('geocode.not_configured', { missing: !contact ? 'NOMINATIM_CONTACT' : 'NOMINATIM_URL (https)' });
-    return c.json({ success: false, error: 'geocoder_not_configured' }, 503);
+    return problem(c, 503, 'geocoder_not_configured');
   }
 
   const lang = acceptLanguage(c.req.header('accept-language'));
@@ -238,8 +239,7 @@ geocode.get('/', async (c) => {
   }
 
   if (!(await takeUpstreamSlot())) {
-    c.header('Retry-After', '5');
-    return c.json({ success: false, error: 'geocoder_busy' }, 429);
+    return problem(c, 429, 'geocoder_busy', { retryAfter: 5 });
   }
 
   const url = new URL(upstream.href);
@@ -267,7 +267,7 @@ geocode.get('/', async (c) => {
   } catch (err) {
     log.warn('geocode.upstream_error', { error: err });
   }
-  if (!results) return c.json({ success: false, error: 'geocoder_unavailable', code: UPSTREAM_UNAVAILABLE }, 502);
+  if (!results) return problem(c, 502, UPSTREAM_UNAVAILABLE, { error: 'geocoder_unavailable' });
 
   cache.set(key, { at: clock(), results });
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);

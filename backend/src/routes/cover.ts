@@ -14,6 +14,7 @@ import {
   type CoverProblem,
 } from '../validation/cover-image';
 import { parseId } from '../validation/ids';
+import { problem } from '../http/problem';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -41,7 +42,7 @@ const PROBLEM_TEXT: Record<CoverProblem, { status: 400 | 413 | 415 | 422; error:
 };
 
 const tooLarge = (c: Ctx) =>
-  c.json({ success: false, error: PROBLEM_TEXT.too_large.error, code: 'cover_too_large', max_bytes: COVER_MAX_BYTES }, 413);
+  problem(c, 413, 'cover_too_large', { error: PROBLEM_TEXT.too_large.error, extensions: { max_bytes: COVER_MAX_BYTES } });
 
 /** The headers every cover answer carries: a fixed image type that no client may reinterpret, in no page, on its own. */
 export function coverHeaders(cover: StoredCover): Record<string, string> {
@@ -81,20 +82,16 @@ export const PUBLIC_COVER_CACHE = { versioned: 'public, max-age=86400', unversio
 function tripIdOf(c: Ctx): number | Response {
   const id = parseId(c.req.param('tripId'));
   if (isNaN(id)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   return id;
 }
 
 function denied(c: Ctx, result: { error: 'not_found' } | { error: 'forbidden'; role: string }): Response {
   if (result.error === 'forbidden') {
-    return c.json(
-      { success: false, error: 'Your role on this trip does not allow this', code: 'insufficient_role', role: result.role },
-      403,
-    );
+    return problem(c, 403, 'insufficient_role', { error: 'Your role on this trip does not allow this', extensions: { role: result.role } });
   }
-  return c.json({ success: false, error: 'Trip not found' }, 404);
+  return problem(c, 404, 'not_found', { error: 'Trip not found' });
 }
 
 coverRoute.put(
@@ -116,20 +113,17 @@ coverRoute.put(
     if (!checked.ok) {
       if (checked.problem === 'too_large') return tooLarge(c);
       const { status, error } = PROBLEM_TEXT[checked.problem];
-      return c.json({ success: false, error, code: `cover_${checked.problem}` }, status);
+      return problem(c, status, `cover_${checked.problem}`, { error });
     }
 
     // The owner's whole collection is capped, not only one picture: unbounded growth of the database is the cost to bound.
     if ((await coverBytesUsedBy(db, userId, tripId)) + bytes.length > COVER_QUOTA_BYTES) {
-      return c.json(
-        { success: false, error: 'You have reached the space for cover pictures. Remove the cover of another trip first.', code: 'cover_quota_exceeded' },
-        413,
-      );
+      return problem(c, 413, 'cover_quota_exceeded', { error: 'You have reached the space for cover pictures. Remove the cover of another trip first.' });
     }
 
     const version = await coverVersion(bytes);
     const saved = await putCover(db, tripId, { ...checked, bytes, version });
-    if (!saved) return c.json({ success: false, error: 'Trip not found' }, 404);
+    if (!saved) return problem(c, 404, 'not_found', { error: 'Trip not found' });
     const response: ApiResponse<{ cover_version: string; cover_image_url: null; bytes: number }> = {
       success: true,
       data: { cover_version: saved, cover_image_url: null, bytes: bytes.length },
@@ -145,7 +139,7 @@ coverRoute.get('/cover', async (c) => {
   const access = await resolveTrip(db, tripId, c.get('dbUserId'), 'read');
   if ('error' in access) return denied(c, access);
   const cover = await getCover(db, tripId);
-  if (!cover) return c.json({ success: false, error: 'This trip has no uploaded cover', code: 'no_cover' }, 404);
+  if (!cover) return problem(c, 404, 'no_cover', { error: 'This trip has no uploaded cover' });
   return coverResponse(c, cover, PRIVATE_COVER_CACHE);
 });
 
@@ -155,7 +149,7 @@ coverRoute.delete('/cover', rateLimit(POLICIES.coverWritePerUser), async (c) => 
   if (tripId instanceof Response) return tripId;
   const access = await resolveTrip(db, tripId, c.get('dbUserId'), 'edit_trip');
   if ('error' in access) return denied(c, access);
-  if (!(await removeCover(db, tripId))) return c.json({ success: false, error: 'Trip not found' }, 404);
+  if (!(await removeCover(db, tripId))) return problem(c, 404, 'not_found', { error: 'Trip not found' });
   const response: ApiResponse<never> = { success: true, message: 'Cover removed' };
   return c.json(response);
 });

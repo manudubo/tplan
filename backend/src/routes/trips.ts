@@ -103,6 +103,7 @@ import budgetRoute from './budget';
 import coverRoute from './cover';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
+import { problem } from '../http/problem';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -139,12 +140,9 @@ tripsRoute.route('/:tripId', calendarLinkRoute);
 /** The response for a failed ownership check: 404 for no access (SEC-22), 403 for a role that is not enough. */
 function denied(c: Context, result: OwnershipError, notFound: string) {
   if (result.error === 'forbidden') {
-    return c.json(
-      { success: false, error: 'Your role on this trip does not allow this', code: 'insufficient_role', role: result.role },
-      403,
-    );
+    return problem(c, 403, 'insufficient_role', { error: 'Your role on this trip does not allow this', extensions: { role: result.role } });
   }
-  return c.json({ success: false, error: notFound }, 404);
+  return problem(c, 404, 'not_found', { error: notFound });
 }
 
 // ===========================================================================
@@ -196,7 +194,7 @@ tripsRoute.post(
   rateLimit(POLICIES.tripImportPerUser),
   bodyLimit({
     maxSize: IMPORT_MAX_BODY_BYTES,
-    onError: (c) => c.json({ success: false, error: 'Payload too large' }, 413),
+    onError: (c) => problem(c, 413, 'payload_too_large', { error: 'Payload too large' }),
   }),
   zValidator('json', ImportTripSchema),
   async (c) => {
@@ -241,21 +239,16 @@ tripsRoute.get('/invitations', async (c) => {
 tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
   if (isNaN(invitationId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   const accepted = await acceptInvitation(c.get('db'), invitationId, c.get('dbUserId'));
   if (!accepted) {
     // The caller's OWN invitation whose time ran out is told apart from "not found" (410): they already know
     // it exists, and it tells them to ask for it again. Anyone else's id, or none, stays a plain 404.
     if (await isOwnInvitationExpired(c.get('db'), invitationId, c.get('dbUserId'))) {
-      return c.json(
-        { success: false, error: 'This invitation has expired. Ask the owner to send it again.', code: 'invitation_expired' },
-        410,
-      );
+      return problem(c, 410, 'invitation_expired', { error: 'This invitation has expired. Ask the owner to send it again.' });
     }
-    const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Invitation not found' });
   }
   notifyAccepted(c, c.get('db'), { collaboratorId: invitationId });
   const response: ApiResponse<typeof accepted> = { success: true, data: accepted };
@@ -265,12 +258,10 @@ tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
 tripsRoute.post('/invitations/:invitationId/decline', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
   if (isNaN(invitationId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   if (!(await declineInvitation(c.get('db'), invitationId, c.get('dbUserId')))) {
-    const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Invitation not found' });
   }
   const response: ApiResponse<never> = { success: true, message: 'Invitation declined' };
   return c.json(response);
@@ -307,12 +298,10 @@ tripsRoute.put('/invitations/settings', zValidator('json', InvitationSettingsSch
 tripsRoute.post('/invitations/:invitationId/block', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
   if (isNaN(invitationId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   if (!(await blockInviterOf(c.get('db'), invitationId, c.get('dbUserId')))) {
-    const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Invitation not found' });
   }
   const response: ApiResponse<never> = { success: true, message: 'Invitations from this owner are blocked' };
   return c.json(response);
@@ -322,12 +311,10 @@ tripsRoute.post('/invitations/:invitationId/block', async (c) => {
 tripsRoute.delete('/invitations/blocks/:blockId', async (c) => {
   const blockId = parseId(c.req.param('blockId'));
   if (isNaN(blockId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   if (!(await unblockOwner(c.get('db'), blockId, c.get('dbUserId')))) {
-    const response: ApiResponse<never> = { success: false, error: 'Block not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Block not found' });
   }
   const response: ApiResponse<never> = { success: true, message: 'Block removed' };
   return c.json(response);
@@ -354,20 +341,15 @@ tripsRoute.get('/transfers', async (c) => {
 tripsRoute.post('/transfers/:tripId/accept', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   const db = c.get('db');
   const userId = c.get('dbUserId');
   if (!(await acceptTransfer(db, tripId, userId))) {
     if (await isOwnTransferExpired(db, tripId, userId)) {
-      return c.json(
-        { success: false, error: 'This offer has expired. Ask the owner to make it again.', code: 'transfer_expired' },
-        410,
-      );
+      return problem(c, 410, 'transfer_expired', { error: 'This offer has expired. Ask the owner to make it again.' });
     }
-    const response: ApiResponse<never> = { success: false, error: 'Offer not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Offer not found' });
   }
   const response: ApiResponse<{ trip_id: number }> = { success: true, data: { trip_id: tripId } };
   return c.json(response);
@@ -376,12 +358,10 @@ tripsRoute.post('/transfers/:tripId/accept', async (c) => {
 tripsRoute.post('/transfers/:tripId/decline', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   if (!(await declineTransfer(c.get('db'), tripId, c.get('dbUserId')))) {
-    const response: ApiResponse<never> = { success: false, error: 'Offer not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Offer not found' });
   }
   const response: ApiResponse<never> = { success: true, message: 'Offer declined' };
   return c.json(response);
@@ -398,14 +378,12 @@ tripsRoute.get('/:tripId', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   const trip = await getTripById(db, tripId, userId);
   if (!trip) {
-    const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Trip not found' });
   }
   // A collaborator is told whose trip it is (the same display name the people list shows them), so the read-only
   // note can name the owner. The owner needs no such line.
@@ -433,8 +411,7 @@ tripsRoute.patch(
     const body = c.req.valid('json');
 
     if (isNaN(tripId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
     }
 
     // Visibility needs `share`, every other field `edit_trip`; a body that mixes them needs both.
@@ -450,8 +427,7 @@ tripsRoute.patch(
     const wasPublic = body.is_public === true ? await getTripIsPublic(db, tripId, userId) : undefined;
     const updated = await updateTrip(db, tripId, userId, body);
     if (!updated) {
-      const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Trip not found' });
     }
     if (wasPublic === false) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -471,8 +447,7 @@ tripsRoute.post('/:tripId/share/revoke', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   // Same rule as turning sharing on: `share` is an owner action (a member gets 403 insufficient_role).
@@ -481,8 +456,7 @@ tripsRoute.post('/:tripId/share/revoke', async (c) => {
 
   const updated = await revokeTripShare(db, tripId, userId);
   if (!updated) {
-    const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Trip not found' });
   }
   const response: ApiResponse<typeof updated> = { success: true, data: updated };
   return c.json(response);
@@ -498,8 +472,7 @@ tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
   const tripId = parseId(c.req.param('tripId'));
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   // Owner only: a collaborator who tries gets 403, anyone without a role 404.
@@ -526,8 +499,7 @@ tripsRoute.get('/:tripId/destinations', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   // SEC-22: a foreign trip is reported exactly like a missing one.
@@ -553,8 +525,7 @@ tripsRoute.post(
     const body = c.req.valid('json');
 
     if (isNaN(tripId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
     }
 
     const access = await resolveTrip(db, tripId, userId, 'edit_content');
@@ -598,8 +569,7 @@ tripsRoute.patch(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
@@ -613,8 +583,7 @@ tripsRoute.patch(
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
-      const response: ApiResponse<never> = { success: false, error: 'Destination not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Destination not found' });
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -635,8 +604,7 @@ tripsRoute.delete(
     const destId = parseId(c.req.param('destId'));
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
@@ -669,8 +637,7 @@ tripsRoute.get(
     const destId = parseId(c.req.param('destId'));
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'read');
@@ -697,8 +664,7 @@ tripsRoute.post(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
@@ -737,8 +703,7 @@ tripsRoute.patch(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
@@ -752,8 +717,7 @@ tripsRoute.patch(
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
-      const response: ApiResponse<never> = { success: false, error: 'Day not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Day not found' });
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -775,8 +739,7 @@ tripsRoute.delete(
     const dayId = parseId(c.req.param('dayId'));
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
@@ -809,8 +772,7 @@ tripsRoute.get(
     const dayId = parseId(c.req.param('dayId'));
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'read');
@@ -838,8 +800,7 @@ tripsRoute.post(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
@@ -879,8 +840,7 @@ tripsRoute.patch(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId) || isNaN(actId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
@@ -894,8 +854,7 @@ tripsRoute.patch(
       // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
       if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
-      const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Activity not found' });
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -918,8 +877,7 @@ tripsRoute.delete(
     const actId = parseId(c.req.param('actId'));
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId) || isNaN(actId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
@@ -951,8 +909,7 @@ tripsRoute.post(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     try {
@@ -968,8 +925,7 @@ tripsRoute.post(
       return c.json(response);
     } catch (err) {
       if (err instanceof InvalidActivityOrderError) {
-        const response: ApiResponse<never> = { success: false, error: err.message };
-        return c.json(response, 400);
+        return problem(c, 400, 'invalid_order', { error: err.message });
       }
       throw err; // M-09: logged by the global onError handler
     }
@@ -995,8 +951,7 @@ tripsRoute.post(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId) || isNaN(actId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const source = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
@@ -1009,15 +964,7 @@ tripsRoute.post(
 
     if (body.target_day_id === dayId) {
       // Within a day the order is changed by /reorder; a move must change the day.
-      return c.json(
-        {
-          success: false,
-          error: 'Validation failed',
-          code: 'validation_error',
-          issues: [apiIssue('target_day_id', 'same_day', 'Must be a different day than the current one')],
-        },
-        422,
-      );
+      return problem(c, 422, 'validation_error', { error: 'Validation failed', extensions: { issues: [apiIssue('target_day_id', 'same_day', 'Must be a different day than the current one')] } });
     }
 
     const target = await resolveTripDay(db, tripId, body.target_day_id, userId, 'edit_content');
@@ -1033,8 +980,7 @@ tripsRoute.post(
     if (!moved && pre.expected !== null) return staleTripResponse(c);
     if (!moved) {
       // Deleted or moved by a concurrent request between the check and the write.
-      const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Activity not found' });
     }
     const response: ApiResponse<typeof moved> = { success: true, data: moved };
     return c.json(response);
@@ -1058,8 +1004,7 @@ tripsRoute.get(
     const destId = parseId(c.req.param('destId'));
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'read');
@@ -1075,8 +1020,7 @@ tripsRoute.get(
       // Distinguishable from the SEC-22 "Destination not found" 404 so the
       // editor can show an empty form only here (review N1). Safe: this
       // branch is reached only for a destination the caller owns.
-      const response: ApiResponse<never> = { success: false, error: 'Hotel not found', code: 'hotel_not_found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'hotel_not_found', { error: 'Hotel not found' });
     }
 
     const response: ApiResponse<typeof hotelRows[0]> = { success: true, data: hotelRows[0] };
@@ -1099,8 +1043,7 @@ tripsRoute.put(
     const body = c.req.valid('json');
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
@@ -1136,8 +1079,7 @@ tripsRoute.delete(
     const destId = parseId(c.req.param('destId'));
 
     if (isNaN(tripId) || isNaN(destId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
@@ -1174,13 +1116,8 @@ const TRANSIT_NOT_FOUND = 'Transit not found';
 const withoutReference = withoutOwnerFields;
 
 /** 422 in the validation-error shape, so the editor can show it next to the field. */
-function transitInvalid(path: string, code: RuleCode, message: string, params?: IssueParams) {
-  return {
-    success: false as const,
-    error: 'Validation failed',
-    code: 'validation_error' as const,
-    issues: [apiIssue(path, code, message, params)],
-  };
+function transitInvalid(c: Context, path: string, code: RuleCode, message: string, params?: IssueParams) {
+  return problem(c, 422, 'validation_error', { error: 'Validation failed', extensions: { issues: [apiIssue(path, code, message, params)] } });
 }
 
 /**
@@ -1193,8 +1130,7 @@ tripsRoute.get('/:tripId/transits', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   const access = await resolveTrip(db, tripId, userId, 'read');
   if ('error' in access) return denied(c, access, 'Trip not found');
@@ -1217,13 +1153,12 @@ tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), as
   const body = c.req.valid('json');
 
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   const access = await resolveTrip(db, tripId, userId, 'edit_content');
   if ('error' in access) return denied(c, access, 'Trip not found');
   if (!(await stopsBelongToTrip(db, tripId, [body.from_destination_id, body.to_destination_id]))) {
-    return c.json(transitInvalid('from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip'), 422);
+    return transitInvalid(c, 'from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip');
   }
 
   const owner = can(access.role, 'owner_data');
@@ -1245,25 +1180,23 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const body = c.req.valid('json');
 
   if (isNaN(tripId) || isNaN(transitId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   const access = await resolveTrip(db, tripId, userId, 'edit_content');
   if ('error' in access) return denied(c, access, TRANSIT_NOT_FOUND);
   const current = await getTransit(db, tripId, transitId);
   if (!current) {
-    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
   }
 
   const fromId = body.from_destination_id ?? current.from_destination_id;
   const toId = body.to_destination_id ?? current.to_destination_id;
   if (fromId === toId) {
-    return c.json(transitInvalid('to_destination_id', 'same_stop', 'a leg must connect two different stops'), 422);
+    return transitInvalid(c, 'to_destination_id', 'same_stop', 'a leg must connect two different stops');
   }
   const moved = [body.from_destination_id, body.to_destination_id].filter((id): id is number => id !== undefined);
   if (moved.length > 0 && !(await stopsBelongToTrip(db, tripId, moved))) {
-    return c.json(transitInvalid('from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip'), 422);
+    return transitInvalid(c, 'from_destination_id', 'stop_not_in_trip', 'both stops must belong to this trip');
   }
 
   // Stored times read back with a space; the schema normalises input to 'T'. Compare on one format.
@@ -1271,7 +1204,7 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const departAt = body.depart_at !== undefined ? body.depart_at : stored(current.depart_at);
   const arriveAt = body.arrive_at !== undefined ? body.arrive_at : stored(current.arrive_at);
   if (departAt && arriveAt && arriveAt < departAt) {
-    return c.json(transitInvalid('arrive_at', 'date_order', 'arrive_at must be on or after depart_at', { start: 'depart_at', end: 'arrive_at' }), 422);
+    return transitInvalid(c, 'arrive_at', 'date_order', 'arrive_at must be on or after depart_at', { start: 'depart_at', end: 'arrive_at' });
   }
 
   // COLLAB-02: a save says which version of the leg it saw (If-Match); a different one is somebody else's change.
@@ -1282,8 +1215,7 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   if (!updated) {
     if (pre.expected !== null) return staleTripResponse(c);
     // Deleted (e.g. with its trip or stop) between the check and the write.
-    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
   }
   setEtag(c, updated.version);
   const out = owner ? updated : withoutReference(updated);
@@ -1301,22 +1233,19 @@ tripsRoute.delete('/:tripId/transits/:transitId', async (c) => {
   const transitId = parseId(c.req.param('transitId'));
 
   if (isNaN(tripId) || isNaN(transitId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
   const access = await resolveTrip(db, tripId, userId, 'edit_content');
   if ('error' in access) return denied(c, access, TRANSIT_NOT_FOUND);
   const current = await getTransit(db, tripId, transitId);
   if (!current) {
-    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
   }
   const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
   if (pre instanceof Response) return pre;
   if (!(await deleteTransit(db, tripId, transitId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } }))) {
     if (pre.expected !== null) return staleTripResponse(c);
-    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
   }
 
   const response: ApiResponse<never> = { success: true, message: 'Transit deleted' };
@@ -1341,8 +1270,7 @@ tripsRoute.get('/:tripId/collaborators', async (c) => {
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   const access = await resolveTrip(db, tripId, userId, 'read');
@@ -1380,8 +1308,7 @@ tripsRoute.post(
     const tripId = parseId(c.req.param('tripId'));
     const body = c.req.valid('json');
     if (isNaN(tripId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
     }
 
     const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
@@ -1389,15 +1316,12 @@ tripsRoute.post(
 
     const limit = await invitationLimitReached(db, tripId, userId);
     if (limit) {
-      return c.json(
-        { success: false, error: 'Invitation limit reached', code: 'collaborator_limit', limit },
-        409,
-      );
+      return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
     }
 
     // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
     if (await isOwnAddress(db, userId, body.email)) {
-      return c.json({ success: false, error: 'You cannot invite yourself', code: 'invite_self' }, 422);
+      return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
     }
 
     const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
@@ -1423,8 +1347,7 @@ tripsRoute.patch(
     const collaboratorId = parseId(c.req.param('collaboratorId'));
     const body = c.req.valid('json');
     if (isNaN(tripId) || isNaN(collaboratorId)) {
-      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-      return c.json(response, 400);
+      return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
 
     const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
@@ -1432,8 +1355,7 @@ tripsRoute.patch(
 
     const updated = await updateCollaboratorRole(db, tripId, collaboratorId, body.role);
     if (!updated) {
-      const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
     }
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
@@ -1452,8 +1374,7 @@ tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLIC
   const tripId = parseId(c.req.param('tripId'));
   const collaboratorId = parseId(c.req.param('collaboratorId'));
   if (isNaN(tripId) || isNaN(collaboratorId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
 
   const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
@@ -1461,13 +1382,12 @@ tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLIC
 
   const limit = await invitationLimitReached(db, tripId, userId, { renewing: true });
   if (limit) {
-    return c.json({ success: false, error: 'Invitation limit reached', code: 'collaborator_limit', limit }, 409);
+    return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
   }
 
   const renewed = await resendInvitation(db, tripId, collaboratorId);
   if (!renewed) {
-    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   notifyInvited(c, db, { collaboratorId: renewed.id, ownerId: userId });
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: renewed.expires_at } };
@@ -1486,8 +1406,7 @@ tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zV
   const tripId = parseId(c.req.param('tripId'));
   const body = c.req.valid('json');
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
@@ -1495,8 +1414,7 @@ tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zV
 
   const offer = await proposeTransfer(db, { tripId, ownerId: userId, collaboratorId: body.collaborator_id });
   if (!offer) {
-    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: offer.expires_at } };
   return c.json(response, 201);
@@ -1507,8 +1425,7 @@ tripsRoute.delete('/:tripId/transfer', async (c) => {
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
   if ('error' in access) return denied(c, access, 'Trip not found');
@@ -1528,16 +1445,14 @@ tripsRoute.delete('/:tripId/collaborators/:collaboratorId', async (c) => {
   const tripId = parseId(c.req.param('tripId'));
   const collaboratorId = parseId(c.req.param('collaboratorId'));
   if (isNaN(tripId) || isNaN(collaboratorId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
   }
 
   const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
   if ('error' in access) return denied(c, access, 'Trip not found');
 
   if (!(await removeCollaborator(db, tripId, collaboratorId))) {
-    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   const response: ApiResponse<never> = { success: true, message: 'Collaborator removed' };
   return c.json(response);
@@ -1553,14 +1468,13 @@ tripsRoute.delete('/:tripId/membership', async (c) => {
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
 
   const access = await resolveTrip(db, tripId, userId, 'read');
   if ('error' in access) return denied(c, access, 'Trip not found');
   if (access.role === 'owner') {
-    return c.json({ success: false, error: 'The owner cannot leave the trip', code: 'owner_cannot_leave' }, 403);
+    return problem(c, 403, 'owner_cannot_leave', { error: 'The owner cannot leave the trip' });
   }
 
   await leaveTrip(db, tripId, userId);

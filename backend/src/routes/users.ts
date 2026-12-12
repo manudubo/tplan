@@ -24,6 +24,7 @@ import { notifyPasskeyRemoved } from '../auth/security-notice';
 import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { AccountDeleteSchema, UpdateUserSchema } from '../validation/schemas';
+import { problem } from '../http/problem';
 
 /**
  * The security epoch (RI-01), the deletion marker (ACC-01) and the claims order marker (F5) are server state: the client
@@ -101,8 +102,7 @@ usersRoute.patch(
     // Ensure the user exists before updating.
     const existing = await getUserByKeycloakId(db, jwtUser.sub);
     if (!existing) {
-      const response: ApiResponse = { success: false, error: 'User not found' };
-      return c.json(response, 404);
+      return problem(c, 404, 'not_found', { error: 'User not found' });
     }
     if (isTokenRevoked(jwtUser.iat, existing.tokens_valid_after)) return tokenRevokedResponse(c);
     if (existing.deletion_state) return accountDeletingResponse(c);
@@ -147,8 +147,7 @@ usersRoute.get('/me/export', rateLimit(POLICIES.accountExportPerIp, POLICIES.acc
   const body = JSON.stringify(await buildAccountExport(db, user, now), null, 2);
   if (new TextEncoder().encode(body).length > MAX_EXPORT_BYTES) {
     log.warn('account_export.too_large', { user_id: user.id });
-    const response: ApiResponse<never> = { success: false, error: 'export_too_large', code: 'export_too_large' };
-    return c.json(response, 413);
+    return problem(c, 413, 'export_too_large');
   }
   c.header('Content-Type', 'application/json; charset=UTF-8');
   c.header('Content-Disposition', `attachment; filename="travelmap-export-${now.toISOString().slice(0, 10)}.json"`);
@@ -178,10 +177,7 @@ usersRoute.delete(
   rateLimit(POLICIES.accountDeletePerIp, POLICIES.accountDeletePerUser, POLICIES.accountDeleteGlobal),
   async (c) => {
     c.header('Cache-Control', 'no-store');
-    const fail = (status: 403 | 422 | 503, error: string) => {
-      const response: ApiResponse<never> = { success: false, error, code: error };
-      return c.json(response, status);
-    };
+    const fail = (status: 403 | 422 | 503, code: string) => problem(c, status, code);
     // Refused before anything is touched: a deployment that cannot finish the job must not start it.
     if (!deletionAvailable(c.env)) {
       log.error('account_deletion.not_configured', { request_id: c.get('requestId') });
@@ -236,10 +232,7 @@ usersRoute.delete(
   rateLimit(POLICIES.passkeyDeletePerIp, POLICIES.passkeyDeletePerUser),
   async (c) => {
     c.header('Cache-Control', 'no-store');
-    const fail = (status: 403 | 404 | 409 | 503, error: string) => {
-      const response: ApiResponse<never> = { success: false, error, code: error };
-      return c.json(response, status);
-    };
+    const fail = (status: 403 | 404 | 409 | 503, code: string) => problem(c, status, code);
     if (!recoveryClientConfig(c.env)) {
       log.error('passkey_delete.not_configured', { request_id: c.get('requestId') });
       return fail(503, 'try_again_later');

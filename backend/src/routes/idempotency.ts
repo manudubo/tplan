@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { Db } from '../db';
 import { runIdempotent, type CreateResult } from '../db/queries/idempotency';
 import type { ContextVariables, Env } from '../types';
+import { PROBLEM_CONTENT_TYPE, problem } from '../http/problem';
 
 // ---------------------------------------------------------------------------
 // Idempotency-Key on the two creates a phone may send twice (WP-11, docs/design/mobile-ux-v2/WP-11-change-queue.md):
@@ -49,14 +50,19 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 export function invalidKeyResponse(c: Ctx): Response {
-  return c.json(
-    {
-      success: false,
-      error: 'Idempotency-Key must be 8 to 128 characters: letters, digits, hyphen or underscore',
-      code: 'invalid_idempotency_key',
-    },
-    400,
-  );
+  return problem(c, 400, 'invalid_idempotency_key', {
+    error: 'Idempotency-Key must be 8 to 128 characters: letters, digits, hyphen or underscore',
+  });
+}
+
+/**
+ * Send an answer of a create (`CreateResult`): a 2xx as JSON, an error (built with problemBody) as a problem. Errors are
+ * never stored, so a replay is always a 2xx.
+ */
+export function sendCreateResult(c: Ctx, result: CreateResult): Response {
+  const status = result.status as 200 | 201 | 400 | 422;
+  if (status >= 400) return c.body(JSON.stringify(result.body), status, { 'Content-Type': PROBLEM_CONTENT_TYPE });
+  return c.json(result.body as object, status);
 }
 
 /**
@@ -75,18 +81,11 @@ export async function respondIdempotent(
   const hash = await sha256Hex(`${c.req.method} ${c.req.path}\n${canonicalJson(body)}`);
   const outcome = await runIdempotent(db, userId, key, hash, create);
   if (outcome.kind === 'mismatch') {
-    return c.json(
-      { success: false, error: 'This Idempotency-Key was already used for a different request', code: 'idempotency_key_reused' },
-      422,
-    );
+    return problem(c, 422, 'idempotency_key_reused', { error: 'This Idempotency-Key was already used for a different request', instance: true });
   }
   if (outcome.kind === 'in_progress') {
-    c.header('Retry-After', '2');
-    return c.json(
-      { success: false, error: 'The first request with this Idempotency-Key is still running', code: 'idempotency_in_progress' },
-      409,
-    );
+    return problem(c, 409, 'idempotency_in_progress', { error: 'The first request with this Idempotency-Key is still running', retryAfter: 2, instance: true });
   }
   if (outcome.replayed) c.header('Idempotent-Replayed', 'true');
-  return c.json(outcome.response.body as object, outcome.response.status as 200 | 201 | 400 | 422);
+  return sendCreateResult(c, outcome.response);
 }

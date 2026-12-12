@@ -5,6 +5,7 @@ import { coverResponse, PUBLIC_COVER_CACHE } from './cover';
 import { dbMiddleware } from '../middleware/db';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { problem } from '../http/problem';
 
 const publicRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -29,15 +30,13 @@ publicRoute.get('/trips/:slug', async (c) => {
   const slug = c.req.param('slug');
 
   if (!slug || !UUID_RE.test(slug)) {
-    const response: ApiResponse = { success: false, error: 'Invalid slug' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_slug', { error: 'Invalid slug' });
   }
 
   const result = await getTripBySlug(db, slug);
 
   if (!result) {
-    const response: ApiResponse = { success: false, error: 'Trip not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Trip not found' });
   }
 
   const response: ApiResponse = { success: true, data: result };
@@ -51,9 +50,9 @@ publicRoute.get('/trips/:slug', async (c) => {
  */
 publicRoute.get('/trips/:slug/cover', async (c) => {
   const slug = c.req.param('slug');
-  if (!slug || !UUID_RE.test(slug)) return c.json({ success: false, error: 'Invalid slug' } satisfies ApiResponse, 400);
+  if (!slug || !UUID_RE.test(slug)) return problem(c, 400, 'invalid_slug', { error: 'Invalid slug' });
   const cover = await getPublicCover(c.get('db'), slug);
-  if (!cover) return c.json({ success: false, error: 'Trip not found' } satisfies ApiResponse, 404);
+  if (!cover) return problem(c, 404, 'not_found', { error: 'Trip not found' });
   return coverResponse(c, cover, PUBLIC_COVER_CACHE);
 });
 

@@ -226,7 +226,7 @@ describe('authorization cascade (ARCH-03)', () => {
       const before = await snapshotDb();
       const res = await call(ep.method, ep.path(A), { sub: 'intruder', body: ep.body?.(A) });
       expect(res.status).toBe(404);
-      expect(res.body).toEqual({ success: false, error: 'Trip not found' });
+      expect(res.body).toMatchObject({ success: false, error: 'Trip not found' });
       expect(await snapshotDb()).toBe(before);
     });
 
@@ -584,7 +584,7 @@ describe('destinations / days / activities / hotel CRUD (owner)', () => {
     expect((await call('DELETE', `${D(A as Ids)}/hotel`, { sub: 'owner' })).status).toBe(200);
     const gone = await call('GET', `${D(A as Ids)}/hotel`, { sub: 'owner' });
     expect(gone.status).toBe(404);
-    expect(gone.body).toEqual({ success: false, error: 'Hotel not found', code: 'hotel_not_found' });
+    expect(gone.body).toMatchObject({ success: false, error: 'Hotel not found', code: 'hotel_not_found' });
   });
 
   // Review N1: the editor must tell "no hotel yet" from "destination gone or
@@ -600,8 +600,9 @@ describe('destinations / days / activities / hotel CRUD (owner)', () => {
     const foreign = await call('GET', `${D(A as Ids)}/hotel`, { sub: 'intruder' });
     for (const res of [missingDest, foreign]) {
       expect(res.status).toBe(404);
-      expect(res.body['code']).toBeUndefined();
-      expect(res.body).toEqual({ success: false, error: 'Destination not found' });
+      // Every problem carries a code (RFC 9457 phase 0): the generic one, never the owned-destination one.
+      expect(res.body['code']).toBe('not_found');
+      expect(res.body).toMatchObject({ success: false, error: 'Destination not found' });
     }
   });
 
