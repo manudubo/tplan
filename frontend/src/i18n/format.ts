@@ -4,14 +4,15 @@
  */
 
 import { formatIsoDate } from '@/modules/dates';
-import { intlLocale, locale } from './locale';
+import { intlLocale } from './locale';
 
 /**
- * The locale for `toLocaleTimeString` and the like where English keeps the browser's own: `undefined` (browser default) in
- * English, the Spanish tag in Spanish.
+ * The locale for `toLocaleTimeString` and the like: the app's own tag in every language. English used to pass
+ * `undefined` (the browser's default), so an English page showed en-US dates and a 12 or 24 h clock depending on the
+ * device while the rest of the app reads en-GB (DS-13). Times stay in the viewer's time zone: they are moments.
  */
-export function dateLocale(): string | undefined {
-  return locale() === 'es' ? intlLocale() : undefined;
+export function dateLocale(): string {
+  return intlLocale();
 }
 
 export function formatNumber(n: number, options?: Intl.NumberFormatOptions, tag: string = intlLocale()): string {

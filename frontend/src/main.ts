@@ -15,6 +15,7 @@ import '@/modules/formNormalizationInit';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { initI18n } from '@/i18n';
+import { applyDemoTripName } from '@/modules/demoLabels';
 import { loadMapWithRetry } from '@/modules/mapLoadError';
 import './styles/core.css';
 
@@ -44,6 +45,8 @@ import { installClientErrorReporter } from '@/modules/clientErrors';
 let mapModule: typeof import('@/modules/map') | null = null;
 
 function init(): void {
+  // The landing's demo trip name ("Japan 2026") takes its year from the itinerary, in the page's language (DS-13).
+  applyDemoTripName();
   // Initialize theme first for smooth loading
   initI18n();
   initTheme();

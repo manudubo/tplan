@@ -143,7 +143,8 @@ export const VECTOR_TILE_PROVIDER: VectorTileProvider = {
   attribution:
     '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ' +
     '&copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> ' +
-    'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    // Same notice as the raster provider: the untranslated "Data from" stood alone in a Spanish map (DS-13).
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   hosts: ['tiles.openfreemap.org'],
 };
 

@@ -8,7 +8,7 @@ import { initI18n } from '@/i18n';
 import { setLocale } from '@/i18n/locale';
 import { ITINERARY } from '@/data/itinerary';
 import { createHotelPopup, createPopupContent } from '@/modules/map';
-import { demoCityDates, demoDayLabel } from '@/modules/demoLabels';
+import { applyDemoTripName, demoCityDates, demoDayLabel, demoTripName, demoTripYear } from '@/modules/demoLabels';
 import { buildDemoEntries } from '@/modules/search';
 import { initWidgets } from '@/modules/widgets';
 
@@ -111,6 +111,34 @@ describe('demo labels, map popups and search entries', () => {
     const entries = buildDemoEntries();
     expect(entries.find((e) => e.type === 'hotel')?.subtitle).toBe('Hotel en Tokyo');
     expect(entries.find((e) => e.type === 'day')?.title).toBe('Dom 22 - Tokyo');
+  });
+});
+
+describe('demo dates and year come from the itinerary keys, in every language (DS-13)', () => {
+  it('English builds the labels from the ISO keys too, not from the hand-written text of the data', () => {
+    const stale = { ...ITINERARY['nagoya']!, dates: '1 Jan 1999' };
+    expect(demoCityDates(stale)).toBe('2–3 Mar 2026');
+    expect(demoDayLabel('2026-03-02', 'Sat 99')).toBe('Mon 2');
+    expect(demoDayLabel('not-a-date', 'Free day')).toBe('Free day');
+  });
+
+  it('one demo year, from the itinerary; the trip name follows the language', () => {
+    expect(demoTripYear()).toBe(2026);
+    expect(demoTripName()).toBe('Japan 2026');
+    setLocale('es');
+    expect(demoTripName()).toBe('Japón 2026');
+    document.documentElement.innerHTML = page('index.html');
+    applyDemoTripName();
+    initI18n();
+    expect(text(document.querySelector('.demo-section-title'))).toBe('Viaje de ejemplo: Japón 2026');
+    expect(document.getElementById('map')?.getAttribute('aria-label')).toBe('Mapa del viaje Japón 2026');
+  });
+
+  it('English landing reads as before once the name is applied', () => {
+    document.documentElement.innerHTML = page('index.html');
+    const before = document.getElementById('demo')!.outerHTML;
+    applyDemoTripName();
+    expect(document.getElementById('demo')!.outerHTML).toBe(before);
   });
 });
 

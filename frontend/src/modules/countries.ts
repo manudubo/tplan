@@ -101,7 +101,11 @@ export function searchCountries(query: string, exclude: readonly string[] = [], 
     }
     if (score >= 0) scored.push({ c, score });
   }
-  scored.sort((a, b) => a.score - b.score || a.c.name.localeCompare(b.c.name, 'en'));
+  // Ties in the order of the names the picker shows, in the app's language: "Türkiye" or "Chequia" where a Spanish
+  // reader looks for them, not where the English list puts them (DS-13).
+  const collator = new Intl.Collator(intlLocale());
+  const shown = new Map(scored.map((s) => [s.c.code, displayCountryName(s.c.code)]));
+  scored.sort((a, b) => a.score - b.score || collator.compare(shown.get(a.c.code)!, shown.get(b.c.code)!));
   return scored.slice(0, limit).map((s) => s.c);
 }
 

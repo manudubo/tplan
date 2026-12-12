@@ -1,4 +1,4 @@
-import { intlLocale, locale } from '@/i18n';
+import { intlLocale } from '@/i18n';
 import type { CacheEntry, NewsItem } from '@/types';
 import { parseLocalDate } from './dates';
 
@@ -79,7 +79,7 @@ export function formatDate(dateString: string): string {
   // Date-only strings are calendar days, not UTC instants (BIZ-11).
   const date = parseLocalDate(dateString) ?? new Date(dateString);
   if (isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale() === 'es' ? intlLocale() : 'en-US', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric' }); // the app's language, never a fixed en-US (DS-13)
 }
 
 export function truncate(str: string, maxLength: number): string {

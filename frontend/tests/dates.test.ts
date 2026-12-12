@@ -152,7 +152,7 @@ describe.each(ZONES)('local-date parsing in %s (BIZ-11)', (tz) => {
 
   it('utils.formatDate keeps date-only strings on their day', () => {
     inTz(tz, () => {
-      expect(formatDate('2026-02-22')).toBe('Feb 22');
+      expect(formatDate('2026-02-22')).toBe('22 Feb');
     });
   });
 });
