@@ -106,19 +106,17 @@ ls -l backups/$(./scripts/backup.sh --list | tail -n 1 | cut -d' ' -f1)
 La carpeta tiene sólo archivos `.age` y `SHA256SUMS`. `head -c 21 backups/<fecha>/travelmap.dump.age`
 muestra `age-encryption.org/v1`.
 
-### Cambios que quedan pendientes en archivos compartidos
+### Archivos compartidos (hecho)
 
-Este cambio no edita `deploy/selfhost/.env.example`, `deploy/selfhost/docker-compose.prod.yml` ni
-`docs/SELF-HOSTING.md` (otro cambio los está editando). Cuando se puedan tocar:
-
-- `.env.example`, sección 7: agregar `BACKUP_AGE_RECIPIENTS_FILE=` y `# BACKUP_OFFSITE_KEEP=` con el texto
-  de arriba, y cambiar "backup.sh does NOT rotate the off-site copy" por "backup.sh keeps the newest
-  BACKUP_OFFSITE_KEEP off-site (default BACKUP_KEEP) and never copies an unencrypted backup off-site".
-- `docker-compose.prod.yml`: el comentario del volumen `ledger` dice "never in a backup"; ahora va una
-  copia cifrada en cada backup. El volumen sigue siendo la copia viva y sigue sin rotarse. No hace falta
-  ningún cambio de servicio, montaje ni variable en compose.
-- `docs/SELF-HOSTING.md`, "Backups and restore" y "New server from scratch": nombres `.age`, `--identity`,
-  la rotación off-site y `age -d` para `env` (paso 6 de este runbook).
+`deploy/selfhost/.env.example` (sección 7) trae `BACKUP_AGE_RECIPIENTS_FILE=` vacío por defecto, con la ruta
+recomendada `/etc/travelmap/backup-recipients.txt` en el comentario, y `# BACKUP_OFFSITE_KEEP=14`. Vacío y no
+una ruta, a propósito: con una ruta que todavía no existe `backup.sh` no haría **ningún** backup; vacío sigue
+haciendo el backup local en claro, se niega a subirlo y `status.sh` avisa con un `[WARN]`. `status.sh` también
+avisa si el archivo falta, no se puede leer, no tiene una línea `age1...` o tiene una clave privada.
+`docker-compose.prod.yml` no necesita servicio, montaje ni variable nuevos (el backup corre en el host, con el
+timer de systemd); sólo cambió el comentario del volumen `ledger`. `docs/SELF-HOSTING.md` ("Backups and
+restore", "New server from scratch", el paso 10 y el ledger) explica el cifrado, `--identity -` y la rotación
+off-site. Lo verifica `deploy/selfhost/tests/scripts.test.sh`.
 
 ## 3. Programación
 

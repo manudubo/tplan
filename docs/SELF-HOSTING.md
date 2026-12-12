@@ -426,7 +426,8 @@ Invited accounts are already verified, so there is no code step.
 ```
 
 **Verify:** `./scripts/backup.sh --list` shows a backup; the drill ends with
-`Drill passed`. See [Backups](#backups-and-restore) for off-site copies.
+`Drill passed`. See [Backups](#backups-and-restore) for encryption (`BACKUP_AGE_RECIPIENTS_FILE`,
+needed before any off-site copy) and off-site copies.
 
 ### 11. Uptime monitoring
 
@@ -1672,29 +1673,58 @@ Not verified on the live server: real healthchecks.io delivery and the timer exa
 
 `backup.sh` writes `backups/<date-time>/` with `travelmap.dump`,
 `keycloak.dump` (users and passkeys), `terraform.tar.gz` (Keycloak state),
-`env` (**your secrets**) and `SHA256SUMS`. Each dump is checked with
+`env` (**your secrets**), `deletion-ledger.log` (a copy of the deletion ledger, read after
+the dumps) and `SHA256SUMS`. Each dump is checked with
 `pg_restore -l` when it is written. Afterwards the newest `BACKUP_KEEP` (14)
 backups are kept and older ones deleted; `backup.sh --no-rotate` never deletes.
+
+**Encrypt them (`BACKUP_AGE_RECIPIENTS_FILE`, recommended, required for an off-site copy).**
+With a file of age **public** keys set in `.env`, every file above is written as `<name>.age`
+while it is produced: no plaintext dump, `.env` or state touches the disk, and the private key
+never lives on the server. Full runbook, including key generation on your own machine, rotation and
+rollback: `docs/security/backups-cifrados.md`. In short, on the server:
+
+```bash
+sudo apt install age
+sudo install -d -m 755 /etc/travelmap
+printf '# owner age public key (backups)\nage1...\n' | sudo tee /etc/travelmap/backup-recipients.txt
+sudo chmod 644 /etc/travelmap/backup-recipients.txt
+# in deploy/selfhost/.env, section 7:
+BACKUP_AGE_RECIPIENTS_FILE=/etc/travelmap/backup-recipients.txt
+./scripts/backup.sh --dry-run      # must say "encrypted with age"
+```
+
+| `BACKUP_AGE_RECIPIENTS_FILE` | Result |
+|---|---|
+| empty (the default in `.env.example`) | plaintext backups, local only; with `BACKUP_RCLONE_REMOTE` set the local backup is made, nothing is uploaded, nothing is rotated, and `backup.sh` exits non-zero |
+| a readable file with at least one `age1...` line | encrypted backups; off-site copy allowed |
+| missing, unreadable, no `age1...` line, or holding a private key (`AGE-SECRET-KEY-`) | **no backup at all**, non-zero exit (so check with `--dry-run` right after setting it) |
+
+`status.sh` reports which of the three you have. The backup runs on the host (systemd timer),
+not in a container, so there is nothing to mount; the timer's user must be able to read the file
+(it holds public keys only, mode 644 is fine).
 
 **Retention is a promise to the people who use the site.** The privacy page says a
 deleted account stays in backups for up to 14 days. `BACKUP_KEEP=14` is a *count*, so
 it is 14 days only while the timer runs once a day (`backup-timer.sh install` does).
 Do not raise `BACKUP_KEEP`, or run `backup.sh` more often than daily, without changing
 the sentence in `frontend/privacy.html` and `frontend/account-deleted.html`. The
-off-site copy (below) is **not** rotated by this script: `backup.sh` only copies to it.
-If you use `BACKUP_RCLONE_REMOTE`, make its own retention at most 14 days (for example
-`rclone delete --min-age 14d gdrive-crypt:travelmap` in a daily cron, which is yours to
-set up; this repo does not configure it), or the promise is false for that copy.
+off-site copy (below) is rotated too: `backup.sh` keeps the newest `BACKUP_OFFSITE_KEEP`
+there (default `BACKUP_KEEP`) and deletes only folders named like a backup. If your bucket
+cannot delete (Object Lock), set `BACKUP_OFFSITE_KEEP=0` and give the bucket a lifecycle rule
+of 14 days or less, or the promise is false for that copy.
 
-`./scripts/status.sh` prints a `[WARN]` with the exact fix when `BACKUP_RCLONE_REMOTE` is empty or the newest
+`./scripts/status.sh` prints a `[WARN]` with the exact fix when `BACKUP_RCLONE_REMOTE` is empty, when
+backups are not encrypted (or `BACKUP_AGE_RECIPIENTS_FILE` is broken), or the newest
 backup is older than 36 h (`BACKUP_MAX_AGE_H` changes the limit). Warnings never fail the status.
 
 **Off-site copy** (recommended: a disk failure or theft takes local backups
-too): `sudo apt install rclone`, `rclone config` (e.g. Google Drive, then
-add a *crypt* remote on top so the copy is encrypted, because it contains
-`.env`), then set `BACKUP_RCLONE_REMOTE=gdrive-crypt:travelmap` in `.env`.
-With the remote set, the order is: local backup, off-site copy, **then**
-rotation. If rclone is missing or the copy fails, `backup.sh` exits non-zero (the
+too): set up `BACKUP_AGE_RECIPIENTS_FILE` first (above; an unencrypted backup is never
+copied off-site), then `sudo apt install rclone`, `rclone config` (e.g. Google Drive; a
+*crypt* remote on top is optional, the files are already encrypted), then set
+`BACKUP_RCLONE_REMOTE=gdrive:travelmap-backups` in `.env`.
+With the remote set, the order is: local backup, off-site copy, `rclone check`, **then**
+rotation, local and off-site. If rclone is missing or the copy fails, `backup.sh` exits non-zero (the
 timer shows as failed), keeps the new local backup and deletes nothing, so a
 down remote never shrinks your copies (local backups grow until it works again;
 check `systemctl status travelmap-backup.service`).
@@ -1732,6 +1762,17 @@ purpose** and the script prints the exact recovery command, e.g.
 ./scripts/restore.sh latest --only keycloak # users/passkeys only
 ```
 
+**Encrypted backups** (`--list` says `encrypted`) need the age private key at restore time. It
+travels on `ssh`'s standard input and never touches the server's disk (from your machine):
+
+```bash
+ssh server 'cd ~/travelmap/deploy/selfhost && ./scripts/restore.sh --drill --identity -' < ~/keys/travelmap-backup.txt
+ssh server 'cd ~/travelmap/deploy/selfhost && ./scripts/restore.sh latest --yes --identity -' < ~/keys/travelmap-backup.txt
+```
+
+(`--yes` because standard input carries the key and there is no terminal to type RESTORE; try
+`--dry-run` first.) A wrong key stops the restore before anything is touched.
+
 ### Backups: what is and is not consistent
 
 - **Two dumps are not one snapshot.** `travelmap.dump` and `keycloak.dump` are taken
@@ -1759,6 +1800,11 @@ purpose** and the script prints the exact recovery command, e.g.
 `deploy/selfhost/backups/`, `cp backups/<name>/env .env && chmod 600 .env`,
 `./scripts/deploy.sh`, `./scripts/restore.sh <name> --yes`,
 `./scripts/keycloak-apply.sh` (expects `No changes`), `./scripts/funnel.sh enable`.
+For an **encrypted** backup: `sudo apt install age`, recover `.env` without leaving the key
+on the server (`ssh server 'cd ~/travelmap/deploy/selfhost && umask 077 && age -d -i - -o .env backups/<name>/env.age' < ~/keys/travelmap-backup.txt`),
+put the recipients file back where `BACKUP_AGE_RECIPIENTS_FILE` points, then
+`./scripts/deploy.sh` and `./scripts/restore.sh <name> --yes --identity -` as above
+(`docs/security/backups-cifrados.md`, step 6).
 
 ## Deleting an account and exporting data (ACC-01)
 
@@ -1788,7 +1834,8 @@ is purged. If Keycloak is down the request answers `202 deleting` and the backen
 
 **The ledger.** One line per deleted account: the Keycloak id and a UTC time, nothing else (a random UUID
 that points to nobody once the user is gone). It lives in the Docker volume `<project>_ledger`, outside
-`backups/`, and is never rotated. `restore.sh` replays it (`replay-ledger.sh --app`, then `--keycloak`) so an
+`backups/`, and is never rotated; every backup also carries a copy (`deletion-ledger.log`, encrypted with
+`BACKUP_AGE_RECIPIENTS_FILE`), so a server rebuilt from an off-site backup still knows who was deleted. `restore.sh` replays it (`replay-ledger.sh --app`, then `--keycloak`) so an
 older backup does not bring a deleted person back. To read it: `docker cp travelmap-backend:/ledger/deleted-subs.log -
 | tar -xO`. Lines older than `BACKUP_KEEP` days plus a margin are no longer needed; trimming is optional and
 by hand.
