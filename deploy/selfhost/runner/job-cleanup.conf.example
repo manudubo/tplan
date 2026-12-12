@@ -1,0 +1,10 @@
+# EXAMPLE ONLY (audit 2026-12-12 OPS-03). Drop-in for the persistent runner, installed by hand:
+#   sudo mkdir -p /etc/systemd/system/travelmap-runner.service.d
+#   sudo cp job-cleanup.conf.example /etc/systemd/system/travelmap-runner.service.d/job-cleanup.conf
+#   (replace @RUNNER_KIT@ with this deploy/selfhost/runner folder; it must be readable by the runner user)
+#   sudo systemctl daemon-reload && sudo systemctl restart travelmap-runner.service
+# Every job ends with job-cleanup.sh as the runner user: workspace, ~/.cache and old unused Docker objects go.
+# Rollback: delete the drop-in, daemon-reload, restart. Docs: docs/security/ops-03-runners-efimeros.md.
+[Service]
+Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=@RUNNER_KIT@/job-cleanup.sh
+Environment=CLEANUP_IMAGE_RETENTION=168h

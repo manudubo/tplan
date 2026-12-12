@@ -314,5 +314,129 @@ expect_eq "instance name must be lowercase alphanumeric" "1" "$rc"
 lu="$(DRY_RUN=1 RUNNER_INSTANCE=light RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall.sh" 2>&1)"
 expect_has "uninstall targets the instance's service" "travelmap-runner-light.service" "$lu"
 
+# --- OPS-03: job-cleanup.sh wipes what a job leaves, prunes Docker with retention, reports user units ------
+JC="$DIR/job-cleanup.sh"
+H="$WORK/jc-home"; RD="$H/actions-runner"
+mkdir -p "$WORK/jcbin"
+cat > "$WORK/jcbin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$JC_LOG"
+EOF
+cat > "$WORK/jcbin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'docker.service enabled enabled\ndocker-tidy.timer enabled enabled\nevil-keepalive.service enabled enabled\n'
+EOF
+chmod +x "$WORK/jcbin/docker" "$WORK/jcbin/systemctl"
+jc_fixture() {
+  rm -rf "$H"; mkdir -p "$RD/_work/repo/repo" "$RD/_work/_tool/node" "$RD/_diag" "$H/.cache/ms-playwright/chromium" "$H/.cache/other" "$H/.npm/_cacache"
+  touch "$RD/_work/repo/repo/file" "$RD/_work/.hidden" "$RD/_diag/Worker.log" "$RD/run.sh" "$H/.npm/_cacache/x"
+}
+jc() { out="$(env PATH="$WORK/jcbin:$PATH" JC_LOG="$WORK/jc.log" CLEANUP_HOME="$H" RUNNER_DIR="$RD" CLEANUP_ALLOW_ROOT=1 "$@" 2>&1)"; rc=$?; }
+jc_fixture; : > "$WORK/jc.log"
+jc "$JC"
+expect_eq "job-cleanup: exits 0" 0 "$rc"
+expect_eq "  empties _work (checkouts, _tool, hidden files) and _diag" "0 0" "$(find "$RD/_work" -mindepth 1 | wc -l | tr -d ' ') $(find "$RD/_diag" -mindepth 1 | wc -l | tr -d ' ')"
+expect_eq "  keeps the runner itself" "yes" "$([ -f "$RD/run.sh" ] && echo yes)"
+expect_eq "  empties ~/.cache, Playwright browsers included" 0 "$(find "$H/.cache" -mindepth 1 | wc -l | tr -d ' ')"
+expect_eq "  keeps ~/.npm (integrity-checked by npm)" "yes" "$([ -f "$H/.npm/_cacache/x" ] && echo yes)"
+expect_has "  prunes images older than the retention" "image prune -af --filter until=168h" "$(cat "$WORK/jc.log")"
+expect_has "  prunes the build cache with the same retention" "builder prune -af --filter until=168h" "$(cat "$WORK/jc.log")"
+expect_has "  removes unused volumes" "volume prune -af" "$(cat "$WORK/jc.log")"
+expect_has "  warns about a user unit a job could have left" "unexpected user units for" "$out"
+expect_has "  naming it" "evil-keepalive.service" "$out"
+expect_not_has "  but not about the kit's own units" "docker-tidy.timer" "$(printf '%s\n' "$out" | grep unexpected)"
+jc_fixture; : > "$WORK/jc.log"
+jc env CLEANUP_IMAGE_RETENTION=0 CLEANUP_KEEP_CACHE=ms-playwright "$JC"
+expect_has "job-cleanup: retention 0 prunes every unused image" "image prune -af" "$(cat "$WORK/jc.log")"
+expect_not_has "  without an age filter" "until=" "$(cat "$WORK/jc.log")"
+expect_eq "  CLEANUP_KEEP_CACHE keeps the named cache only" "yes no" "$([ -d "$H/.cache/ms-playwright" ] && echo yes || echo no) $([ -d "$H/.cache/other" ] && echo yes || echo no)"
+jc_fixture
+jc env DRY_RUN=1 "$JC"
+expect_eq "job-cleanup DRY_RUN: removes nothing" "yes" "$([ -f "$RD/_work/repo/repo/file" ] && [ -d "$H/.cache/other" ] && echo yes)"
+expect_has "  and says what it would remove" "[dry-run] would remove $RD/_work/repo" "$out"
+jc env RUNNER_DIR=/etc "$JC"
+expect_eq "job-cleanup: refuses a runner folder outside the runner's home" 2 "$rc"
+jc env RUNNER_DIR="$H/../x" "$JC"
+expect_eq "job-cleanup: refuses '..' in the runner folder" 2 "$rc"
+jc env CLEANUP_HOME=/ RUNNER_DIR=/x "$JC"
+expect_eq "job-cleanup: refuses / as home" 2 "$rc"
+jc env CLEANUP_IMAGE_RETENTION='1h; rm' "$JC"
+expect_eq "job-cleanup: refuses a malformed retention" 2 "$rc"
+if [ "$(id -u)" = 0 ]; then
+  out="$(env CLEANUP_HOME="$H" RUNNER_DIR="$RD" "$JC" 2>&1)"; rc=$?
+  expect_eq "job-cleanup: refuses to run as root" 2 "$rc"
+fi
+
+# --- OPS-03: jit-runner.sh (one JIT registration per job) ---------------------------------------------------
+JR="$DIR/jit-runner.sh"
+JIT_SECRET='ghp_JIT-API-TOKEN-DO-NOT-PRINT'
+JIT_CONFIG='ENCODED-JIT-CONFIG-DO-NOT-PRINT'
+printf '%s\n' "$JIT_SECRET" > "$WORK/jit-token"; chmod 600 "$WORK/jit-token"
+cat > "$WORK/jcbin/curl" <<'EOF'
+#!/usr/bin/env bash
+# Stub GitHub API: records argv and the header file's lines (redacted), answers a JIT config.
+printf '%s\n' "$*" >> "$JR_LOG"
+prev=""; for a in "$@"; do
+  if [ "$prev" = -H ] && [ "${a#@}" != "$a" ]; then sed 's/Bearer .*/Bearer <redacted-but-present>/' "${a#@}" >> "$JR_LOG"; fi
+  if [ "$prev" = --data ]; then printf 'BODY %s\n' "$a" >> "$JR_LOG"; fi
+  prev="$a"
+done
+printf '{"runner":{"id":1},"encoded_jit_config":"%s"}' "$JIT_CONFIG_OUT"
+EOF
+chmod +x "$WORK/jcbin/curl"
+jr() { out="$(env PATH="$WORK/jcbin:$PATH" JR_LOG="$WORK/jr.log" JIT_CONFIG_OUT="$JIT_CONFIG" JIT_TOKEN_FILE="$WORK/jit-token" JIT_ALLOW_NONROOT_TOKEN=1 DRY_RUN=1 "$@" 2>&1)"; rc=$?; }
+: > "$WORK/jr.log"
+jr "$JR" --once
+expect_eq "jit-runner --once (dry run): exits 0" 0 "$rc"
+expect_has "  asks GitHub for a JIT config of this repository only" "/repos/manudubo/PruebaMapJapan/actions/runners/generate-jitconfig" "$(cat "$WORK/jr.log")"
+expect_has "  with the runner's labels and group" 'BODY {"name": "eph-' "$(cat "$WORK/jr.log")"
+expect_has "  (labels)" '"labels": ["travelmap-ci"]' "$(cat "$WORK/jr.log")"
+expect_has "  the token goes in a header file" "Authorization: Bearer <redacted-but-present>" "$(cat "$WORK/jr.log")"
+expect_not_has "  never on the command line" "$JIT_SECRET" "$(cat "$WORK/jr.log")"
+expect_not_has "  never in the output" "$JIT_SECRET" "$out"
+expect_not_has "  and the JIT config is never printed" "$JIT_CONFIG" "$out"
+expect_has "  cleans before and after the job" "runner/job-cleanup.sh as kit-test-user" "$out"
+expect_eq "  (twice)" 2 "$(printf '%s\n' "$out" | grep -c 'would run .*job-cleanup.sh')"
+expect_eq "  leaves no header file behind" 0 "$(grep -o '@[^ ]*' "$WORK/jr.log" | tr -d @ | while read -r f; do [ -e "$f" ] && echo "$f"; done | wc -l | tr -d ' ')"
+chmod 644 "$WORK/jit-token"
+jr "$JR" --once
+expect_eq "jit-runner: refuses a token file others can read" 2 "$rc"
+chmod 600 "$WORK/jit-token"
+jr env RUNNER_REPO=manudubo "$JR" --once
+expect_eq "jit-runner: refuses an org instead of owner/repo" 2 "$rc"
+jr env RUNNER_LABELS='travelmap-ci,"x"' "$JR" --once
+expect_eq "jit-runner: refuses labels that could break the JSON body" 2 "$rc"
+jr env RUNNER_USER=root "$JR" --once
+expect_eq "jit-runner: refuses root as the runner user" 2 "$rc"
+jr env JIT_CONFIG_OUT= "$JR" --once
+expect_eq "jit-runner: an answer without a JIT config fails the attempt" 1 "$rc"
+expect_has "  and says so" "without encoded_jit_config" "$out"
+unit="$(cat "$DIR/travelmap-runner-jit.service.example")"
+expect_has "jit unit example: marked as an example no script installs" "EXAMPLE ONLY" "$unit"
+expect_has "jit unit example: never alongside the persistent runner" "Conflicts=travelmap-runner.service" "$unit"
+expect_has "jit unit example: the token file is root's" "JIT_TOKEN_FILE=/etc/travelmap-runner/jit-token" "$unit"
+expect_has "cleanup drop-in example: hook after every job" "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=@RUNNER_KIT@/job-cleanup.sh" "$(cat "$DIR/job-cleanup.conf.example")"
+
+# --- OPS-01: nftables per runner user ------------------------------------------------------------------------
+NR="$DIR/nftables-runner.sh"
+rules="$(env -u PROXY_PORT -u KC_ADMIN_PORT -u KC_ADMIN_PROXY_PORT SELFHOST_ENV_FILE=/nonexistent RUNNER_USERS="kit-test-user" "$NR" render)"
+expect_has "nftables: matches the runner user's sockets (jobs and its rootless containers)" 'meta skuid { "kit-test-user" }' "$rules"
+expect_has "nftables: the production loopback ports are refused" "ip daddr 127.0.0.0/8 tcp dport { 28080, 28081, 28082 }" "$rules"
+expect_has "nftables: on IPv6 loopback too" "ip6 daddr ::1 tcp dport { 28080, 28081, 28082 }" "$rules"
+expect_has "nftables: the tailnet and the LAN are refused" "100.64.0.0/10, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16" "$rules"
+expect_has "nftables: the tailnet IPv6 range too" "fd7a:115c:a1e0::/48" "$rules"
+expect_has "nftables: default policy stays accept (only the runner users are limited)" "policy accept" "$rules"
+printf 'PROXY_PORT=31080\nKC_ADMIN_PORT=31081\n' > "$WORK/nr.env"
+expect_has "nftables: ports follow the kit's .env" "tcp dport { 31080, 31081, 28082 }" "$(env -u PROXY_PORT -u KC_ADMIN_PORT -u KC_ADMIN_PROXY_PORT SELFHOST_ENV_FILE="$WORK/nr.env" RUNNER_USERS=kit-test-user "$NR" render)"
+expect_has "nftables: several runner users" '"kit-a", "kit-b"' "$(RUNNER_USERS="kit-a kit-b" SELFHOST_ENV_FILE=/nonexistent "$NR" render)"
+o="$(RUNNER_USERS="root" "$NR" render 2>&1)"; rc=$?
+expect_eq "nftables: refuses root as a runner user (it would cut the host)" 2 "$rc"
+o="$(RUNNER_USERS='x"; flush ruleset' "$NR" render 2>&1)"; rc=$?
+expect_eq "nftables: refuses a user name that could inject rules" 2 "$rc"
+o="$(PROD_LOOPBACK_PORTS="28080 99999" "$NR" render 2>&1)"; rc=$?
+expect_eq "nftables: refuses a port out of range" 2 "$rc"
+o="$("$NR" install 2>&1)"; rc=$?
+if [ "$(id -u)" != 0 ]; then expect_eq "nftables install needs root" 2 "$rc"; else t_ok "nftables install root check (skipped as root)"; fi
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
