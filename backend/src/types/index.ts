@@ -30,6 +30,8 @@ export interface Env {
   DATABASE_URL: string;
   /** "neon" (HTTP, default on Workers) | "pg" (TCP, Node dev/seed/tests) — ARCH-02 */
   DB_DRIVER?: string;
+  /** Planner agent spike (src/agent/): "true" or "1" turns it on. Off by default; no route uses it yet. */
+  AI_AGENT_ENABLED?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"
