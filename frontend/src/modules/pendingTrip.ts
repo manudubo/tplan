@@ -33,10 +33,21 @@ export interface PendingTrip {
  * dates (null when the trip has none), at the editor's default zoom. A geocoder hit without a country gets the editor's
  * placeholder, as the editor's own "Add a destination" does (pages/trip-edit/store.ts).
  */
+export interface FirstStopBody {
+  city_name: string;
+  country: string;
+  start_date: string | null;
+  end_date: string | null;
+  lat: number;
+  lng: number;
+  zoom_level: number;
+  order_index: number;
+}
+
 export function firstStopBody(
   d: PendingDestination,
   dates: { start_date: string | null; end_date: string | null },
-): { city_name: string; country: string; start_date: string | null; end_date: string | null; lat: number; lng: number; zoom_level: number; order_index: number } {
+): FirstStopBody {
   return {
     city_name: d.city_name,
     country: d.country || '\u2014',
@@ -111,4 +122,97 @@ export function markPendingSent(): void {
 
 export function clearPendingTrip(): void {
   try { window.sessionStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A first stop that could not be saved (UX-03). The trip exists, its first stop does not: the editor says so, with why and a
+// way to try again (modules/firstStopNotice.ts). When the dashboard created the trip itself (no optimistic create) it hands the
+// stop over here before it navigates; the editor takes it once, for that trip only.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const FAILED_STOP_KEY = 'travelmap.firstStopFailed';
+
+/** What the failure was, enough to word it again (modules/failure.ts, serverIssues.quotaText) after a page change. */
+export interface StopError {
+  status: number | null;
+  code: string | null;
+  retryAfterSec: number | null;
+  quota: { resource: string; maximum: number } | null;
+  /** The request never reached the server (no HTTP answer). */
+  unreached: boolean;
+}
+
+export interface FailedFirstStop {
+  tripId: string;
+  body: FirstStopBody;
+  /** The Idempotency-Key the failed request was sent with: a retry with it never creates the stop twice. */
+  key: string;
+  error: StopError;
+}
+
+/** The parts of a thrown error (ApiError, TypeError, a mock) that say what went wrong. Nothing else is kept. */
+export function stopErrorOf(err: unknown): StopError {
+  const e = typeof err === 'object' && err !== null
+    ? (err as { status?: unknown; code?: unknown; retryAfterSec?: unknown; quota?: { resource?: unknown; maximum?: unknown } | null })
+    : null;
+  const status = typeof e?.status === 'number' ? e.status : null;
+  const q = e?.quota;
+  return {
+    status,
+    code: typeof e?.code === 'string' ? e.code : null,
+    retryAfterSec: typeof e?.retryAfterSec === 'number' && Number.isFinite(e.retryAfterSec) ? e.retryAfterSec : null,
+    quota: q && typeof q.resource === 'string' && typeof q.maximum === 'number' ? { resource: q.resource, maximum: q.maximum } : null,
+    unreached: status === null,
+  };
+}
+
+export function stashFailedFirstStop(f: FailedFirstStop, now: number = Date.now()): void {
+  try { window.sessionStorage.setItem(FAILED_STOP_KEY, JSON.stringify({ ...f, at: now })); } catch { /* blocked: the editor opens on the route, as before */ }
+}
+
+/**
+ * The failed first stop of `tripId`, once: it is removed as it is read. A stale one (older than the pending create's limit), one
+ * for another trip, or a malformed one reads as null. A Retry-After is shortened by the time spent getting here.
+ */
+export function takeFailedFirstStop(tripId: string, now: number = Date.now()): FailedFirstStop | null {
+  let raw: string | null = null;
+  try {
+    raw = window.sessionStorage.getItem(FAILED_STOP_KEY);
+    window.sessionStorage.removeItem(FAILED_STOP_KEY);
+  } catch { return null; }
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<FailedFirstStop> & { at?: unknown };
+    if (v.tripId !== tripId || typeof v.at !== 'number' || now - v.at > PENDING_MAX_AGE_MS || now < v.at) return null;
+    if (typeof v.key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(v.key)) return null;
+    const b = v.body as Partial<FirstStopBody> | undefined;
+    const dest = b ? parseDestination({ city_name: b.city_name, country: b.country, lat: b.lat, lng: b.lng }) : null;
+    if (!b || !dest) return null;
+    const date = (x: unknown): string | null => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+    const body: FirstStopBody = {
+      ...dest,
+      start_date: date(b.start_date),
+      end_date: date(b.end_date),
+      zoom_level: typeof b.zoom_level === 'number' ? b.zoom_level : 12,
+      order_index: typeof b.order_index === 'number' ? b.order_index : 0,
+    };
+    const err = (v.error ?? {}) as Partial<StopError>;
+    const waited = (now - v.at) / 1000;
+    const retry = typeof err.retryAfterSec === 'number' && err.retryAfterSec - waited > 0 ? Math.ceil(err.retryAfterSec - waited) : null;
+    const q = err.quota;
+    return {
+      tripId,
+      body,
+      key: v.key,
+      error: {
+        status: typeof err.status === 'number' ? err.status : null,
+        code: typeof err.code === 'string' ? err.code : null,
+        retryAfterSec: retry,
+        quota: q && typeof q.resource === 'string' && typeof q.maximum === 'number' ? { resource: q.resource, maximum: q.maximum } : null,
+        unreached: err.unreached === true,
+      },
+    };
+  } catch {
+    return null;
+  }
 }
