@@ -92,6 +92,7 @@ Strict mode, `noUnusedLocals`, `noUnusedParameters`; `tsc` only type-checks (Vit
 ## Deployment
 - Self-hosted: `deploy/selfhost/scripts/deploy.sh` on the owner's server. The deployed commit shows in `status.sh` and `/version.json`.
 - CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`).
+- Repository agents (PR reviewer, deps updater): `.github/workflows/agent-*.yml`, off until the owner sets their variables (`docs/design/agentes-repo.md`).
 - The default base path stays `/PruebaMapJapan/` (`frontend/build/basePath.ts`) until the repo rename; `VITE_BASE=/` only for the self-hosted frontend.
 - Node 22 or newer (`engines` in `frontend/package.json`).
 

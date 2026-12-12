@@ -276,3 +276,17 @@ describe('agent scripts never merge, approve or turn on merging', () => {
     expect(code).not.toMatch(/\/merge\b|\/reviews\b|APPROVE|auto_merge|enablePullRequestAutoMerge|--auto\b|gh pr merge/);
   });
 });
+
+describe('docs/design/agentes-repo.md tells the owner how to turn the agents on and off', () => {
+  const doc = readFileSync(join(ROOT, 'docs/design/agentes-repo.md'), 'utf8');
+
+  it('names every variable and secret the workflows read', () => {
+    const names = new Set(AGENTS.flatMap((f) => [...raw(f).matchAll(/(?:vars|secrets)\.([A-Z0-9_]+)/g)].map((m) => m[1]!)));
+    expect(names.size).toBeGreaterThanOrEqual(4);
+    for (const n of names) expect(doc, n).toContain(n);
+  });
+
+  it('each workflow points to it', () => {
+    for (const f of AGENTS) expect(raw(f), f).toContain('docs/design/agentes-repo.md');
+  });
+});
