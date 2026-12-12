@@ -91,6 +91,25 @@ const CREATES: Array<{ route: string; send: (w: W) => Promise<CallResult>; locat
     location: (w) => `/api/trips/${w.trip}/transfer`,
   },
   {
+    // Item 15: the planner agent's run (flag on only here; the model answers through a stubbed fetch, no network).
+    route: 'post /api/agent/trips/{tripId}/runs',
+    send: async (w) => {
+      const answer = { candidates: [{ content: { role: 'model', parts: [{ text: 'Nada que cambiar.' }] }, finishReason: 'STOP' }] };
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 })));
+      try {
+        return await call('POST', `/api/agent/trips/${w.trip}/runs`, {
+          sub: 'owner',
+          env: testEnv({ AI_AGENT_ENABLED: 'true' }),
+          headers: { 'X-AI-Key': 'FAKE-location-test-key' },
+          body: { provider: 'gemini', request: 'Revisá el viaje' },
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+    location: (_w, res) => `/api/agent/runs/${((res.body['data'] as { run: { id: number } }).run).id}`,
+  },
+  {
     route: 'get /api/users/me',
     send: () => call('GET', '/api/users/me', { sub: 'newcomer' }),
     location: () => '/api/users/me',

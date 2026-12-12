@@ -1,4 +1,4 @@
-// Planner agent spike (audit 2026-12-12, annex 13, Frente 2 (c)/(d)). Off unless the operator turns it on.
+// Planner agent (audit 2026-12-12, annex 13, Frente 2 (c)/(d); item 15). Off unless the operator turns it on.
 //
 // Nothing in the deploy sets the flag. Off, the agent's routes (routes/agent.ts) answer the same 404 as a route that does
 // not exist, before authentication, and CORS does not allow its key header; the check also lives in the agent's entry

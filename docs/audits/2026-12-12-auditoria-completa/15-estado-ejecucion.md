@@ -100,8 +100,9 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 12. **Activar los agentes del repo** cuando quieras, en el orden de `docs/design/agentes-repo.md`: crear el secreto
     `AGENT_PR_REVIEW_API_KEY` con tope de gasto y la etiqueta `agents:off`, poner `AGENT_PR_REVIEW_ENABLED=true`,
     permitir que Actions cree PRs y poner `AGENT_DEPS_UPDATE_ENABLED=true`.
-13. **Agente planner**: elegir qué clave de modelo usa el servidor (una del operador con tope, o la del usuario por
-    pedido sin guardarla) antes de prenderlo. Para OAuth del MCP, cerrar AI-10 primero y seguir
+13. **Agente planner** (ítem 15: la clave es la del usuario por pedido, sin guardarla): aplicar la migración 0038,
+    poner `AI_AGENT_ENABLED=true` y probar una corrida por proveedor, según "Cómo prenderlo" en
+    `docs/design/agente-planner.md`. Para OAuth del MCP, cerrar AI-10 primero y seguir
     `docs/design/mcp-oauth-keycloak.md`.
 14. **Medir LCP** con y sin `VITE_VT_EXPECT_MAP=true` en un navegador real antes de prenderlo.
 15. **Subir a zod 4** en una tarea propia.
@@ -120,5 +121,5 @@ ui-review, ni ui-layout-lint, ni E2E se corrieron. Los specs nuevos están escri
 - OPS-03: firmar las imágenes con `actions/attest-build-provenance` (no hay pin en el repo), fijar la imagen de BuildKit
   y las de CI, y el runner en microVM.
 - Textos y rangos de i18n de DS-13 y UX-13; dos h1 en la pantalla "creando"; lo pendiente de UX-03.
-- Agente planner: adaptador real de modelo, ruta de API, tabla de auditoría y aceptar propuestas (necesitan migración).
+- Agente planner: la pantalla de revisión y aceptación (el backend, la migración 0038 y el cliente ya están, apagados).
 - Spike Svelte: svelte-check y testing-library no se instalaron; INP en un teléfono real no se midió.
