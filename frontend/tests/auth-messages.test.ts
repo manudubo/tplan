@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Every auth UI string exists in both languages, and placeholders survive translation.
 import { describe, it, expect } from 'vitest';
 import { authText, authFormat, AUTH_LOCALES, type AuthMessageKey } from '@/auth/authMessages';

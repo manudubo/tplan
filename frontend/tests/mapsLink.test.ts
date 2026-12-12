@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { googleMapsPlaceUrl, isUsablePlaceName, MAPS_QUERY_MAX_CHARS } from '@/modules/mapsLink';
 

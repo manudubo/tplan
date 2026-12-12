@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Audit 2026-12-12 AI-01, AI-02, AI-03, OPS-06: the QA workflow that feeds the live site to an LLM is split in
 // two. The job that reads untrusted content (the site, the model's answer) has no write permission, no write
 // token and only the secrets its scripts need; the job that writes issues holds no secret, installs nothing and

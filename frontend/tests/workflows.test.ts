@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Review M1/M2/N2: deploy gating and supply-chain pins in the GitHub Actions
 // workflows. Parses the real YAML (not regexes over text) and, for the
 // deploy-backend configuration gate, executes the step's shell script with

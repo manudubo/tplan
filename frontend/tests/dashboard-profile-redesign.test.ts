@@ -1,3 +1,4 @@
+// @vitest-environment node
 // UX redesign v2 (docs/design/ux-redesign-v2/05-dashboard-profile.md): the rules of the dashboard cards and the
 // profile page that live in CSS and HTML, pinned by reading the files.
 import { describe, expect, it } from 'vitest';

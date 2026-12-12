@@ -1,3 +1,4 @@
+// @vitest-environment node
 // FP-03 (audit 2026-12-12): a create the editor retries after a lost answer (timeout, 502 after the commit) carries the
 // Idempotency-Key it made when the change was queued, and the same body, so the server creates the row once.
 import { describe, it, expect, vi } from 'vitest';

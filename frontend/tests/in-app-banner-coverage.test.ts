@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The in-app browser notice (modules/inAppBanner.ts) is the one place that warns about sign-in inside another
  * app's browser; auth/keycloak.ts login() is not touched. This guards that every entry that can start a login

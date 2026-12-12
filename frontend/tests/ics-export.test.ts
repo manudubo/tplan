@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, afterEach } from 'vitest';
 import { buildTripIcs, countIcsEvents, escapeIcsText, foldIcsLine, icsFileName } from '@/modules/icsExport';
 import type { ApiActivity, ApiDestination, ApiTrip } from '@/types';

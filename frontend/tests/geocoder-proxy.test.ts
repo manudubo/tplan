@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // SEC-18: with a backend configured, geocoding goes through /api/geocode with

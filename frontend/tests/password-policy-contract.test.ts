@@ -1,3 +1,4 @@
+// @vitest-environment node
 // AQ-02: the checklist on recover.html / the change-password dialog must agree with the server.
 // Pure policy file only (no backend infrastructure) is imported, in a test: the bundle never sees it.
 import { readFileSync } from 'node:fs';

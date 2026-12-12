@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Repo variable RUNNER flips CI to a self-hosted runner (docs/SELF-HOSTED-RUNNER.md) without
 // editing the workflows. Parses the real YAML, like workflows.test.ts.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Export-level contract of "build the demo yourself": the demo itinerary is entered through the
  * editor's own store, the API payloads it sends (POST/PATCH/PUT destinations, days, hotel,

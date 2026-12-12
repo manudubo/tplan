@@ -1,3 +1,4 @@
+// @vitest-environment node
 // V4-07: the offline travel estimate (modules/intel/travel.ts) and the Today card's clock arithmetic (modules/intel/clock.ts).
 import { describe, expect, it } from 'vitest';
 import { TRAVEL, distanceKm, estimateTravel, formatKm, splitMinutes, toPoint } from '@/modules/intel/travel';

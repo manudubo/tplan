@@ -1,3 +1,4 @@
+// @vitest-environment node
 // WP-14: the build switch VITE_FEATURE_REORDER_MODE and how it is wired.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

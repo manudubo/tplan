@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Contract of the PWA shell: theme-color in the manifest matches the metas the plugin injects, the maskable
 // icon is a real separate file with its content inside the 80% safe zone, and the shortcut exists.
 import { describe, it, expect } from 'vitest';

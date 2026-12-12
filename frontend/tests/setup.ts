@@ -89,7 +89,14 @@ if (typeof PromiseRejectionEvent === 'undefined') {
   };
 }
 
-Object.defineProperty(window, 'matchMedia', {
+// Files that touch no DOM run in node (`// @vitest-environment node`, audit 2026-12-12 QA-10): no window there. Node has its
+// own navigator, whose language follows the machine; pin it to jsdom's so a test resolves the same language on any host.
+if (typeof window === 'undefined') {
+  if (typeof navigator !== 'undefined') {
+    Object.defineProperty(navigator, 'language', { configurable: true, value: 'en-US' });
+    Object.defineProperty(navigator, 'languages', { configurable: true, value: ['en-US', 'en'] });
+  }
+} else Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: (query: string) => ({
     matches: false,

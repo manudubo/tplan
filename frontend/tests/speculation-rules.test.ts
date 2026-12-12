@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Speculation Rules (Build and delivery, package Q): a moderate prefetch of the public pages only.
 // Pins what must never regress: prefetch only (no prerender: it would run the map, the tiles and the
 // Keycloak silent check in the background), same origin, never /api or /auth or a signed-in page,

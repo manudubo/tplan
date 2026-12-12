@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { providerById } from '../src/data/aiProviders';
 import { buildHotelPrompt, requestHotelOptions, validateHotelOptions, HOTEL_LIMITS, HOTEL_MAX_TOKENS } from '../src/modules/ai/hotelSuggest';

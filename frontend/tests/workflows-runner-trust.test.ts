@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Audit 2026-12-12 (A1, OPS-01, OPS-03, OPS-04): the self-hosted runners share the production host, so a pull
 // request, a Dependabot bump or a feature branch must never land there, and no install may run lifecycle scripts
 // on a runner that can be self-hosted. This file EVALUATES each job's `runs-on` expression (a small evaluator for

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // QA follow-up (finding 1): every CSS custom property the app reads must be defined, and the
 // theme tokens behind the landing countdown / primary buttons must keep WCAG AA contrast in
 // light and dark. Undefined vars silently fell back to light hardcoded values in dark mode.

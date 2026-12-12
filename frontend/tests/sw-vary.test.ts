@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The precache stores assets with cache.add(url) (no Origin header) while module scripts are
 // requested with one. A host answering `Vary: Origin` (vite preview, many CDNs) would turn
 // every module into a cache miss: offline pages lose their JS (qa-sw.spec.ts "offline: a city

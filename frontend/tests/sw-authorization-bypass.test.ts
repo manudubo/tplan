@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Authenticated API responses are per-user: the service worker must stay out of any
 // request that carries an Authorization header, even when the API is same-origin
 // (a 'basic' response would otherwise be cached and served to the next user).

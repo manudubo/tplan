@@ -1,3 +1,4 @@
+// @vitest-environment node
 // P3 / X-13: navigation waits at most NAV_TIMEOUT_MS for the network before serving the cached page, the
 // request keeps refreshing the cache, navigation preload is used, and OSM tiles / Nominatim never touch the cache.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

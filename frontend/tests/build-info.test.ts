@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Deployed commit (audit 2026-12-12, annex 14): every build writes version.json with the commit it was
 // built from, the service worker never caches it, and the self-hosted images get the commit as a build arg.
 import { describe, it, expect, vi } from 'vitest';

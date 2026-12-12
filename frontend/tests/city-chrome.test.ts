@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The city band of the phone editor (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): the day is named once, City details
 // says its dates and length while closed, and the disclosures are buttons with aria-expanded.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/auth/keycloak', () => ({ getToken: vi.fn(async () => 'tok'), isAuthenticated: () => true, login: vi.fn() }));

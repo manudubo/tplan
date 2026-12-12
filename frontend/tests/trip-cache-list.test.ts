@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Dashboard list snapshot kept in the trip cache (new-user walkthrough, finding 1): one owner at a time, wiped with the rest.
 import { describe, it, expect } from 'vitest';
 import { createTripCache, MAX_TRIPS, type TripRecord, type TripStore } from '@/modules/tripCache';

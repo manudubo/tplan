@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Audit 2026-12-12 QA-03: axe has to run in CI. Seven specs carried axe tests that were `fixme` without axe-core, and
 // no workflow step that ran them installed it, so the accessibility checks of the main pages were a green skip.
 // Parses the real workflows: every spec that loads axe (tests/e2e/fixtures/axe.ts, or its own loader reading
