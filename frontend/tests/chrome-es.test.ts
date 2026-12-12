@@ -75,7 +75,7 @@ describe('search-bar in Spanish', () => {
     expect(input.getAttribute('placeholder')).toMatch(/^Buscá en /);
     expect(input.getAttribute('aria-label')).toMatch(/^Buscá en /);
     expect(root.querySelector('.clear-btn')?.getAttribute('aria-label')).toBe('Borrar la búsqueda');
-    expect(root.querySelector('.search-dropdown')?.getAttribute('aria-label')).toBe('Resultados de la búsqueda');
+    expect(root.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe('Resultados de la búsqueda');
   });
 });
 

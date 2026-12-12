@@ -185,7 +185,7 @@ describe('<search-bar> result rendering (SEC-10)', () => {
     const list = shadow().querySelector('.search-results')!;
     expect(list.querySelector<HTMLElement>('.result-icon.has-color')!.style.background).toBe('rgb(255, 0, 0)');
     expect(list.querySelector('.result-badge')!.textContent).toBe('day');
-    expect(list.querySelector('.keyboard-hint kbd')).not.toBeNull();
+    expect(shadow().querySelector('.keyboard-hint kbd')).not.toBeNull();
     expect(list.querySelector('.result-icon svg')).not.toBeNull();
   });
 

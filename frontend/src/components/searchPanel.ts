@@ -65,6 +65,7 @@ export class SearchPanel {
   private dropdown: HTMLElement | null = null;
   private container: HTMLElement | null = null;
   private isOpen = false;
+  /** Index of the active option (aria-activedescendant), -1 when none. */
   private selectedIndex = -1;
   private results: SearchResult[] = [];
 
@@ -389,23 +390,23 @@ export class SearchPanel {
   }
 
   /** The scope bar every state starts with: what is searched, and why if it fell back to the demo. */
-  private buildScopeBar(): HTMLLIElement {
-    const li = document.createElement('li');
-    li.className = 'scope-bar';
-    li.setAttribute('role', 'presentation');
+  private buildScopeBar(): HTMLDivElement {
+    // Outside the listbox: a listbox may only hold options and groups, and this row has buttons.
+    const bar = document.createElement('div');
+    bar.className = 'scope-bar';
 
     const chip = document.createElement('span');
     chip.className = 'scope-chip';
     chip.textContent = scopeLabels(this.scope).chip;
-    li.appendChild(chip);
+    bar.appendChild(chip);
 
     if (this.fallback === 'signed-out') {
-      li.append(
+      bar.append(
         this.note(t('search.note.signedOut')),
         this.actionButton(t('nav.signIn'), () => void login().catch(() => undefined)),
       );
     } else if (this.fallback === 'auth-unavailable') {
-      li.append(
+      bar.append(
         this.note(t('search.note.authDown')),
         this.actionButton(t('search.retry'), () => {
           void retryAuth()
@@ -417,7 +418,7 @@ export class SearchPanel {
         }),
       );
     }
-    return li;
+    return bar;
   }
 
   private note(text: string): HTMLSpanElement {
@@ -442,31 +443,30 @@ export class SearchPanel {
     detail?: string;
     errorKind?: string;
   }): void {
-    const list = this.shadow.querySelector('.search-results');
-    if (!list) return;
+    const regions = this.regions();
+    if (!regions) return;
     this.results = [];
-    this.selectedIndex = -1;
+    this.setActive(-1);
 
-    const li = document.createElement('li');
-    li.className = `search-status ${status.kind}`;
-    li.setAttribute('role', 'presentation');
+    const row = document.createElement('div');
+    row.className = `search-status ${status.kind}`;
 
     if (status.kind === 'loading') {
       const spinner = document.createElement('div');
       spinner.className = 'spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      li.appendChild(spinner);
+      row.appendChild(spinner);
     }
 
     const title = document.createElement('div');
     title.className = 'status-title';
     title.textContent = status.title;
-    li.appendChild(title);
+    row.appendChild(title);
 
     if (status.detail) {
       const detail = document.createElement('div');
       detail.textContent = status.detail;
-      li.appendChild(detail);
+      row.appendChild(detail);
     }
 
     if (status.kind === 'empty-account') {
@@ -474,16 +474,18 @@ export class SearchPanel {
       link.className = 'link-btn';
       link.href = 'dashboard.html';
       link.textContent = t('cards.empty.create');
-      li.appendChild(link);
+      row.appendChild(link);
     } else if (status.kind === 'error') {
       if (status.errorKind === 'unauthorized') {
-        li.appendChild(this.actionButton(t('nav.signIn'), () => void login().catch(() => undefined)));
+        row.appendChild(this.actionButton(t('nav.signIn'), () => void login().catch(() => undefined)));
       } else if (status.errorKind !== 'email-not-verified') {
-        li.appendChild(this.actionButton(t('search.retry'), () => this.retryLoad()));
+        row.appendChild(this.actionButton(t('search.retry'), () => this.retryLoad()));
       }
     }
 
-    list.replaceChildren(this.buildScopeBar(), li);
+    regions.scope.replaceChildren(this.buildScopeBar());
+    regions.list.replaceChildren();
+    regions.extra.replaceChildren(row);
     this.announce(status.title);
   }
 
@@ -497,19 +499,21 @@ export class SearchPanel {
     groupByCurrentTrip?: boolean;
     partial?: boolean;
   }): void {
-    const list = this.shadow.querySelector('.search-results');
-    if (!list) return;
-    this.selectedIndex = -1;
+    const regions = this.regions();
+    if (!regions) return;
+    this.setActive(-1);
     const isSuggestions = options.suggestionsHeader !== undefined;
 
+    // The listbox holds only options, or groups of options named by their header (WAI-ARIA combobox pattern);
+    // the empty state, the keyboard hint and the partial note sit after it.
     const frag = document.createDocumentFragment();
-    frag.appendChild(this.buildScopeBar());
+    const extra = document.createDocumentFragment();
+    let target: Node = frag;
 
     if (this.results.length === 0) {
       // Static markup only: no data interpolated.
-      const empty = document.createElement('li');
+      const empty = document.createElement('div');
       empty.className = 'search-empty';
-      empty.setAttribute('role', 'presentation');
       empty.innerHTML = `
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8"/>
@@ -519,45 +523,51 @@ export class SearchPanel {
       `;
       empty.querySelector('.empty-text')!.textContent =
         this.scope === 'user' ? t('search.noResultsUser') : t('search.noResults');
-      frag.appendChild(empty);
+      extra.appendChild(empty);
     } else {
       // SEC-10: build result items with DOM APIs — titles, subtitles and the
       // query-highlight are text nodes, never parsed HTML.
       let lastGroup: boolean | null = null;
-      if (isSuggestions) frag.appendChild(this.sectionHeader(options.suggestionsHeader!));
+      let groups = 0;
+      const openGroup = (label: string): void => {
+        const group = this.buildGroup(label, groups++);
+        frag.appendChild(group.li);
+        target = group.options;
+      };
+      if (isSuggestions) openGroup(options.suggestionsHeader!);
 
       this.results.forEach((result, index) => {
         if (options.groupByCurrentTrip) {
           const inCurrent = result.tripId === this.currentTripId;
           if (inCurrent !== lastGroup) {
-            frag.appendChild(this.sectionHeader(inCurrent ? t('search.group.current') : t('search.group.other')));
+            openGroup(inCurrent ? t('search.group.current') : t('search.group.other'));
             lastGroup = inCurrent;
           }
         }
-        frag.appendChild(this.buildResultItem(result, index));
+        target.appendChild(this.buildResultItem(result, index));
       });
 
       if (!isSuggestions) {
-        const hint = document.createElement('li');
+        const hint = document.createElement('div');
         hint.className = 'keyboard-hint';
-        hint.setAttribute('role', 'presentation');
         // Static markup only — no data interpolated.
         hint.innerHTML = keyboardHintHtml();
-        frag.appendChild(hint);
+        extra.appendChild(hint);
       }
     }
 
     if (options.partial) {
-      const note = document.createElement('li');
+      const note = document.createElement('div');
       note.className = 'search-note';
-      note.setAttribute('role', 'presentation');
       const text = document.createElement('span');
       text.textContent = t('search.partial');
       note.append(text, this.actionButton(t('search.retry'), () => this.retryLoad()));
-      frag.appendChild(note);
+      extra.appendChild(note);
     }
 
-    list.replaceChildren(frag);
+    regions.scope.replaceChildren(this.buildScopeBar());
+    regions.list.replaceChildren(frag);
+    regions.extra.replaceChildren(extra);
     this.announce(
       this.results.length === 0
         ? t('search.live.none')
@@ -565,12 +575,30 @@ export class SearchPanel {
     );
   }
 
-  private sectionHeader(text: string): HTMLLIElement {
-    const header = document.createElement('li');
+  /** The three parts of the open panel: what is searched, the listbox, and the rows after it. */
+  private regions(): { scope: HTMLElement; list: HTMLElement; extra: HTMLElement } | null {
+    const scope = this.shadow.querySelector<HTMLElement>('.search-scope');
+    const list = this.shadow.querySelector<HTMLElement>('.search-results');
+    const extra = this.shadow.querySelector<HTMLElement>('.search-extra');
+    return scope && list && extra ? { scope, list, extra } : null;
+  }
+
+  /** A named group of options: `role="group"` labelled by its visible header. */
+  private buildGroup(text: string, n: number): { li: HTMLLIElement; options: HTMLUListElement } {
+    const li = document.createElement('li');
+    li.className = 'search-group';
+    li.setAttribute('role', 'group');
+    const header = document.createElement('div');
     header.className = 'section-header';
+    header.id = `search-group-${n}`;
     header.setAttribute('role', 'presentation');
     header.textContent = text;
-    return header;
+    li.setAttribute('aria-labelledby', header.id);
+    const options = document.createElement('ul');
+    options.className = 'search-group-options';
+    options.setAttribute('role', 'presentation');
+    li.append(header, options);
+    return { li, options };
   }
 
   private announce(message: string): void {
@@ -583,7 +611,8 @@ export class SearchPanel {
     li.setAttribute('role', 'presentation');
     const a = document.createElement('a');
     a.href = result.url;
-    a.className = `search-result${index === this.selectedIndex ? ' selected' : ''}`;
+    a.className = 'search-result';
+    a.id = `search-option-${index}`;
     a.setAttribute('role', 'option');
     a.setAttribute('aria-selected', String(index === this.selectedIndex));
     a.dataset.index = String(index);
@@ -636,19 +665,26 @@ export class SearchPanel {
   }
 
   private handleKeydown(e: KeyboardEvent): void {
-    if (!this.isOpen) return;
+    if (!this.isOpen) {
+      // Combobox pattern: Down (or Up) on a closed field opens the list; the focus stays in the field.
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.onFocusOrClick();
+      }
+      return;
+    }
 
+    const last = this.results.length - 1;
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        this.selectedIndex = Math.min(this.selectedIndex + 1, this.results.length - 1);
-        this.updateSelection();
+        if (last >= 0) this.setActive(Math.min(this.selectedIndex + 1, last));
         break;
 
       case 'ArrowUp':
         e.preventDefault();
-        this.selectedIndex = Math.max(this.selectedIndex - 1, 0);
-        this.updateSelection();
+        // From the field (no active option) Up goes to the last option.
+        if (last >= 0) this.setActive(this.selectedIndex < 0 ? last : Math.max(this.selectedIndex - 1, 0));
         break;
 
       case 'Enter':
@@ -666,17 +702,20 @@ export class SearchPanel {
     }
   }
 
-  private updateSelection(): void {
-    const items = this.shadow.querySelectorAll('.search-result');
-    items.forEach((item, index) => {
-      item.classList.toggle('selected', index === this.selectedIndex);
-      item.setAttribute('aria-selected', String(index === this.selectedIndex));
-    });
-
-    // Scroll into view
-    const selected = items[this.selectedIndex];
-    if (selected) {
-      selected.scrollIntoView({ block: 'nearest' });
+  /**
+   * Make option `index` the active one (-1: none). The focus never leaves the field: the field points at the
+   * option with aria-activedescendant and the option says aria-selected="true", which is also what paints it.
+   */
+  private setActive(index: number): void {
+    this.selectedIndex = index;
+    const items = this.shadow.querySelectorAll<HTMLElement>('.search-result');
+    items.forEach((item, i) => item.setAttribute('aria-selected', String(i === index)));
+    const active = index >= 0 ? items[index] : undefined;
+    if (active) {
+      this.input?.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    } else {
+      this.input?.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -684,6 +723,7 @@ export class SearchPanel {
     if (!this.dropdown || !this.input) return;
     this.isOpen = true;
     this.dropdown.classList.add('open');
+    this.input.setAttribute('aria-expanded', 'true');
   }
 
   private closeDropdown(): void {
@@ -691,6 +731,7 @@ export class SearchPanel {
     this.cancelPending();
     this.isOpen = false;
     this.dropdown.classList.remove('open');
-    this.selectedIndex = -1;
+    this.input.setAttribute('aria-expanded', 'false');
+    this.setActive(-1);
   }
 }

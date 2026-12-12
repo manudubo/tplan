@@ -1,7 +1,8 @@
 /** Shadow-DOM styles of the lazy search panel (results, scope bar, status rows). Colours and sizes come from the page's --jp-* tokens. */
 export const SEARCH_PANEL_CSS = `
-/* Results */
-.search-results {
+/* Results: the listbox, its groups (header + options) and the rows around it */
+.search-results,
+.search-group-options {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -24,8 +25,11 @@ export const SEARCH_PANEL_CSS = `
   border-bottom: none;
 }
 
-.search-result.selected {
-  background: var(--jp-surface-subtle);
+/* The active option (aria-activedescendant on the field): a tint and a 3px bar at the start edge, so it is seen
+   without colour too. --jp-surface-subtle is the surface itself in light, so it never marks the selection (DS-03). */
+.search-result[aria-selected="true"] {
+  background: var(--jp-accent-subtle);
+  box-shadow: inset 3px 0 0 var(--jp-accent);
 }
 
 @media (hover: hover) {

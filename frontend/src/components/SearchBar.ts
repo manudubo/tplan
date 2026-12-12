@@ -111,7 +111,9 @@ class SearchBar extends HTMLElement {
             class="search-input"
             placeholder="${labels.placeholder}"
             aria-label="${labels.ariaLabel}"
-            aria-controls="search-dropdown"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="search-listbox"
             aria-autocomplete="list"
             autocomplete="off"
           >
@@ -123,8 +125,10 @@ class SearchBar extends HTMLElement {
           </button>
         </div>
 
-        <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="${t('search.results')}">
-          <ul class="search-results" role="presentation"></ul>
+        <div class="search-dropdown" id="search-dropdown">
+          <div class="search-scope"></div>
+          <ul class="search-results" id="search-listbox" role="listbox" aria-label="${t('search.results')}"></ul>
+          <div class="search-extra"></div>
         </div>
         <div class="sr-only" role="status" aria-live="polite" id="search-live"></div>
       </div>
