@@ -29,6 +29,8 @@
 #     (empty = unchanged defaults; see .env.example)
 #   - MASTER_PASSKEYS_ENABLED=true (default false): passkeys for the master realm / admin console,
 #     additive to the password login (docs/SELF-HOSTING.md "Passkey for the console")
+#   - MASTER_MFA_FLOW_ENABLED=true and MASTER_BROWSER_FLOW_VERSION=v2 (defaults false and v1): a second factor
+#     required for the admin console, cloned flow plus pointer (docs/security/mfa-master-realm.md)
 #   - DELETE_CREDENTIAL_ACTION_ENABLED=true (default false): turns Keycloak's delete_credential action back on.
 #     It is OFF by default since the backend deletes passkeys itself (DELETE /api/users/me/passkeys/:id, with the
 #     "never the last one" rule), so a direct kc_action link cannot remove the last passkey. Run this only after
@@ -190,6 +192,27 @@ case "$master_passkeys" in
   *) die "MASTER_PASSKEYS_ENABLED must be true or false (got '$master_passkeys')." ;;
 esac
 
+# MASTER-MFA-01: second factor required for the admin console (docs/security/mfa-master-realm.md). Two switches, off
+# by default: MASTER_MFA_FLOW_ENABLED creates the cloned flow master-browser-passkey-v2 (unbound), and
+# MASTER_BROWSER_FLOW_VERSION is the one pointer (v1 = today's flow, v2 = the clone; rollback = v1). The direct grant
+# flow this script signs in with is never touched.
+master_mfa_flow="${MASTER_MFA_FLOW_ENABLED:-false}"
+case "$master_mfa_flow" in
+  true|false) ;;
+  *) die "MASTER_MFA_FLOW_ENABLED must be true or false (got '$master_mfa_flow')." ;;
+esac
+master_flow_version="${MASTER_BROWSER_FLOW_VERSION:-v1}"
+case "$master_flow_version" in
+  v1|v2) ;;
+  *) die "MASTER_BROWSER_FLOW_VERSION must be v1 or v2 (got '$master_flow_version')." ;;
+esac
+if [ "$master_mfa_flow" = true ] && [ "$master_passkeys" != true ]; then
+  die "MASTER_MFA_FLOW_ENABLED=true needs MASTER_PASSKEYS_ENABLED=true (the master realm is managed only then). docs/security/mfa-master-realm.md"
+fi
+if [ "$master_flow_version" = v2 ] && [ "$master_mfa_flow" != true ]; then
+  die "MASTER_BROWSER_FLOW_VERSION=v2 needs MASTER_MFA_FLOW_ENABLED=true: create the v2 flow (one apply), then move the pointer (another apply). docs/security/mfa-master-realm.md"
+fi
+
 # ID-D05: Keycloak's delete_credential action is switched off unless the owner turns it back on (rollback).
 delete_credential_enabled="${DELETE_CREDENTIAL_ACTION_ENABLED:-false}"
 case "$delete_credential_enabled" in
@@ -305,6 +328,8 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "$owner_admin_email" ] || printf '  "owner_admin_email": %s,\n' "$(json_str "$owner_admin_email")"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "master_passkeys_enabled": %s,\n' "$master_passkeys"
+  printf '  "master_mfa_flow_enabled": %s,\n' "$master_mfa_flow"
+  printf '  "master_browser_flow_version": %s,\n' "$(json_str "$master_flow_version")"
   printf '  "delete_credential_action_enabled": %s,\n' "$delete_credential_enabled"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
