@@ -393,7 +393,7 @@ export class TransitEditor {
         run: async () => {
           // Never created (removed before its create ran): nothing to delete.
           if (isTempId(leg.id)) throw new SkipOp('never saved');
-          await this.api.deleteTransit(this.store.trip.id, leg.id);
+          await this.api.deleteTransit(this.store.trip.id, leg.id, ...versionArg(leg));
         },
       });
     });

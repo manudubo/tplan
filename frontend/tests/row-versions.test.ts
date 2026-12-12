@@ -118,6 +118,23 @@ describe('the editor sends the version it holds', () => {
     expect(calls.filter((c) => c.fn === 'updateActivity').at(-1)!.args[5]).toBe(1);
   });
 
+  it('a delete of a place, a hotel or a destination carries the version it saw too (audit SV-02)', async () => {
+    const { store, calls, queue } = setup();
+    const dest = store.trip.destinations[0]!;
+    const act = dest.days[0]!.activities[0]!;
+    store.removeActivity(act._key);
+    store.removeHotel(dest._key);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await queue.idle();
+    store.removeDestination(dest._key);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await queue.idle();
+    const sent = (fn: string) => calls.find((c) => c.fn === fn)!.args;
+    expect(sent('deleteActivity')[4]).toBe(3);
+    expect(sent('deleteHotel')[2]).toBe(6);
+    expect(sent('deleteDestination')[2]).toBe(4);
+  });
+
   it('sends no version for a row that has none (an older backend, a fake): the argument is absent, not undefined', async () => {
     const { api, calls } = makeApi();
     const plain = tripWithVersions();

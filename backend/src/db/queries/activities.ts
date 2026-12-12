@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { Db } from '../index';
+import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
+import { guardTerms, type WriteGuard } from './write-guard';
 import { activities, activityAuthors } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -104,10 +105,15 @@ export async function updateActivity(
 /**
  * Delete an activity by id.
  */
-export async function deleteActivity(db: Db, actId: number): Promise<void> {
-  await withConcurrencyRetry('deleteActivity', async () => {
-    await db.delete(activities).where(eq(activities.id, actId));
-  });
+/** Deletes an activity. With a guard: only at that version and while the caller may still edit. */
+export async function deleteActivity(db: Db, actId: number, guard: WriteGuard = {}): Promise<boolean> {
+  const rows = await withConcurrencyRetry('deleteActivity', () =>
+    asPgDatabase(db)
+      .delete(activities)
+      .where(and(eq(activities.id, actId), guardTerms(activities.version, guard)))
+      .returning({ id: activities.id }),
+  );
+  return rows.length > 0;
 }
 
 /** Thrown when a reorder request does not list the day's activities exactly once. */

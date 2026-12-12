@@ -626,7 +626,11 @@ tripsRoute.delete(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    await deleteDestination(db, destId);
+    // SV-02 / B1: a delete says which version it saw, like a save; the destination takes its days and activities with it.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.dest.version);
+    if (pre instanceof Response) return pre;
+    const gone = await deleteDestination(db, destId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Destination not found');
     const response: ApiResponse<never> = { success: true, message: 'Destination deleted' };
     return c.json(response);
   },
@@ -751,7 +755,10 @@ tripsRoute.delete(
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
 
-    await deleteDay(db, dayId);
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.day.version);
+    if (pre instanceof Response) return pre;
+    const gone = await deleteDay(db, dayId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Day not found');
     const response: ApiResponse<never> = { success: true, message: 'Day deleted' };
     return c.json(response);
   },
@@ -891,7 +898,10 @@ tripsRoute.delete(
     const result = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Activity not found');
 
-    await deleteActivity(db, actId);
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.act.version);
+    if (pre instanceof Response) return pre;
+    const gone = await deleteActivity(db, actId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Activity not found');
     const response: ApiResponse<never> = { success: true, message: 'Activity deleted' };
     return c.json(response);
   },
@@ -1095,7 +1105,14 @@ tripsRoute.delete(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    await deleteHotel(db, destId);
+    // No hotel and no If-Match: nothing to delete, answered as before. A version for a hotel that is gone is stale.
+    const existing = await getHotelByDestination(db, destId);
+    const pre = await checkPrecondition(c, db, tripId, result.role, existing?.version ?? null);
+    if (pre instanceof Response) return pre;
+    if (existing) {
+      const gone = await deleteHotel(db, destId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+      if (!gone && pre.expected !== null) return staleTripResponse(c);
+    }
     const response: ApiResponse<never> = { success: true, message: 'Hotel deleted' };
     return c.json(response);
   },
@@ -1251,7 +1268,15 @@ tripsRoute.delete('/:tripId/transits/:transitId', async (c) => {
   }
   const access = await resolveTrip(db, tripId, userId, 'edit_content');
   if ('error' in access) return denied(c, access, TRANSIT_NOT_FOUND);
-  if (!(await deleteTransit(db, tripId, transitId))) {
+  const current = await getTransit(db, tripId, transitId);
+  if (!current) {
+    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
+    return c.json(response, 404);
+  }
+  const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
+  if (pre instanceof Response) return pre;
+  if (!(await deleteTransit(db, tripId, transitId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } }))) {
+    if (pre.expected !== null) return staleTripResponse(c);
     const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
     return c.json(response, 404);
   }

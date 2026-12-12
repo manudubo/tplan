@@ -483,7 +483,7 @@ export class EditorStore {
     }, () => {
       this.op({
         label: tr('editor.op.delete', { name: dest.city_name }),
-        run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id)); },
+        run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id), ...versionArg(dest)); },
       });
     }, undefined, Math.round(this.undoMs * UNDO_DESTINATION_FACTOR));
   }
@@ -535,7 +535,7 @@ export class EditorStore {
         run: async () => {
           // Never saved (its upsert was skipped because the hotel was removed first): nothing to delete.
           if (isTempId(hotel.id)) throw new SkipOp('hotel never saved');
-          await this.api.deleteHotel(this.tripId(), this.liveId(dest.id));
+          await this.api.deleteHotel(this.tripId(), this.liveId(dest.id), ...versionArg(hotel));
         },
       });
     });
@@ -680,7 +680,7 @@ export class EditorStore {
     }
     this.op({
       label: tr('editor.op.delete', { name: act.name }),
-      run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
+      run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
     });
     return true;
   }
@@ -857,7 +857,7 @@ export class EditorStore {
     }, () => {
       this.op({
         label: tr('editor.op.delete', { name: act.name }),
-        run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
+        run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
       });
     });
   }

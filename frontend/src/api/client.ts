@@ -382,10 +382,11 @@ export async function updateDestination(
 }
 
 /** Delete a destination. */
-export async function deleteDestination(tripId: string, destId: string): Promise<void> {
+export async function deleteDestination(tripId: string, destId: string, version?: number): Promise<void> {
   return request<void>(`/trips/${tripId}/destinations/${destId}`, {
     method: 'DELETE',
     auth: true,
+    ifMatch: version,
   });
 }
 
@@ -424,11 +425,12 @@ export async function updateDay(
 export async function deleteDay(
   tripId: string,
   destId: string,
-  dayId: string
+  dayId: string,
+  version?: number,
 ): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 
@@ -470,10 +472,10 @@ export async function upsertHotel(
 }
 
 /** Delete the hotel for a destination. */
-export async function deleteHotel(tripId: string, destId: string): Promise<void> {
+export async function deleteHotel(tripId: string, destId: string, version?: number): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/hotel`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 
@@ -497,8 +499,8 @@ export async function updateTransit(tripId: string, transitId: string, data: Tra
 }
 
 /** Delete a leg. */
-export async function deleteTransit(tripId: string, transitId: string): Promise<void> {
-  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true });
+export async function deleteTransit(tripId: string, transitId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -538,11 +540,12 @@ export async function deleteActivity(
   tripId: string,
   destId: string,
   dayId: string,
-  actId: string
+  actId: string,
+  version?: number,
 ): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 

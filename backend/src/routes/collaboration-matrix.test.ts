@@ -192,28 +192,28 @@ const ROWS: Row[] = [
   { method: 'GET', template: `${T}/destinations`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/destinations`, needs: 'edit_content', ok: 201, body: () => ({ city_name: 'Nara', country: 'Japan' }) },
   { method: 'PATCH', template: D, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ city_name: 'Renamed' }) },
-  { method: 'DELETE', template: D, needs: 'edit_content', ok: 200 },
+  { method: 'DELETE', template: D, needs: 'edit_content', guarded: true, ok: 200 },
   // Days
   { method: 'GET', template: `${D}/days`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${D}/days`, needs: 'edit_content', ok: 201, body: () => ({ date: '2026-03-09' }) },
   { method: 'PATCH', template: Y, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ label: 'Renamed' }) },
-  { method: 'DELETE', template: Y, needs: 'edit_content', ok: 200 },
+  { method: 'DELETE', template: Y, needs: 'edit_content', guarded: true, ok: 200 },
   // Activities
   { method: 'GET', template: `${Y}/activities`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${Y}/activities`, needs: 'edit_content', ok: 201, body: () => ({ name: 'Temple' }) },
   { method: 'POST', template: `${Y}/activities/reorder`, needs: 'edit_content', ok: 200, body: (w) => ({ ordered_ids: [w.act2Id, w.actId] }) },
   { method: 'POST', template: `${A}/move`, needs: 'edit_content', ok: 200, body: (w) => ({ target_day_id: w.day2Id }) },
   { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Renamed' }) },
-  { method: 'DELETE', template: A, needs: 'edit_content', ok: 200 },
+  { method: 'DELETE', template: A, needs: 'edit_content', guarded: true, ok: 200 },
   // Hotel
   { method: 'GET', template: `${D}/hotel`, needs: 'read', ok: 200 },
   { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Ryokan' }) },
-  { method: 'DELETE', template: `${D}/hotel`, needs: 'edit_content', ok: 200 },
+  { method: 'DELETE', template: `${D}/hotel`, needs: 'edit_content', guarded: true, ok: 200 },
   // Transit legs (TRANSIT-01): read for every role, writes are content
   { method: 'GET', template: `${T}/transits`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/transits`, needs: 'edit_content', ok: 201, body: (w) => ({ from_destination_id: w.destId, to_destination_id: w.dest2Id, mode: 'bus' }) },
   { method: 'PATCH', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ carrier: 'JR' }) },
-  { method: 'DELETE', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200 },
+  { method: 'DELETE', template: `${T}/transits/:transitId`, needs: 'edit_content', guarded: true, ok: 200 },
   // Budget (BUDGET-01): the owner's private data
   { method: 'GET', template: `${T}/budget`, needs: 'owner_data', ok: 200 },
   { method: 'PUT', template: `${T}/budget`, needs: 'owner_data', ok: 200, body: () => ({ base_currency: 'EUR' }) },
@@ -325,8 +325,8 @@ describe('guarded writes without If-Match (COLLAB-02)', () => {
   // editor AND the owner must say what they saw, a viewer still gets the role answer first, nothing is ever written.
   const guarded = ROWS.filter((r) => r.guarded);
 
-  it('names the five guarded routes', () => {
-    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(5);
+  it('names the ten guarded routes (five saves, and since SV-02 the five deletes of the same rows)', () => {
+    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(10);
   });
 
   describe.each(guarded.map((r) => [name(r), r] as const))('%s', (_n, row) => {

@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { Db } from '../index';
+import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
+import { guardTerms, type WriteGuard } from './write-guard';
 import { days } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -103,8 +104,10 @@ export async function updateDay(
 /**
  * Delete a day (cascades to activities).
  */
-export async function deleteDay(db: Db, dayId: number): Promise<void> {
-  await withConcurrencyRetry('deleteDay', async () => {
-    await db.delete(days).where(eq(days.id, dayId));
-  });
+/** Deletes a day (cascades). With a guard: only at that version and while the caller may still edit. */
+export async function deleteDay(db: Db, dayId: number, guard: WriteGuard = {}): Promise<boolean> {
+  const rows = await withConcurrencyRetry('deleteDay', () =>
+    asPgDatabase(db).delete(days).where(and(eq(days.id, dayId), guardTerms(days.version, guard))).returning({ id: days.id }),
+  );
+  return rows.length > 0;
 }
