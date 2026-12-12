@@ -157,6 +157,51 @@ describe('runPlannerAgent: read, propose, never write', () => {
   });
 });
 
+describe('runPlannerAgent: audit summary and proposal rules (item 15)', () => {
+  it('keeps of each call only ids, numbers, flags, lengths and op kinds, never its text', async () => {
+    const provider = scriptedProvider([
+      {
+        type: 'tool_calls',
+        calls: [
+          call('a', 'search_places', { query: 'secret words of the traveller', limit: 3 }),
+          call('b', 'propose_changes', { rationale: 'Mejor temprano', ops: [{ op: 'update_place', placeId: 7000, ifMatch: 3, patch: { time: '07:30' } }] }),
+          call('c', 'list_places', { dayId: 'not a number' }),
+        ],
+      },
+      { type: 'final', text: 'ok' },
+    ]);
+    const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(trip()), tripId: 7, request: 'x', nonce: NONCE });
+    expect(r.calls.map((c) => c.args)).toEqual([
+      { queryChars: 29, limit: 3 },
+      { rationaleChars: 14, opsCount: 1, ops: ['update_place'] },
+      undefined,
+    ]);
+    expect(JSON.stringify(r.calls)).not.toMatch(/secret words|Mejor temprano/);
+    expect(r.contextChars).toBeGreaterThan(0);
+    expect(r.error).toBeNull();
+  });
+
+  it('refuses a second change to the same place in one run, and a move to the day the place is on', async () => {
+    const provider = scriptedProvider([
+      { type: 'tool_calls', calls: [call('a', 'propose_changes', { rationale: 'Primero', ops: [{ op: 'update_place', placeId: 7000, ifMatch: 3, patch: { time: '07:30' } }] })] },
+      {
+        type: 'tool_calls',
+        calls: [
+          call('b', 'propose_changes', { rationale: 'Segundo', ops: [{ op: 'remove_place', placeId: 7000, ifMatch: 3 }] }),
+          call('c', 'propose_changes', { rationale: 'Tercero', ops: [{ op: 'move_place', placeId: 7001, targetDayId: 700, ifMatch: 1 }] }),
+        ],
+      },
+      { type: 'final', text: 'ok' },
+    ]);
+    const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(trip()), tripId: 7, request: 'x', nonce: NONCE });
+    expect(r.calls.map((c) => c.outcome)).toEqual(['ok', 'rejected', 'rejected']);
+    expect(r.proposal?.ops).toEqual([{ op: 'update_place', placeId: 7000, ifMatch: 3, patch: { time: '07:30' } }]);
+    const replies = provider.requests[2]!.messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n').replaceAll(DATAMARK, ' ');
+    expect(replies).toContain('already has a change in this proposal');
+    expect(replies).toContain('already on day 700');
+  });
+});
+
 describe('runPlannerAgent: caps', () => {
   it('stops after maxSteps model turns', async () => {
     const loop = Array.from({ length: 20 }, (_, i) => ({ type: 'tool_calls', calls: [call(`c${i}`, 'list_days')] }));
