@@ -258,6 +258,9 @@ describe('neon-http static audit of src/', () => {
         // WP-11: the second sanctioned transaction, same rule: runIdempotent() takes it only when detectAtomicity() sees
         // node-postgres; on the Neon HTTP handle it claims, creates and stores statement by statement (routes/idempotency.test.ts).
         if (f.endsWith(path.join('db', 'queries', 'idempotency.ts')) && /asPgDatabase\(db\)\.transaction\(/.test(line)) continue;
+        // DB-03 / SV-03: the third, same rule: withTripWriteLock() takes the trip's write lock in a transaction only when
+        // detectAtomicity() sees node-postgres; on the Neon HTTP handle it checks in one statement and then writes.
+        if (f.endsWith(path.join('db', 'queries', 'trip-write-lock.ts')) && /asPgDatabase\(db\)\.transaction\(/.test(line)) continue;
         if (/\.transaction\(|\.batch\(|pg_advisory_lock\(|pg_try_advisory_lock\(|\bFOR UPDATE\b|\bSET (LOCAL|SESSION)\b|\bBEGIN\b/.test(line)) {
           offenders.push(`${path.relative(SRC, f)}:${i + 1}: ${line.trim()}`);
         }
