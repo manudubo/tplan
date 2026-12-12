@@ -1152,12 +1152,14 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
     )
   }
   # A3: the proxy also publishes the tailnet-only admin listener, on 127.0.0.1 too.
+  # OPS-03: the stock Caddy image is whatever the compose default says (tag, or tag@sha256 once pinned).
+  caddy_default="$(sed -n 's/^  image: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
     "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json FRONTEND_MODE=selfhost)"
   expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
   expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -2337,6 +2339,81 @@ for f in "$HERE"/../systemd/examples/travelmap-healthcheck.*.example; do
 done
 expect_has "healthcheck example service runs the script" "scripts/healthcheck-ping.sh" "$(cat "$HERE/../systemd/examples/travelmap-healthcheck.service.example")"
 if grep -rnE 'hc-ping\.com/[0-9a-f-]{20,}' "$HERE/../.." "$HERE/../../../docs" >/dev/null 2>&1; then t_fail "no real monitor URL committed"; else t_ok "no real monitor URL committed"; fi
+
+# --- OPS-03: third-party images pinned by digest (scripts/pin-image-digests.sh) ----------------------------
+PIN="$SCRIPTS/pin-image-digests.sh"
+out="$("$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: every third-party image of the kit is pinned or listed in image-digests.pending" 0 "$rc"
+expect_has "  and says how many are pending" "every third-party image" "$out"
+PIN_N=0
+pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
+  PIN_N=$((PIN_N + 1)); PD="$WORK/pin$PIN_N"
+  mkdir -p "$PD/tests" "$PD/backend" "$PD/frontend" "$PD/keycloak"
+  for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile image-digests.pending; do
+    cp "$HERE/../$f" "$PD/$f"
+  done
+}
+pin_fixture
+expect_has "pin --list: finds the Caddy default of the production compose" "docker-compose.prod.yml:" "$(PIN_ROOT="$PD" "$PIN" --list | grep 'caddy:')"
+expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
+expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
+printf '  redis:\n    image: docker.io/library/redis:7-alpine\n' >> "$PD/tests/compose.test.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a new image referenced by tag only fails" 1 "$rc"
+expect_has "  naming the image and the file" "docker.io/library/redis:7-alpine (tests/compose.test.yml:" "$out"
+printf 'FROM public.ecr.aws/docker/library/alpine:3.22 AS extra\nFROM extra\n' >> "$PD/backend/Dockerfile"
+expect_has "pin --check: a literal FROM by tag only fails too" "alpine:3.22 (backend/Dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"
+pin_fixture
+printf 'example.org/gone/image:1\n' >> "$PD/image-digests.pending"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a stale line in image-digests.pending fails" 1 "$rc"
+expect_has "  and names it" "stale line in image-digests.pending: example.org/gone/image:1" "$out"
+pin_fixture
+cat > "$WORK/fake-resolve" <<'EOF'
+#!/usr/bin/env bash
+# Fake resolver: a stable sha256 per reference, no network.
+printf 'sha256:%s\n' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"
+EOF
+chmod +x "$WORK/fake-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: resolves and pins every tag-only image" 0 "$rc"
+caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpine | sha256sum | cut -d' ' -f1)"
+expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
+expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
+expect_eq "  image-digests.pending keeps only its comments" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$PD/image-digests.pending")"
+expect_eq "  every listed reference now carries a digest" 0 "$(PIN_ROOT="$PD" "$PIN" --list | cut -f2 | grep -cv '@sha256:[0-9a-f]\{64\}$')"
+expect_eq "  the compose files are still valid YAML with the same services" "ok" "$(python3 -I - "$PD" "$HERE/.." <<'PY'
+import sys, yaml
+a, b = sys.argv[1], sys.argv[2]
+for f in ("docker-compose.prod.yml", "docker-compose.frontend.yml", "tests/compose.test.yml"):
+    x, y = yaml.safe_load(open(f"{a}/{f}")), yaml.safe_load(open(f"{b}/{f}"))
+    assert sorted(x["services"]) == sorted(y["services"]), f
+print("ok")
+PY
+)"
+changed="$(for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done | grep '^>' || true)"
+expect_eq "  the diff touches only image references" 0 "$(printf '%s\n' "$changed" | grep -v '^$' | grep -cv '@sha256:')"
+before="$(cat "$PD/docker-compose.prod.yml")"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write >/dev/null 2>&1
+expect_eq "pin --write twice: the second run changes nothing (no double digest)" "$before" "$(cat "$PD/docker-compose.prod.yml")"
+cat > "$WORK/fake-resolve2" <<'EOF'
+#!/usr/bin/env bash
+printf 'sha256:%064d\n' 7
+EOF
+chmod +x "$WORK/fake-resolve2"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve2" "$PIN" --refresh >/dev/null 2>&1
+expect_has "pin --refresh: re-resolves a pinned tag and replaces its digest" "postgres:16-alpine@sha256:$(printf '%064d' 7)}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_eq "  without leaving the old digest behind" 0 "$(grep -c 'postgres:16-alpine@sha256:[0-9a-f]*@' "$PD/docker-compose.prod.yml")"
+pin_fixture
+cat > "$WORK/bad-resolve" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in *keycloak*) echo "unauthorized" ;; *) printf 'sha256:%064d\n' 1 ;; esac
+EOF
+chmod +x "$WORK/bad-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/bad-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: a reference that does not resolve to a digest fails" 1 "$rc"
+expect_eq "  and nothing is written (all or nothing)" "" "$(diff "$HERE/../docker-compose.prod.yml" "$PD/docker-compose.prod.yml")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

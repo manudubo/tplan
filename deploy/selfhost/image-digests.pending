@@ -1,0 +1,13 @@
+# Third-party images still referenced by tag only (audit 2026-12-12 OPS-03).
+# One reference per line. scripts/pin-image-digests.sh --check (run by tests/scripts.test.sh) fails on
+# a tag-only image that is NOT listed here, and on a line here that no file uses any more, so a new
+# image can only come in pinned. The owner runs ./scripts/pin-image-digests.sh --write (it needs the
+# registries), which writes name:tag@sha256:<digest> in place and empties this list.
+# Runbook: docs/security/ops-03-runners-efimeros.md.
+cloudflare/cloudflared:2025.9.1
+docker/dockerfile:1.7
+ghcr.io/axllent/mailpit:v1.32
+public.ecr.aws/docker/library/caddy:2.11-alpine
+public.ecr.aws/docker/library/node:22-alpine
+public.ecr.aws/docker/library/postgres:16-alpine
+quay.io/keycloak/keycloak:26.8.1
