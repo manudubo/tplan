@@ -61,3 +61,20 @@ export async function checkPrecondition(
 export function setEtag(c: Ctx, version: number): void {
   c.header('ETag', etagOf(version));
 }
+
+// ---------------------------------------------------------------------------
+// Rows without a version yet (audit 2026-12-12, SV-04): the trip's own facts, its expenses, its base currency and its
+// exchange rates. An If-Match on them used to be accepted and ignored, so a client believed it had concurrency control
+// it did not have. Until those rows carry a version, a request that sends one is refused with 400 and nothing is
+// written; a request without the header works as before. Versioning them is pending (15-estado-ejecucion.md).
+// ---------------------------------------------------------------------------
+
+export async function refuseIfMatch(c: Ctx, next: () => Promise<void>): Promise<Response | void> {
+  if (c.req.header('if-match') !== undefined) {
+    return c.json(
+      { success: false, error: 'This resource has no version yet, so If-Match cannot be honoured', code: 'if_match_not_supported' },
+      400,
+    );
+  }
+  await next();
+}

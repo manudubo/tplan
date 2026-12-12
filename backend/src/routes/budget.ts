@@ -28,6 +28,7 @@ import {
 import { parseId } from '../validation/ids';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
+import { refuseIfMatch } from './preconditions';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -99,7 +100,7 @@ budgetRoute.get('/budget', async (c) => {
 });
 
 /** PUT /api/trips/:tripId/budget { base_currency }. A different currency clears the stored rates. */
-budgetRoute.put('/budget', writeLimit, zValidator('json', SetBaseCurrencySchema), async (c) => {
+budgetRoute.put('/budget', writeLimit, refuseIfMatch, zValidator('json', SetBaseCurrencySchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const { base_currency } = c.req.valid('json');
@@ -108,7 +109,7 @@ budgetRoute.put('/budget', writeLimit, zValidator('json', SetBaseCurrencySchema)
 });
 
 /** PUT /api/trips/:tripId/budget/rates/:currency { rate_e8, as_of }: base units per one unit of :currency, times 1e8. */
-budgetRoute.put('/budget/rates/:currency', writeLimit, zValidator('json', SetRateSchema), async (c) => {
+budgetRoute.put('/budget/rates/:currency', writeLimit, refuseIfMatch, zValidator('json', SetRateSchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
@@ -129,7 +130,7 @@ budgetRoute.put('/budget/rates/:currency', writeLimit, zValidator('json', SetRat
 });
 
 /** DELETE /api/trips/:tripId/budget/rates/:currency */
-budgetRoute.delete('/budget/rates/:currency', writeLimit, async (c) => {
+budgetRoute.delete('/budget/rates/:currency', writeLimit, refuseIfMatch, async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
@@ -179,7 +180,7 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
 });
 
 /** PATCH /api/trips/:tripId/expenses/:expenseId */
-budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateExpenseSchema), async (c) => {
+budgetRoute.patch('/expenses/:expenseId', writeLimit, refuseIfMatch, zValidator('json', UpdateExpenseSchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const id = expenseId(c);
@@ -196,7 +197,7 @@ budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateE
 });
 
 /** DELETE /api/trips/:tripId/expenses/:expenseId */
-budgetRoute.delete('/expenses/:expenseId', writeLimit, async (c) => {
+budgetRoute.delete('/expenses/:expenseId', writeLimit, refuseIfMatch, async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const id = expenseId(c);

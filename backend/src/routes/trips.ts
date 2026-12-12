@@ -96,7 +96,7 @@ import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
-import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
+import { checkPrecondition, refuseIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 import budgetRoute from './budget';
 import coverRoute from './cover';
@@ -423,6 +423,7 @@ tripsRoute.get('/:tripId', async (c) => {
  */
 tripsRoute.patch(
   '/:tripId',
+  refuseIfMatch,
   zValidator('json', UpdateTripSchema),
   async (c) => {
     const db = c.get('db');
@@ -490,7 +491,7 @@ tripsRoute.post('/:tripId/share/revoke', async (c) => {
  * DELETE /api/trips/:tripId
  * Deletes a trip (and, with it, its collaborators). Owner only.
  */
-tripsRoute.delete('/:tripId', async (c) => {
+tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
