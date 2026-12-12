@@ -299,6 +299,7 @@ export const en = {
   'ai.hotel.unusable': 'the suggestions came back in a form this page could not use',
   'ai.hotel.timeout': 'the provider did not answer in time',
   'ai.hotel.noAnswer': 'the provider could not answer',
+  'ai.hotel.pageError': 'something went wrong in this page',
 
   // Drafting timeline
   'ai.build.title': 'Drafting your trip',
@@ -414,6 +415,7 @@ export const en = {
   'ai.diag.error': 'Provider error: {code}',
   'ai.diag.errorMessage': 'Provider error: {code}: {message}',
   'ai.diag.noCode': 'no code',
+  'ai.diag.pageError': 'Error in this page: {name}: {message}',
 
   // Request checks
   'ai.request.describe': 'Describe the trip you want.',

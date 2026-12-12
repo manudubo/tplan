@@ -294,6 +294,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.hotel.unusable': 'las sugerencias llegaron en una forma que esta página no pudo usar',
   'ai.hotel.timeout': 'el proveedor no respondió a tiempo',
   'ai.hotel.noAnswer': 'el proveedor no pudo responder',
+  'ai.hotel.pageError': 'algo falló en esta página',
 
   // Drafting timeline
   'ai.build.title': 'Armando tu viaje',
@@ -409,6 +410,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.diag.error': 'Error del proveedor: {code}',
   'ai.diag.errorMessage': 'Error del proveedor: {code}: {message}',
   'ai.diag.noCode': 'sin código',
+  'ai.diag.pageError': 'Error en esta página: {name}: {message}',
 
   // Request checks
   'ai.request.describe': 'Describí el viaje que querés.',

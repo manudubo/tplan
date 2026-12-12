@@ -12,6 +12,7 @@ import { QUESTION_LIMITS, type Question } from '@/modules/ai/questions';
 import type { HotelOption } from '@/modules/ai/hotelSuggest';
 import { NO_PREFERENCE, TASTES, TASTES_QUESTION_ID, tasteLabel } from '@/modules/ai/tastes';
 import { el } from './aiPlannerView';
+import { buildTech, setTech } from './aiPlannerTech';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -197,12 +198,14 @@ export function renderHotelLoading(card: HTMLElement): void {
   );
 }
 
-export function renderHotelFailure(card: HTMLElement, reason: string, onRetry: () => void, onBack: () => void): void {
+export function renderHotelFailure(card: HTMLElement, reason: string, onRetry: () => void, onBack: () => void, tech = ''): void {
   const retry = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-hotel-retry' }, t('common.tryAgain'));
   retry.addEventListener('click', onRetry);
   const back = el('button', { type: 'button', class: 'btn-link', id: 'ai-hotel-back' }, t('ai.hotel.backToChoices'));
   back.addEventListener('click', onBack);
-  card.replaceChildren(el('p', { class: 'ai-stop-error', role: 'alert' }, t('ai.hotel.failed', { reason })), el('div', { class: 'ai-actions-inline' }, retry, back));
+  card.replaceChildren(el('p', { class: 'ai-stop-error', role: 'alert' }, t('ai.hotel.failed', { reason })), el('div', { class: 'ai-actions-inline' }, retry, back), buildTech('ai-hotel'));
+  // The copyable "Technical details" of the run, hidden when nothing was recorded.
+  setTech('ai-hotel', tech);
 }
 
 /** Three selectable cards. Each says it is an AI suggestion to verify and links to a free Google Maps search. */

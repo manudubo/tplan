@@ -43,7 +43,7 @@ import {
   type RequestProblem,
   type TripStyle,
 } from '@/modules/ai/prompt';
-import { AiProviderError, isTransient, setDiagnosticsSink, type FallbackInfo, type RetryInfo } from '@/modules/ai/providers';
+import { AiProviderError, isTransient, scrubSecrets, setDiagnosticsSink, type FallbackInfo, type RetryInfo } from '@/modules/ai/providers';
 import { describeStageModels, stageModels, type StageModels } from '@/modules/ai/modelPolicy';
 import { isSlowRightNow, testConnection } from '@/modules/ai/connectionTest';
 import { formatDiagnostics, type CallDiagnostics } from '@/modules/ai/diagnostics';
@@ -101,6 +101,8 @@ interface State {
   testAbort: AbortController | null;
   /** Models seen slow to start in this session (a connection test or a stalled request). */
   slow: Set<string>;
+  /** The failure on screen is the questions stage's: "Try again" asks the questions again instead of going straight to the route. */
+  retryQuestions: boolean;
 }
 
 const DAY_CHOICES = [3, 5, 7, 10, 14] as const;
@@ -643,6 +645,21 @@ function retryWords(info: RetryInfo): void {
   sayIn('ai-working-text', plural('ai.retry.busy', secs, { retry: info.retry, of: info.of }));
 }
 
+/** Longest error message kept from a failure that was not a provider answer. */
+const MAX_PAGE_ERROR_CHARS = 300;
+
+/**
+ * Keep a failure that was not a provider answer (a bug, an object this page could not handle) in the run's
+ * "Technical details": the stage, the model and the error's name and message, scrubbed of the key and clipped.
+ */
+function recordPageError(run: Run, stage: string, model: string, err: unknown): void {
+  const name = err instanceof Error ? err.name : typeof err;
+  const clean = scrubSecrets(err instanceof Error ? err.message : String(err), getAiKey()).replace(/\s+/g, ' ').trim();
+  const chars = Array.from(clean);
+  const message = chars.length > MAX_PAGE_ERROR_CHARS ? `${chars.slice(0, MAX_PAGE_ERROR_CHARS).join('')}...` : clean;
+  run.diag.push({ stage, attempts: [], pageError: { model, name, message } });
+}
+
 /** One generation attempt, from the request to the assembled draft. Replaced by the next "Generate". */
 interface Run {
   provider: AiProvider;
@@ -760,6 +777,7 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
   };
   state.run = run;
   state.window = run.window;
+  state.retryQuestions = false;
   show('working');
 
   if (opts.reuseQuestions || opts.express) {
@@ -794,7 +812,15 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
     notice = `${t('ai.working.questionsSkippedWhy', { reason: res.reason })} `;
   } catch (err) {
     if (!runIsLive(run)) return;
-    if (!(err instanceof AiProviderError && err.kind === 'aborted')) throw err;
+    if (!(err instanceof AiProviderError && err.kind === 'aborted')) {
+      // Anything else (a bug, an answer this page could not handle) is a failure of this stage on screen, with
+      // "Try again" and the details to copy; never a rejected promise nobody handles behind a spinner (FP-02).
+      if (!(err instanceof AiProviderError)) recordPageError(run, 'questions', run.models.questions, err);
+      const info = describeError(err, run.provider);
+      showFailure(info.title, info.detail, info.hint);
+      state!.retryQuestions = true;
+      return;
+    }
     notice = `${t('ai.working.questionsSkipped')} `;
   } finally {
     run.abort.signal.removeEventListener('abort', onParent);
@@ -892,6 +918,7 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
       cancelRun();
       return;
     }
+    if (!(err instanceof AiProviderError)) recordPageError(run, adjusting ? 'route adjustment' : 'route', adjusting ? run.models.adjust : run.models.route, err);
     const info = describeError(err, run.provider);
     if (adjusting) {
       showRoute(run);
@@ -1203,23 +1230,38 @@ async function suggestHotels(run: Run): Promise<void> {
       sayIn('ai-cities-status', t('ai.cities.suggestionsFor', { suggestions: plural('ai.count.suggestions', res.options.length), city: stop.stop.city_name }));
       cityCard().querySelector<HTMLElement>('input.ai-chip-input')?.focus();
     } else {
-      renderHotelFailure(
-        cityCard(),
-        res.reason,
-        () => void suggestHotels(run),
-        () => {
-          v.options = null;
-          renderHotelStep(run);
-        },
-      );
-      (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = true;
+      showHotelFailure(run, v, res.reason);
     }
   } catch (err) {
-    if (!(err instanceof AiProviderError && err.kind === 'aborted')) throw err;
+    if (err instanceof AiProviderError && err.kind === 'aborted') return;
+    if (!runIsLive(run) || run.cityView !== v || run.hotelAbort !== abort) return;
+    // Anything else is a failure of this card with "Try again", never a spinner left running (FP-02).
+    if (!(err instanceof AiProviderError)) recordPageError(run, 'hotel suggestions', run.models.route, err);
+    v.loading = false;
+    showHotelFailure(run, v, err instanceof AiProviderError ? t('ai.hotel.noAnswer') : t('ai.hotel.pageError'));
   } finally {
     run.abort.signal.removeEventListener('abort', onParent);
-    if (run.hotelAbort === abort) run.hotelAbort = null;
+    if (run.hotelAbort === abort) {
+      run.hotelAbort = null;
+      // Whatever happened, this request never leaves its card marked as loading.
+      v.loading = false;
+    }
   }
+}
+
+/** The hotel card says the suggestions failed, with "Try again", "Back to choices" and the details to copy. */
+function showHotelFailure(run: Run, v: CityView, reason: string): void {
+  renderHotelFailure(
+    cityCard(),
+    reason,
+    () => void suggestHotels(run),
+    () => {
+      v.options = null;
+      renderHotelStep(run);
+    },
+    techText(),
+  );
+  (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = true;
 }
 
 /** The questions are over (answered, skipped or "Skip all"): wait for the drafts in the building view. */
@@ -1636,7 +1678,7 @@ export function openAiPlanner(): HTMLElement {
       closeAiPlanner();
     },
   });
-  state = { root, focus, pane: 'setup', run: null, draft: null, warnings: [], window: null, saving: false, failedModel: '', models: [], shortOverride: null, testAbort: null, slow: new Set() };
+  state = { root, focus, pane: 'setup', run: null, draft: null, warnings: [], window: null, saving: false, failedModel: '', models: [], shortOverride: null, testAbort: null, slow: new Set(), retryQuestions: false };
   // Provider calls that failed or needed a second attempt are kept for the "Technical details" (not the connection test).
   setDiagnosticsSink((d) => {
     if (d.stage !== 'connection test') state?.run?.diag.push(d);
@@ -1722,7 +1764,7 @@ export function openAiPlanner(): HTMLElement {
     show('setup', 'ai-key');
     forgetKey(t('ai.failure.newKeyDone'));
   });
-  document.getElementById('ai-retry')!.addEventListener('click', () => void generate({ reuseQuestions: true }));
+  document.getElementById('ai-retry')!.addEventListener('click', () => void generate(state?.retryQuestions ? {} : { reuseQuestions: true }));
   document.getElementById('ai-edit-request')!.addEventListener('click', () => show('setup'));
   document.getElementById('ai-save')!.addEventListener('click', () => void save());
   document.getElementById('ai-discard')!.addEventListener('click', () => {

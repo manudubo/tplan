@@ -48,6 +48,11 @@ export interface AttemptTrace {
 export interface CallDiagnostics {
   stage: string;
   attempts: AttemptTrace[];
+  /**
+   * A failure that was not a provider answer (a bug in this page, an object it could not handle): the model and the
+   * error's name and message, already scrubbed of the key and clipped by the caller. No attempt is recorded then.
+   */
+  pageError?: { model: string; name: string; message: string };
 }
 
 export function newAttempt(init: Pick<AttemptTrace, 'stage' | 'model' | 'endpoint' | 'requestChars' | 'maxOutputTokens' | 'thinkingLevel' | 'firstByteLimitMs'>): AttemptTrace {
@@ -100,6 +105,9 @@ export function formatAttempt(a: AttemptTrace, index: number, total: number): st
 export function formatDiagnostics(list: readonly CallDiagnostics[]): string {
   const blocks: string[] = [];
   for (const d of list) {
+    if (d.pageError) {
+      blocks.push([t('ai.diag.stage', { stage: d.stage }), t('ai.diag.model', { model: d.pageError.model }), t('ai.diag.pageError', { name: d.pageError.name, message: d.pageError.message })].join('\n'));
+    }
     d.attempts.forEach((a, i) => blocks.push(formatAttempt(a, i, d.attempts.length)));
   }
   return blocks.join('\n\n');
