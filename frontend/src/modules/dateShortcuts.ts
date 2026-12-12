@@ -2,7 +2,7 @@
  * Date shortcuts (WP-07, docs/design/mobile-ux-v2/WP-07-dates-and-quick-create.md).
  *
  * A row of buttons above a start and an end `<input type="date">` that fill them in one tap: where the trip starts
- * (today, next Monday, next month) and how long it lasts (3 days, 1 week, 2 weeks, or a typed number of days). The native
+ * (today, next Monday, next month) and how long it lasts (3 days, 5 days, 1 week, 2 weeks, or a typed number of days). The native
  * date inputs stay: the shortcuts only write their values and fire the same `input` / `change` events a pick does, so
  * every rule the page already has (min and max, the inline messages, autosave) runs unchanged.
  *
@@ -18,7 +18,8 @@ import { addDays, daysBetween, isIsoDate, toIsoDate } from './dates';
 /** The longest length a shortcut or the typed field gives (the editor's own limit for a date range). */
 export const MAX_DAYS = 366;
 
-const LENGTHS: readonly number[] = [3, 7, 14];
+// 5 days (UX-03): the most common city stay had no shortcut and cost a date picker and two dates.
+const LENGTHS: readonly number[] = [3, 5, 7, 14];
 
 /** The local calendar day as `YYYY-MM-DD`. */
 export const todayIso = (now: Date = new Date()): string => toIsoDate(now);

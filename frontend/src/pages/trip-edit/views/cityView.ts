@@ -419,7 +419,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
   chipsHost.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-date]');
-    if (btn?.dataset['date']) selectDate(btn.dataset['date']);
+    if (!btn?.dataset['date']) return;
+    selectDate(btn.dataset['date']);
+    // UX-03: a tap on a day with no places yet is the next step of planning: the focus goes to that day's place search,
+    // inside the tap so a phone keeps its keyboard up (one tap less per day). A day with places is for looking, and a chip
+    // pressed from the keyboard (Enter or Space: detail 0) keeps the focus on the tab, as the arrow keys do.
+    if (e.detail > 0 && chipOf(date)?.activityCount === 0 && mode === null && !ctx.isPicking() && !addBox.input.disabled) {
+      addBox.input.focus({ preventScroll: true });
+    }
   });
   chipsHost.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
