@@ -47,7 +47,7 @@ export const users = pgTable(
     email: varchar('email', { length: 255 }).notNull(),
     name: varchar('name', { length: 255 }).notNull(),
     avatar_url: text('avatar_url'),
-    preferences: jsonb('preferences').$type<Record<string, unknown>>().default({}),
+    preferences: jsonb('preferences').$type<Record<string, unknown>>().notNull().default({}),
     // Set once the user proves they own `email` (sign-up OTP / recovery).
     // NULL = not proven here; the Keycloak token may still say verified.
     email_verified_at: timestamp('email_verified_at', { withTimezone: true }),
@@ -99,9 +99,7 @@ export const trips = pgTable(
   'trips',
   {
     id: serial('id').primaryKey(),
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id').notNull(),
     name: varchar('name', { length: 255 }).notNull(),
     description: text('description'),
     start_date: date('start_date'),
@@ -112,7 +110,9 @@ export const trips = pgTable(
     is_public: boolean('is_public').notNull().default(false),
     // ISO 3166-1 alpha-2 codes chosen by the owner (0014); empty = derive from the destinations.
     countries: text('countries').array().notNull().default(sql`'{}'::text[]`),
-    public_slug: uuid('public_slug').$defaultFn(() => crypto.randomUUID()),
+    public_slug: uuid('public_slug')
+      .default(sql`gen_random_uuid()`)
+      .$defaultFn(() => crypto.randomUUID()),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -120,6 +120,8 @@ export const trips = pgTable(
     publicSlugIdx: uniqueIndex('trips_public_slug_idx').on(table.public_slug),
     descriptionLength: textLength('trips_description_length_check', table.description, 5000),
     coverImageUrlLength: textLength('trips_cover_image_url_length_check', table.cover_image_url, 2048),
+    userIdFk: foreignKey({ name: 'trips_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    userIdx: index('trips_user_id_idx').on(table.user_id),
   }),
 );
 
@@ -144,9 +146,7 @@ const bytea = customType<{ data: Uint8Array; driverData: string }>({ dataType: (
 export const tripCovers = pgTable(
   'trip_covers',
   {
-    trip_id: integer('trip_id')
-      .primaryKey()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').primaryKey(),
     content_type: text('content_type').notNull(),
     data: bytea('data').notNull(),
     width: smallint('width').notNull(),
@@ -158,6 +158,10 @@ export const tripCovers = pgTable(
   (table) => ({
     typeCheck: check('trip_covers_content_type_check', sql`${table.content_type} IN ('image/webp', 'image/jpeg')`),
     sizeCheck: check('trip_covers_data_check', sql`octet_length(${table.data}) BETWEEN 1 AND 131072`),
+    tripIdFk: foreignKey({ name: 'trip_covers_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    widthCheck: check('trip_covers_width_check', sql`${table.width} BETWEEN 1 AND 4096`),
+    heightCheck: check('trip_covers_height_check', sql`${table.height} BETWEEN 1 AND 4096`),
+    versionCheck: check('trip_covers_version_check', sql`${table.version} ~ '^[0-9a-f]{16}$'`),
   }),
 );
 
@@ -171,16 +175,10 @@ export const tripCollaborators = pgTable(
   'trip_collaborators',
   {
     id: serial('id').primaryKey(),
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
+    user_id: integer('user_id').notNull(),
     role: text('role').$type<'viewer' | 'editor'>().notNull(),
-    invited_by: integer('invited_by')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    invited_by: integer('invited_by').notNull(),
     status: text('status').$type<'pending' | 'accepted'>().notNull().default('pending'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     accepted_at: timestamp('accepted_at', { withTimezone: true }),
@@ -196,6 +194,11 @@ export const tripCollaborators = pgTable(
     tripUserUnique: unique('trip_collaborators_trip_user_unique').on(table.trip_id, table.user_id),
     userStatusIdx: index('trip_collaborators_user_status_idx').on(table.user_id, table.status),
     invitedByIdx: index('trip_collaborators_invited_by_idx').on(table.invited_by, table.created_at),
+    tripIdFk: foreignKey({ name: 'trip_collaborators_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    userIdFk: foreignKey({ name: 'trip_collaborators_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    invitedByFk: foreignKey({ name: 'trip_collaborators_invited_by_fkey', columns: [table.invited_by], foreignColumns: [users.id] }).onDelete('cascade'),
+    // 0029: the invitations a user has not been told about yet.
+    notifiedUserIdx: index('trip_collaborators_notified_user_idx').on(table.user_id, table.invite_notified_at),
   }),
 );
 
@@ -213,18 +216,16 @@ export const invitationBlocks = pgTable(
   'invitation_blocks',
   {
     id: serial('id').primaryKey(),
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    blocked_user_id: integer('blocked_user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id').notNull(),
+    blocked_user_id: integer('blocked_user_id').notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     pairUnique: unique('invitation_blocks_pair_unique').on(table.user_id, table.blocked_user_id),
     notSelf: check('invitation_blocks_not_self', sql`${table.user_id} <> ${table.blocked_user_id}`),
     blockedIdx: index('invitation_blocks_blocked_idx').on(table.blocked_user_id),
+    userIdFk: foreignKey({ name: 'invitation_blocks_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    blockedUserIdFk: foreignKey({ name: 'invitation_blocks_blocked_user_id_fkey', columns: [table.blocked_user_id], foreignColumns: [users.id] }).onDelete('cascade'),
   }),
 );
 
@@ -237,12 +238,8 @@ export const pendingEmailInvitations = pgTable(
   'pending_email_invitations',
   {
     id: serial('id').primaryKey(),
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
-    invited_by: integer('invited_by')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
+    invited_by: integer('invited_by').notNull(),
     email: text('email').notNull(),
     role: text('role').$type<'viewer' | 'editor'>().notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -252,6 +249,13 @@ export const pendingEmailInvitations = pgTable(
     tripEmailUnique: unique('pending_email_invitations_trip_email_unique').on(table.trip_id, table.email),
     emailIdx: index('pending_email_invitations_email_idx').on(table.email),
     ownerIdx: index('pending_email_invitations_owner_idx').on(table.invited_by, table.expires_at),
+    tripIdFk: foreignKey({ name: 'pending_email_invitations_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    invitedByFk: foreignKey({ name: 'pending_email_invitations_invited_by_fkey', columns: [table.invited_by], foreignColumns: [users.id] }).onDelete('cascade'),
+    emailCheck: check(
+      'pending_email_invitations_email_check',
+      sql`${table.email} = lower(btrim(${table.email})) AND ${table.email} <> '' AND length(${table.email}) <= 320`,
+    ),
+    roleCheck: check('pending_email_invitations_role_check', sql`${table.role} IN ('viewer', 'editor')`),
   }),
 );
 
@@ -263,15 +267,9 @@ export const pendingEmailInvitations = pgTable(
 export const tripTransfers = pgTable(
   'trip_transfers',
   {
-    trip_id: integer('trip_id')
-      .primaryKey()
-      .references(() => trips.id, { onDelete: 'cascade' }),
-    from_user_id: integer('from_user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    to_user_id: integer('to_user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').primaryKey(),
+    from_user_id: integer('from_user_id').notNull(),
+    to_user_id: integer('to_user_id').notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
@@ -279,6 +277,9 @@ export const tripTransfers = pgTable(
     distinctCheck: check('trip_transfers_distinct_check', sql`${table.from_user_id} <> ${table.to_user_id}`),
     toIdx: index('trip_transfers_to_idx').on(table.to_user_id),
     fromIdx: index('trip_transfers_from_idx').on(table.from_user_id),
+    tripIdFk: foreignKey({ name: 'trip_transfers_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    fromUserIdFk: foreignKey({ name: 'trip_transfers_from_user_id_fkey', columns: [table.from_user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    toUserIdFk: foreignKey({ name: 'trip_transfers_to_user_id_fkey', columns: [table.to_user_id], foreignColumns: [users.id] }).onDelete('cascade'),
   }),
 );
 
@@ -290,9 +291,7 @@ export const tripTransfers = pgTable(
 export const tripCalendarFeeds = pgTable(
   'trip_calendar_feeds',
   {
-    trip_id: integer('trip_id')
-      .primaryKey()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').primaryKey(),
     token: varchar('token', { length: 64 }).notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     rotated_at: timestamp('rotated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -302,18 +301,23 @@ export const tripCalendarFeeds = pgTable(
   (table) => ({
     tokenIdx: uniqueIndex('trip_calendar_feeds_token_idx').on(table.token),
     tokenCheck: check('trip_calendar_feeds_token_check', sql`${table.token} ~ '^[A-Za-z0-9_-]{43}$'`),
+    tripIdFk: foreignKey({ name: 'trip_calendar_feeds_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
   }),
 );
 
 // ---------------------------------------------------------------------------
 // credential_leases (0022) — one short lease per user for the calls that change the account's credentials
 // ---------------------------------------------------------------------------
-export const credentialLeases = pgTable('credential_leases', {
-  user_id: integer('user_id')
-    .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  held_until: timestamp('held_until', { withTimezone: true }).notNull(),
-});
+export const credentialLeases = pgTable(
+  'credential_leases',
+  {
+    user_id: integer('user_id').primaryKey(),
+    held_until: timestamp('held_until', { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    userIdFk: foreignKey({ name: 'credential_leases_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // destinations
@@ -324,9 +328,7 @@ export const destinations = pgTable(
     id: serial('id').primaryKey(),
     // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
     city_name: varchar('city_name', { length: 255 }).notNull(),
     country: varchar('country', { length: 100 }).notNull(),
     start_date: date('start_date'),
@@ -341,6 +343,8 @@ export const destinations = pgTable(
     latLngRange: latLngRange('destinations_lat_lng_range', table.lat, table.lng),
     // Target of transits' composite foreign keys (0018).
     tripIdIdIdx: uniqueIndex('destinations_trip_id_id_idx').on(table.trip_id, table.id),
+    tripIdFk: foreignKey({ name: 'destinations_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    tripIdx: index('destinations_trip_id_idx').on(table.trip_id),
   }),
 );
 
@@ -365,9 +369,7 @@ export const hotels = pgTable(
     id: serial('id').primaryKey(),
     // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
-    destination_id: integer('destination_id')
-      .notNull()
-      .references(() => destinations.id, { onDelete: 'cascade' }),
+    destination_id: integer('destination_id').notNull(),
     name: varchar('name', { length: 255 }).notNull(),
     lat: numeric('lat', { precision: 10, scale: 7 }),
     lng: numeric('lng', { precision: 10, scale: 7 }),
@@ -381,6 +383,7 @@ export const hotels = pgTable(
     // One hotel per destination, enforced by the DB so concurrent PUTs cannot
     // leave duplicates (the relation is declared one-to-one).
     destinationIdx: uniqueIndex('hotels_destination_id_idx').on(table.destination_id),
+    destinationIdFk: foreignKey({ name: 'hotels_destination_id_fkey', columns: [table.destination_id], foreignColumns: [destinations.id] }).onDelete('cascade'),
   }),
 );
 
@@ -394,18 +397,23 @@ export const hotelsRelations = relations(hotels, ({ one }) => ({
 // ---------------------------------------------------------------------------
 // days
 // ---------------------------------------------------------------------------
-export const days = pgTable('days', {
-  id: serial('id').primaryKey(),
-  // 0028: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
-  version: integer('version').notNull().default(1),
-  destination_id: integer('destination_id')
-    .notNull()
-    .references(() => destinations.id, { onDelete: 'cascade' }),
-  date: date('date').notNull(),
-  label: varchar('label', { length: 255 }),
-  color_hex: varchar('color_hex', { length: 7 }),
-  order_index: integer('order_index').notNull().default(0),
-});
+export const days = pgTable(
+  'days',
+  {
+    id: serial('id').primaryKey(),
+    // 0028: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
+    destination_id: integer('destination_id').notNull(),
+    date: date('date').notNull(),
+    label: varchar('label', { length: 255 }),
+    color_hex: varchar('color_hex', { length: 7 }),
+    order_index: integer('order_index').notNull().default(0),
+  },
+  (table) => ({
+    destinationIdFk: foreignKey({ name: 'days_destination_id_fkey', columns: [table.destination_id], foreignColumns: [destinations.id] }).onDelete('cascade'),
+    destinationIdx: index('days_destination_id_idx').on(table.destination_id),
+  }),
+);
 
 export const daysRelations = relations(days, ({ one, many }) => ({
   destination: one(destinations, {
@@ -424,9 +432,7 @@ export const activities = pgTable(
     id: serial('id').primaryKey(),
     // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
-    day_id: integer('day_id')
-      .notNull()
-      .references(() => days.id, { onDelete: 'cascade' }),
+    day_id: integer('day_id').notNull(),
     name: varchar('name', { length: 255 }).notNull(),
     lat: numeric('lat', { precision: 10, scale: 7 }),
     lng: numeric('lng', { precision: 10, scale: 7 }),
@@ -441,6 +447,8 @@ export const activities = pgTable(
     latLngRange: latLngRange('activities_lat_lng_range', table.lat, table.lng),
     notesLength: textLength('activities_notes_length_check', table.notes, 5000),
     mapsUrlLength: textLength('activities_maps_url_length_check', table.maps_url, 2048),
+    dayIdFk: foreignKey({ name: 'activities_day_id_fkey', columns: [table.day_id], foreignColumns: [days.id] }).onDelete('cascade'),
+    dayIdx: index('activities_day_id_idx').on(table.day_id),
   }),
 );
 
@@ -465,9 +473,7 @@ export const transits = pgTable(
     id: serial('id').primaryKey(),
     // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
     from_destination_id: integer('from_destination_id').notNull(),
     to_destination_id: integer('to_destination_id').notNull(),
     mode: text('mode').$type<TransitMode>().notNull(),
@@ -514,6 +520,7 @@ export const transits = pgTable(
             AND ${table.price_minor} >= 0 AND ${table.price_minor} <= 1000000000000
             AND ${table.price_currency} ~ '^[A-Z]{3}$')`,
     ),
+    tripIdFk: foreignKey({ name: 'transits_trip_id_trips_id_fk', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
   }),
 );
 
@@ -559,9 +566,7 @@ export const emailOtpCodes = pgTable(
   'email_otp_codes',
   {
     id: serial('id').primaryKey(),
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id').notNull(),
     code_hash: text('code_hash').notNull(),
     expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
     used_at: timestamp('used_at', { withTimezone: true }),
@@ -577,6 +582,11 @@ export const emailOtpCodes = pgTable(
       table.user_id,
       table.expires_at,
     ),
+    userIdFk: foreignKey({ name: 'email_otp_codes_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
+    purposeCheck: check(
+      'email_otp_codes_purpose_check',
+      sql`${table.purpose} IN ('login', 'email_verify', 'recovery', 'password_change')`,
+    ),
   }),
 );
 
@@ -587,21 +597,24 @@ export const emailOtpCodes = pgTable(
 export const EXPENSE_KINDS = ['planned', 'actual'] as const;
 export const EXPENSE_CATEGORIES = ['lodging', 'transport', 'food', 'leisure', 'other'] as const;
 
-export const tripBudgets = pgTable('trip_budgets', {
-  trip_id: integer('trip_id')
-    .primaryKey()
-    .references(() => trips.id, { onDelete: 'cascade' }),
-  base_currency: char('base_currency', { length: 3 }).notNull(),
-  updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const tripBudgets = pgTable(
+  'trip_budgets',
+  {
+    trip_id: integer('trip_id').primaryKey(),
+    base_currency: char('base_currency', { length: 3 }).notNull(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tripIdFk: foreignKey({ name: 'trip_budgets_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    baseCurrencyCheck: check('trip_budgets_base_currency_check', sql`${table.base_currency} ~ '^[A-Z]{3}$'`),
+  }),
+);
 
 export const tripExpenses = pgTable(
   'trip_expenses',
   {
     id: serial('id').primaryKey(),
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
     kind: text('kind').$type<(typeof EXPENSE_KINDS)[number]>().notNull(),
     category: text('category').$type<(typeof EXPENSE_CATEGORIES)[number]>().notNull(),
     description: varchar('description', { length: 255 }).notNull(),
@@ -611,29 +624,45 @@ export const tripExpenses = pgTable(
     paid_on: date('paid_on'),
     // 0030: the leg this expense pays for. The leg is deleted, the expense stays (SET NULL); that it is a leg
     // of the same trip is checked by the route.
-    transit_id: integer('transit_id').references(() => transits.id, { onDelete: 'set null' }),
+    transit_id: integer('transit_id'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     tripIdx: index('trip_expenses_trip_idx').on(table.trip_id),
     transitIdx: index('trip_expenses_transit_idx').on(table.transit_id).where(sql`${table.transit_id} IS NOT NULL`),
+    tripIdFk: foreignKey({ name: 'trip_expenses_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    transitIdFk: foreignKey({ name: 'trip_expenses_transit_id_fkey', columns: [table.transit_id], foreignColumns: [transits.id] }).onDelete('set null'),
+    kindCheck: check('trip_expenses_kind_check', sql`${table.kind} IN ('planned', 'actual')`),
+    categoryCheck: check(
+      'trip_expenses_category_check',
+      sql`${table.category} IN ('lodging', 'transport', 'food', 'leisure', 'other')`,
+    ),
+    amountCheck: check(
+      'trip_expenses_amount_minor_check',
+      sql`${table.amount_minor} >= 0 AND ${table.amount_minor} <= 1000000000000`,
+    ),
+    currencyCheck: check('trip_expenses_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
   }),
 );
 
 export const tripFxRates = pgTable(
   'trip_fx_rates',
   {
-    trip_id: integer('trip_id')
-      .notNull()
-      .references(() => trips.id, { onDelete: 'cascade' }),
+    trip_id: integer('trip_id').notNull(),
     currency: char('currency', { length: 3 }).notNull(),
     // Base-currency units per one major unit of `currency`, times 1e8.
     rate_e8: bigint('rate_e8', { mode: 'number' }).notNull(),
     as_of: date('as_of').notNull(),
   },
   (table) => ({
-    pk: primaryKey({ columns: [table.trip_id, table.currency] }),
+    pk: primaryKey({ name: 'trip_fx_rates_pkey', columns: [table.trip_id, table.currency] }),
+    tripIdFk: foreignKey({ name: 'trip_fx_rates_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    currencyCheck: check('trip_fx_rates_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
+    rateCheck: check(
+      'trip_fx_rates_rate_e8_check',
+      sql`${table.rate_e8} > 0 AND ${table.rate_e8} <= 1000000000000000`,
+    ),
   }),
 );
 
@@ -644,9 +673,7 @@ export const tripFxRates = pgTable(
 export const idempotencyKeys = pgTable(
   'idempotency_keys',
   {
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id').notNull(),
     key: varchar('key', { length: 128 }).notNull(),
     request_hash: char('request_hash', { length: 64 }).notNull(),
     status: smallint('status'),
@@ -657,8 +684,9 @@ export const idempotencyKeys = pgTable(
       .default(sql`now() + interval '7 days'`),
   },
   (table) => ({
-    pk: primaryKey({ columns: [table.user_id, table.key] }),
+    pk: primaryKey({ name: 'idempotency_keys_pkey', columns: [table.user_id, table.key] }),
     expiresIdx: index('idempotency_keys_expires_idx').on(table.expires_at),
+    userIdFk: foreignKey({ name: 'idempotency_keys_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
   }),
 );
 
@@ -669,16 +697,14 @@ export const idempotencyKeys = pgTable(
 export const activityAuthors = pgTable(
   'activity_authors',
   {
-    activity_id: integer('activity_id')
-      .primaryKey()
-      .references(() => activities.id, { onDelete: 'cascade' }),
-    user_id: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    activity_id: integer('activity_id').primaryKey(),
+    user_id: integer('user_id').notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     userIdx: index('activity_authors_user_idx').on(table.user_id),
+    activityIdFk: foreignKey({ name: 'activity_authors_activity_id_fkey', columns: [table.activity_id], foreignColumns: [activities.id] }).onDelete('cascade'),
+    userIdFk: foreignKey({ name: 'activity_authors_user_id_fkey', columns: [table.user_id], foreignColumns: [users.id] }).onDelete('cascade'),
   }),
 );
 

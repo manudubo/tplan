@@ -36,18 +36,30 @@ DATABASE_URL=postgres://... npm run db:migrate
 Or generate new migrations after schema changes:
 
 ```bash
-npm run db:generate   # generates SQL from schema.ts
-npm run db:migrate    # applies pending migrations
+npm run db:generate                          # SQL for what changed in schema.ts, plus a fresh snapshot
+npm run db:generate -- --custom --name foo   # an empty SQL file for functions, triggers or data fixes
+npm run db:migrate                           # applies pending migrations
 ```
 
 The npm scripts are wired up in `backend/package.json` via `drizzle-kit`.
 
-> **Always `db:migrate`, never `db:push` / `drizzle-kit push`** on a database you
+**`schema.ts` is the source of truth (audit DB-01).** It declares every table,
+column, index, foreign key (named `<table>_<col>_fkey`, as the migrations name
+them) and CHECK that the migrations build. Functions and triggers are the only
+objects that live in the migrations alone. `src/db/schema-drift.test.ts` builds
+one database from `schema.ts` and one from the migrations and fails on any
+difference, and checks that the newest snapshot in `migrations/meta/` matches
+`schema.ts`. So a migration that adds an index or a CHECK goes with the same
+change in `schema.ts`, and a hand-written migration is started with
+`db:generate -- --custom` so its snapshot is refreshed too.
+
+> **Always `db:migrate`, never `drizzle-kit push`** on a database you
 > keep. `push` diffs `schema.ts` against the database: it never creates the SQL
 > functions and triggers from the migrations (`otp_issue()`, the BIZ-07 date
 > triggers), skips the data clean-up the migrations do first, and writes no
 > migration journal. The Worker then answers `503 schema_not_migrated`, and a
-> later `db:migrate` re-runs every migration and fails part-way.
+> later `db:migrate` re-runs every migration and fails part-way. The `db:push`
+> script was removed from `package.json` for that reason.
 
 ### Pre-flight checks
 
