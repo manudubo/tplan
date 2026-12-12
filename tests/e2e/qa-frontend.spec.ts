@@ -232,7 +232,7 @@ test.describe('@qa-noauth landing', () => {
   });
 
   test('countdown updates once a minute on the minute boundary (fake clock)', async ({ page }) => {
-    await page.clock.install({ time: new Date(2027, 1, 20, 21, 30, 15) });
+    await page.clock.install({ time: new Date(2026, 1, 20, 21, 30, 15) }); // the demo itinerary starts 22 Feb 2026 (UX-13)
     await offlineIdp(page);
     await blockExternal(page);
     await page.goto('index.html');
@@ -247,11 +247,12 @@ test.describe('@qa-noauth landing', () => {
   });
 
   test('countdown is hidden once the trip has started', async ({ page }) => {
-    await page.clock.install({ time: new Date(2027, 1, 22, 0, 0, 1) });
+    await page.clock.install({ time: new Date(2026, 1, 22, 0, 0, 1) });
     await offlineIdp(page);
     await blockExternal(page);
     await page.goto('index.html');
     await expect(page.locator('#demo-countdown-wrap')).toBeHidden();
+    await expect(page.locator('#demo-trip-when')).toHaveText('This example trip is under way, from 22 February to 23 March 2026.');
     await expect(page.locator('#overview-cities .city-card')).toHaveCount(8);
   });
 });

@@ -24,7 +24,12 @@ test.describe('Landing page', () => {
   });
 
   test('countdown shows days, hours and minutes only (no seconds)', async ({ page }) => {
+    // The countdown targets the demo itinerary's first day (22 Feb 2026, UX-13): a clock before it, not today's date.
+    await page.clock.install({ time: new Date(2026, 0, 10, 9, 0, 0) });
+    await page.reload();
+    await expect(page.locator('#landing-hero')).toBeVisible();
     await expect(page.locator('#demo-countdown')).toBeVisible();
+    await expect(page.locator('#demo-trip-when')).toBeHidden();
 
     await expect(page.locator('#cd-days')).toHaveText(/^\d+$/);
     await expect(page.locator('#cd-hours')).toHaveText(/^\d{2}$/);
@@ -33,6 +38,15 @@ test.describe('Landing page', () => {
     await expect(page.locator('#demo-countdown .countdown-unit')).toHaveCount(3);
     await expect(page.locator('#demo-countdown')).toHaveAttribute('aria-live', 'off');
     await expect(page.locator('#cd-sr')).toHaveText(/^\d+ days?, \d+ hours? and \d+ minutes? until the trip$/);
+  });
+
+  test('after the demo trip: no countdown, one line saying when it ran (UX-13)', async ({ page }) => {
+    await page.clock.install({ time: new Date(2026, 11, 12, 10, 0, 0) });
+    await page.reload();
+    await expect(page.locator('#landing-hero')).toBeVisible();
+    await expect(page.locator('#demo-countdown-wrap')).toBeHidden();
+    await expect(page.locator('#demo-trip-when')).toHaveText('This example trip took place from 22 February to 23 March 2026.');
+    await expect(page.locator('.demo-section-title')).toHaveText('Example trip: Japan 2026');
   });
 
   test('the Cities list links all 8 destinations with the right targets', async ({ page }) => {

@@ -1,5 +1,5 @@
 import type { CityData, Itinerary } from '@/types';
-import { intlLocale } from '@/i18n';
+import { intlLocale, plural } from '@/i18n';
 import { ITINERARY } from '@/data/itinerary';
 import { formatIsoDate, parseLocalDate } from './dates';
 
@@ -28,6 +28,23 @@ export function demoCityDates(data: CityData): string {
     .formatRange(first, last)
     .replace(/[   ]/g, ' ')
     .replace(/(\d) – (\d)/, '$1–$2');
+}
+
+/** "22 Feb – 1 Mar" / "2–3 mar": the city's dates without the year, for the landing's city cards. */
+export function demoCityCardDates(data: CityData): string {
+  const days = Object.keys(data.days).sort();
+  const first = parseLocalDate(days[0]);
+  const last = parseLocalDate(days[days.length - 1]);
+  if (!first || !last) return data.dates;
+  return new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short' })
+    .formatRange(first, last)
+    .replace(/[\u2009\u202f\u00a0]/g, ' ')
+    .replace(/(\d) – (\d)/, '$1–$2');
+}
+
+/** "8–13 Mar 2026 · 6 days": the header line of a city page, from the itinerary (was hand-written per language, UX-13). */
+export function demoCityRange(data: CityData): string {
+  return `${demoCityDates(data)} · ${plural('common.days', Object.keys(data.days).length)}`;
 }
 
 /** Year of the demo trip, from the first day of its itinerary: the one source for the demo's year. */

@@ -8,6 +8,7 @@ import { initI18n } from '@/i18n';
 import { setLocale } from '@/i18n/locale';
 import { ITINERARY } from '@/data/itinerary';
 import { createHotelPopup, createPopupContent } from '@/modules/map';
+import { applyDemoDates } from '@/modules/demoTripDates';
 import { applyDemoTripName, demoCityDates, demoDayLabel, demoTripName, demoTripYear } from '@/modules/demoLabels';
 import { buildDemoEntries } from '@/modules/search';
 import { initWidgets } from '@/modules/widgets';
@@ -29,6 +30,7 @@ describe('index.html', () => {
   it('in Spanish: hero, demo, countdown, overview and city cards', () => {
     setLocale('es');
     document.documentElement.innerHTML = page('index.html');
+    applyDemoDates(); // main.ts: the city cards' dates come from the itinerary (UX-13), no longer from the catalog
     initI18n();
     expect(document.documentElement.lang).toBe('es');
     expect(document.title).toBe('TPlan');
@@ -63,6 +65,7 @@ describe('city pages', () => {
   it.each(CITIES)('%s in Spanish: description, dates, labels and legend', (key) => {
     setLocale('es');
     document.documentElement.innerHTML = page(`${key}.html`);
+    applyDemoDates(); // main.ts: the date line comes from the itinerary (UX-13), no longer from the catalog
     initI18n();
     expect(document.documentElement.lang).toBe('es');
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toMatch(/^Itinerario de /);
