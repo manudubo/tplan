@@ -105,7 +105,10 @@ recovery.post(
     const db = c.get('db');
     const user = await getUserByEmail(db, email);
 
-    if (user) {
+    if (user?.deletion_state) {
+      // ACC-01 / SV-01: an account being deleted is never recoverable. Same 202, nothing mailed.
+      log.info('recovery.request_outcome', { request_id: c.get('requestId'), branch: 'app_user', outcome: 'deletion_pending' });
+    } else if (user) {
       const lang = requestEmailLang(c); // read before the response is sent
       runInBackground(c, async () => {
         // A pending code or the hourly cap just means "no new mail"; the
@@ -200,9 +203,10 @@ recovery.post(
       }
     }
 
-    // 2. Unknown account: spend what a wrong guess on a real one spends
-    //    (pending-code read, attempt update, HMAC compare), answer the same.
-    if (!user) {
+    // 2. Unknown account, or one being deleted (ACC-01): spend what a wrong guess on a real one spends
+    //    (pending-code read, attempt update, HMAC compare), answer the same. A deletion in progress is
+    //    not resettable, the same rule the pending branch above applies.
+    if (!user || user.deletion_state) {
       await getLatestUnexpiredOtp(db, 0, 'recovery');
       await consumeOtpAttempt(db, 0);
       await timingSafeCompare(code, DECOY_HASH, c.env.OTP_SECRET);
@@ -222,6 +226,10 @@ recovery.post(
     //    confirms with the right code exactly one reaches this line.
     try {
       await resetKeycloakPassword(c.env, user.email, password, {
+        // SV-01/BE-01: reset only the Keycloak subject this app row belongs to. The stored address can be
+        // stale (changed in Keycloak, not yet synced) and now belong to another identity: that is
+        // user_not_found (422 recovery_unavailable), never a reset of the other account.
+        expectedUserId: user.keycloak_id,
         // Never proved the address (squatting): drop passkeys + sessions too.
         purgeOtherCredentials: user.email_verified_at === null,
       });
