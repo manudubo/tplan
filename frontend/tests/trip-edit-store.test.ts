@@ -54,7 +54,7 @@ describe('destinations', () => {
     expect(d).toMatchObject({ city_name: 'Kyoto', country: 'Japan', order_index: 0, zoom_level: 12, start_date: '2026-02-22', end_date: '2026-02-24' });
     await queue.idle();
     expect(d.id).toBe('100');
-    expect(calls[0]).toMatchObject({ fn: 'createDestination', args: ['1', expect.objectContaining({ city_name: 'Kyoto', lat: 35.01, lng: 135.76, order_index: 0 })] });
+    expect(calls[0]).toMatchObject({ fn: 'createDestination', args: ['1', expect.objectContaining({ city_name: 'Kyoto', lat: 35.01, lng: 135.76, order_index: 0 }), { idempotencyKey: expect.any(String) }] });
   });
 
   it('sends increasing order_index (the API defaults to 0) and chains dates', async () => {
@@ -249,7 +249,7 @@ describe('days and activities', () => {
     expect(d.days[0]!.activities).toHaveLength(1);
     await queue.idle();
     expect(names(calls)).toEqual(['createDay', 'createActivity']);
-    expect(calls[0]!.args).toEqual(['1', '100', expect.objectContaining({ date: '2026-02-23', order_index: 0, color_hex: expect.stringMatching(/^#[0-9a-f]{6}$/) })]);
+    expect(calls[0]!.args).toEqual(['1', '100', expect.objectContaining({ date: '2026-02-23', order_index: 0, color_hex: expect.stringMatching(/^#[0-9a-f]{6}$/) }), { idempotencyKey: expect.any(String) }]);
     expect(calls[1]!.args.slice(0, 3)).toEqual(['1', '100', d.days[0]!.id]);
     expect(isTempId(act!.id)).toBe(false);
   });

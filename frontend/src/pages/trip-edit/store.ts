@@ -19,6 +19,7 @@
 import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
+import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
 import { batch, signal, type Signal } from './signals';
 import { TransitEditor, type TransitApi } from './transitEditor';
@@ -400,10 +401,13 @@ export class EditorStore {
     // Chronological position (undated last, ties keep insertion order), numbered to match.
     this.resortDestinations();
     this.emit('structure');
+    const destKey = newIdempotencyKey();
+    let destBody: Parameters<EditorApi['createDestination']>[1] | undefined;
     this.op({
       label: tr('editor.op.add', { name: dest.city_name }),
       run: async () => {
-        const created = await this.api.createDestination(this.tripId(), {
+        // FP-03: the body is taken once and every retry sends it with the same key (a changed body is another request).
+        destBody ??= {
           city_name: dest.city_name,
           country: dest.country,
           start_date: dest.start_date,
@@ -412,7 +416,8 @@ export class EditorStore {
           lng: dest.lng,
           zoom_level: dest.zoom_level,
           order_index: dest.order_index,
-        });
+        };
+        const created = await this.api.createDestination(this.tripId(), destBody, { idempotencyKey: destKey });
         dest.id = String(created.id);
         keepVersion(dest, created);
         this.persistedOrder.set(dest._key, dest.order_index);
@@ -563,12 +568,13 @@ export class EditorStore {
     dest.days.push(day);
     dest.days.sort((a, b) => a.date.localeCompare(b.date) || a.order_index - b.order_index);
     this.emit('structure');
+    const dayKey = newIdempotencyKey();
+    let dayBody: Parameters<EditorApi['createDay']>[2] | undefined;
     const dayOp: QueueOp = {
       label: tr('editor.op.addDay', { date }),
       run: async () => {
-        const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), {
-          date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index,
-        });
+        dayBody ??= { date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index };
+        const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), dayBody, { idempotencyKey: dayKey });
         day.id = String(created.id);
         keepVersion(day, created);
         this.emit('structure');
@@ -624,13 +630,18 @@ export class EditorStore {
     };
     day.activities.push(act);
     this.emit('structure');
+    const actKey = newIdempotencyKey();
+    let actBody: Parameters<EditorApi['createActivity']>[3] | undefined;
     const createOp: QueueOp = {
       label: tr('editor.op.add', { name: act.name }),
       run: async () => {
-        const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), {
+        actBody ??= {
           name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
           maps_url: act.maps_url, is_optional: act.is_optional, is_generic: act.is_generic,
           order_index: act.order_index,
+        };
+        const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), actBody, {
+          idempotencyKey: actKey,
         });
         act.id = String(created.id);
         keepVersion(act, created);

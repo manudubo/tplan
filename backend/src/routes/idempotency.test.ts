@@ -274,6 +274,56 @@ describe('POST activities with an Idempotency-Key', () => {
   });
 });
 
+describe('POST destinations and days with an Idempotency-Key (FP-03)', () => {
+  // The trip editor retries a create whose answer was lost; the key it made when the change was queued rides along.
+  const DEST = { city_name: 'Nara', country: 'Japan', start_date: '2026-03-10', end_date: '2026-03-11' };
+  const DAY = { date: '2026-03-12', label: 'Extra day' };
+  const destUrl = (w: W) => `/api/trips/${w.trip}/destinations`;
+  const dayUrl = (w: W) => `/api/trips/${w.trip}/destinations/${w.dest}/days`;
+
+  it('a repeated destination create answers the first answer and creates nothing', async () => {
+    const w = await world();
+    const first = await call('POST', destUrl(w), { sub: 'owner', body: DEST, headers: idem() });
+    expect(first.status).toBe(201);
+    const again = await call('POST', destUrl(w), { sub: 'owner', body: DEST, headers: idem() });
+    expect(again.status).toBe(201);
+    expect(again.body).toEqual(first.body);
+    expect(await count('destinations', `city_name = 'Nara'`)).toBe(1);
+  });
+
+  it('a repeated day create answers the first answer and creates nothing', async () => {
+    const w = await world();
+    const first = await call('POST', dayUrl(w), { sub: 'owner', body: DAY, headers: idem() });
+    expect(first.status).toBe(201);
+    const again = await call('POST', dayUrl(w), { sub: 'owner', body: DAY, headers: idem() });
+    expect(again.body).toEqual(first.body);
+    expect(await count('days', `label = 'Extra day'`)).toBe(1);
+  });
+
+  it('a viewer is refused before the key is looked at, and nothing is stored', async () => {
+    const w = await world();
+    expect((await call('POST', destUrl(w), { sub: 'viewer', body: DEST, headers: idem() })).status).toBe(403);
+    expect((await call('POST', dayUrl(w), { sub: 'viewer', body: DAY, headers: idem() })).status).toBe(403);
+    expect(await count('idempotency_keys')).toBe(0);
+  });
+
+  it('a malformed key is a 400 and creates nothing', async () => {
+    const w = await world();
+    const bad = { 'Idempotency-Key': 'nope' };
+    expect((await call('POST', destUrl(w), { sub: 'owner', body: DEST, headers: bad })).status).toBe(400);
+    expect((await call('POST', dayUrl(w), { sub: 'owner', body: DAY, headers: bad })).status).toBe(400);
+    expect(await count('destinations', `city_name = 'Nara'`)).toBe(0);
+    expect(await count('days', `label = 'Extra day'`)).toBe(0);
+  });
+
+  it('without the header two identical requests make two (as before)', async () => {
+    const w = await world();
+    await call('POST', dayUrl(w), { sub: 'owner', body: DAY });
+    await call('POST', dayUrl(w), { sub: 'owner', body: DAY });
+    expect(await count('days', `label = 'Extra day'`)).toBe(2);
+  });
+});
+
 describe('without transactions (the Neon HTTP driver)', () => {
   /** The same database, but reporting a Neon-style `$client` function so the claim-then-fill path runs. */
   function httpStyleDb(): Db {

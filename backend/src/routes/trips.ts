@@ -559,10 +559,24 @@ tripsRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'edit_content');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    const dest = await createDestination(db, tripId, {
-      ...body,
-      zoom_level: body.zoom_level ?? undefined,
-    });
+    const insert = (handle: typeof db) =>
+      createDestination(handle, tripId, {
+        ...body,
+        zoom_level: body.zoom_level ?? undefined,
+      });
+
+    // FP-03: the editor retries a create whose answer it lost; with an `Idempotency-Key` the retry creates nothing.
+    const key = readIdempotencyKey(c);
+    if (key.kind === 'invalid') return invalidKeyResponse(c);
+    if (key.kind === 'key') {
+      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
+        const created = await insert(handle);
+        const response: ApiResponse<typeof created> = { success: true, data: created };
+        return { status: 201, body: response };
+      });
+    }
+
+    const dest = await insert(db);
     const response: ApiResponse<typeof dest> = { success: true, data: dest };
     return c.json(response, 201);
   },
@@ -688,6 +702,17 @@ tripsRoute.post(
 
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
+
+    // FP-03: as for destinations and activities, a retried create with the same key creates nothing.
+    const key = readIdempotencyKey(c);
+    if (key.kind === 'invalid') return invalidKeyResponse(c);
+    if (key.kind === 'key') {
+      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
+        const created = await createDay(handle, destId, body);
+        const response: ApiResponse<typeof created> = { success: true, data: created };
+        return { status: 201, body: response };
+      });
+    }
 
     const day = await createDay(db, destId, body);
     const response: ApiResponse<typeof day> = { success: true, data: day };

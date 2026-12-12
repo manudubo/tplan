@@ -354,15 +354,25 @@ export async function deleteMyPasskey(credentialId: string): Promise<{ remaining
 // Destination endpoints
 // ---------------------------------------------------------------------------
 
+/**
+ * FP-03: a create the editor may send again after a lost answer carries the `Idempotency-Key` it made when the change
+ * was queued, so the server creates the row once however many times it arrives.
+ */
+export interface CreateOptions {
+  idempotencyKey?: string | undefined;
+}
+
 /** Add a destination to a trip. */
 export async function createDestination(
   tripId: string,
-  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days'>>
+  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days'>>,
+  options: CreateOptions = {},
 ): Promise<ApiDestination> {
   return request<ApiDestination>(`/trips/${tripId}/destinations`, {
     method: 'POST',
     body: data,
     auth: true,
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
@@ -398,12 +408,14 @@ export async function deleteDestination(tripId: string, destId: string, version?
 export async function createDay(
   tripId: string,
   destId: string,
-  data: Partial<Omit<ApiDay, 'id' | 'activities'>>
+  data: Partial<Omit<ApiDay, 'id' | 'activities'>>,
+  options: CreateOptions = {},
 ): Promise<ApiDay> {
   return request<ApiDay>(`/trips/${tripId}/destinations/${destId}/days`, {
     method: 'POST',
     body: data,
     auth: true,
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
@@ -512,11 +524,12 @@ export async function createActivity(
   tripId: string,
   destId: string,
   dayId: string,
-  data: Partial<Omit<ApiActivity, 'id'>>
+  data: Partial<Omit<ApiActivity, 'id'>>,
+  options: CreateOptions = {},
 ): Promise<ApiActivity> {
   return request<ApiActivity>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities`,
-    { method: 'POST', body: data, auth: true }
+    { method: 'POST', body: data, auth: true, idempotencyKey: options.idempotencyKey }
   );
 }
 
