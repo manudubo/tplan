@@ -86,6 +86,7 @@ export function reasonText(entry: OutboxEntry): string {
   if (error.status === 404 || error.code === 'not_found') return t('queue.reason.gone');
   if (error.status === 403 && error.code === 'email_not_verified') return t('queue.reason.verify');
   if (error.status === 403) return t('queue.reason.forbidden');
-  if (error.status === 422 && /limit|at most/i.test(error.code)) return t('queue.reason.limit');
+  // SV-03: `trip_quota_exceeded`, the trip holds as many stops, days or places as it can.
+  if (error.status === 422 && (/limit|at most/i.test(error.code) || error.code === 'trip_quota_exceeded')) return t('queue.reason.limit');
   return t('queue.reason.invalid');
 }

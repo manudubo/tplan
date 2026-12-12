@@ -42,6 +42,7 @@ import { registerView, clearView, isEntryStartDeferred, goInDocument, type AppVi
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
+import { quotaText } from '@/modules/serverIssues';
 import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { cleanPersonName } from '@/modules/personName';
@@ -664,6 +665,9 @@ function checkCreateForm(form: HTMLFormElement): { payload: ReturnType<typeof va
  */
 function showCreateFailure(err: unknown): boolean {
   const e = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
+  // SV-03: a trip that is full is not a field to fix (its issues are empty) and Create again cannot help.
+  const quota = quotaText(err);
+  if (quota) { setFormError(quota); return false; }
   if (e?.status === 422) {
     const mapped = mapServerIssues(e.issues);
     if (!showFieldErrors(mapped)) setFormError(t('create.checkFields'));

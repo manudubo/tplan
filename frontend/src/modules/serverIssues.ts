@@ -139,6 +139,27 @@ export function fieldErrorsFromIssues<F extends string>(
   return out;
 }
 
+const QUOTA_TEXT: Record<string, MessageKey> = {
+  destinations: 'tripQuota.destinations',
+  days: 'tripQuota.days',
+  activities: 'tripQuota.activities',
+};
+
+/**
+ * SV-03: the text of a 422 `trip_quota_exceeded` (the trip holds as many stops, days or places as it can), or null for any
+ * other error. Duck-typed: ApiError carries `quota`, a mocked client may put `resource` and `maximum` on the error itself.
+ * It is not a field problem (its `issues` is empty) and trying again cannot help, so it has its own sentence everywhere a
+ * trip, a stop, a day or a place is created.
+ */
+export function quotaText(err: unknown): string | null {
+  const e = err as { status?: unknown; code?: unknown; quota?: { resource?: unknown; maximum?: unknown } | null; resource?: unknown; maximum?: unknown } | null;
+  if (e?.status !== 422 || e.code !== 'trip_quota_exceeded') return null;
+  const resource = e.quota?.resource ?? e.resource;
+  const max = num(e.quota?.maximum ?? e.maximum);
+  const key = typeof resource === 'string' && Object.prototype.hasOwnProperty.call(QUOTA_TEXT, resource) ? QUOTA_TEXT[resource] : undefined;
+  return key && max !== null ? t(key, { max }) : t('tripQuota.generic');
+}
+
 /** The sentences one screen puts around a failed save; only `other` is required. */
 export interface SaveErrorTexts {
   /** 422 with issues: the sentence around their summary. Without it, `invalidPlain` (or `other`) is used. */
@@ -160,6 +181,8 @@ export interface SaveErrorTexts {
  */
 export function saveErrorText(err: unknown, texts: SaveErrorTexts, limit = 3): string {
   const status = (err as { status?: unknown } | null)?.status;
+  const quota = quotaText(err);
+  if (quota) return quota;
   if (status === 422) {
     const summary = issuesSummary(issuesOf(err), limit);
     if (summary && texts.invalid) return texts.invalid(summary);

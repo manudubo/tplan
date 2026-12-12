@@ -113,6 +113,21 @@ export interface ApiValidationIssue {
   params?: Record<string, unknown>;
 }
 
+/** The extension members of a 422 `trip_quota_exceeded` (backend/src/db/queries/trip-quotas.ts). */
+export interface TripQuota {
+  resource: 'destinations' | 'days' | 'activities';
+  maximum: number;
+}
+
+/** The quota of an error body, only when both members are well formed (the body is not trusted). */
+export function tripQuotaOf(body: { code?: unknown; resource?: unknown; maximum?: unknown } | null): TripQuota | null {
+  if (body?.code !== 'trip_quota_exceeded') return null;
+  const { resource, maximum } = body;
+  if (resource !== 'destinations' && resource !== 'days' && resource !== 'activities') return null;
+  if (typeof maximum !== 'number' || !Number.isInteger(maximum) || maximum < 1) return null;
+  return { resource, maximum };
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -122,6 +137,8 @@ export class ApiError extends Error {
     public readonly issues: ApiValidationIssue[] = [],
     /** Seconds the server asked to wait before trying again (the Retry-After header of a 429 or 503), or null. */
     public readonly retryAfterSec: number | null = null,
+    /** A 422 `trip_quota_exceeded` (SV-03): which rows the trip is full of and its maximum, from the problem's own members. */
+    public readonly quota: TripQuota | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -200,7 +217,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[] }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -232,6 +249,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       failedEnvelope?.error,
       Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
+      tripQuotaOf(failedEnvelope),
     );
   }
 

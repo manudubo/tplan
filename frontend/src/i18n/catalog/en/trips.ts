@@ -148,4 +148,8 @@ export const en = {
   'issue.tooManyActivities': 'A trip can have at most {max} places.',
   'issue.dateConflict': 'These dates do not fit the rest of the trip.',
   'issue.generic': 'Check this value.',
+  'tripQuota.destinations': 'This trip already has the most stops it can hold ({max}). Remove one to add another.',
+  'tripQuota.days': 'This trip already has the most days it can hold ({max}). Remove one to add another.',
+  'tripQuota.activities': 'This trip already has the most places it can hold ({max}). Remove one to add another.',
+  'tripQuota.generic': 'This trip already holds as much as it can. Remove something to add more.',
 } as const satisfies Record<string, CatalogValue>;
