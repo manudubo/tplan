@@ -55,12 +55,21 @@ export const QUEUE_COUNT_KEY_PREFIX = 'travelmap.queue.count.';
  */
 export const DOCS_COUNT_KEY_PREFIX = 'travelmap.docs.count.';
 
+/**
+ * IndexedDB database of the editor's changes kept on this device until the server has them (FP-01,
+ * pages/trip-edit/outbox.ts). Same rule as the outbox above: a voluntary sign-out and an account deletion drop it, a 401
+ * never touches it (the changes go out after the next sign-in). Holds trip text, never a token.
+ */
+export const EDITOR_OUTBOX_DB_NAME = 'tplan-editor-outbox';
+
 /** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
 export function deleteOfflineDb(): void {
-  try {
-    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(OFFLINE_DB_NAME);
-  } catch {
-    // Blocked or throwing storage: nothing was written, nothing to delete.
+  for (const name of [OFFLINE_DB_NAME, EDITOR_OUTBOX_DB_NAME]) {
+    try {
+      if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(name);
+    } catch {
+      // Blocked or throwing storage: nothing was written, nothing to delete.
+    }
   }
 }
 

@@ -280,6 +280,13 @@ export class SaveQueue {
     }
   }
 
+  /** FP-01: changes read back from the device that could not be sent (their row is gone): listed like any refused one. */
+  addIssues(list: SaveIssue[]): void {
+    if (list.length === 0) return;
+    this.issues.push(...list);
+    this.emit();
+  }
+
   dismissIssues(): void {
     this.issues = [];
     this.emit();

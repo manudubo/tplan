@@ -18,11 +18,12 @@ import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
+import { createIdbOutboxPort, createOutbox, outboxScope, type OutboxPort } from './outbox';
 import { saveDraft, loadDraft, clearDraft, planRestore, applyRestore, type RestoreStep } from './draft';
 import { scopedPlaceSearch, type PlaceSearch } from './placeSearch';
 import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
-import { describeBanner, describeStatus } from './status';
+import { allStored, describeBanner, describeStatus } from './status';
 import { formatHash, parseHash } from './nav';
 import { openingView } from './openingView';
 import { recallLastDay } from './lastDay';
@@ -34,7 +35,7 @@ import type { MapSheet } from './ui/mapSheet';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, icon, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
-import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
+import { getAuthStatus, getUserInfo, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
 import { slideRows } from './ui/slideRows';
 import { markEntering } from '../../modules/motion';
@@ -58,6 +59,10 @@ export interface EditorDeps {
   makeTrip: (fields: TripFieldsInput) => Promise<ApiTrip>;
   /** `scope` (optional) limits what the search may return, see modules/placeScope.ts. */
   createSearch: (scope?: () => SearchScope) => PlaceSearch;
+  /** FP-01: where the editor keeps its waiting changes on this device (IndexedDB); absent or null: only in the tab. */
+  outboxPort?: () => OutboxPort | null;
+  /** FP-01: the signed-in account (the outbox is per account and trip). */
+  account?: () => string | undefined;
 }
 
 export const realDeps: EditorDeps = {
@@ -66,6 +71,8 @@ export const realDeps: EditorDeps = {
   fetchTrip: getTrip,
   makeTrip: (f) => createTrip(f),
   createSearch: (scope) => scopedPlaceSearch(scope),
+  outboxPort: () => createIdbOutboxPort(),
+  account: () => getUserInfo()?.id,
 };
 
 const BLANK_TRIP: ApiTrip = {
@@ -526,7 +533,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       b.reload ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-reload', text: tr('editor.banner.reload'), on: { click: () => void reloadFromServer() } }) : null,
       b.kind === 'issues' ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'save-dismiss', text: tr('common.dismiss'), on: { click: () => queue.dismissIssues() } }) : null,
     );
-    banners.append(h('div', { class: `te-banner te-banner--${b.kind}`, attrs: { role: b.kind === 'offline' ? 'status' : 'alert' } },
+    banners.append(h('div', { class: `te-banner te-banner--${b.kind}`, attrs: { role: b.kind === 'offline' ? 'status' : 'alert', ...(b.conflict ? { 'data-conflict': 'true' } : {}) } },
       h('div', { class: 'te-banner-text' }, h('strong', { text: b.title }), h('span', { text: b.detail })), actions));
   }
 
@@ -582,7 +589,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         renderSave();
         schedulePreview(typing);
       }),
-      queue.subscribe((snap) => { renderSave(); onQueueChange(snap.error?.kind === 'auth'); }),
+      queue.subscribe((snap) => { renderSave(); onQueueChange(snap.error?.kind === 'auth'); settleRecovered(); }),
       onAuthStatusChange(() => renderSave()), // the session ended after a doubt: the notice then also says "not saved"
       store.onUndo(onUndo),
     );
@@ -600,7 +607,54 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     queue = new SaveQueue({ isOnline: () => navigator.onLine !== false });
     store = new EditorStore(trip, deps.api, queue);
     wireStore();
+    connectOutbox(trip.id ? String(trip.id) : '', false);
     renderSave();
+  }
+
+  // ---- changes kept on this device (FP-01, UX-12) ------------------------------------------------------
+  // Every queued change is also written to the outbox (outbox.ts). On opening a trip the changes a closed or discarded tab
+  // left are shown on the trip just read and sent first (the queue holds until they are back); a failing storage only
+  // changes the words of the status (the changes then live in this tab, as before).
+  const recoveredHost = h('div', { class: 'te-banners', attrs: { id: 'te-recovered-banner' } });
+  banners.before(recoveredHost);
+  let recovered = false;
+
+  function connectOutbox(tripId: string, replay: boolean, then?: () => void): void {
+    const account = deps.account?.();
+    const port = account && tripId ? deps.outboxPort?.() ?? null : null;
+    if (!account || !port) { then?.(); return; }
+    const forStore = store;
+    const forQueue = queue;
+    const box = createOutbox(port, outboxScope(account, tripId), { onStorage: (state) => forQueue.setStorage(state) });
+    forStore.attachOutbox(box);
+    if (!replay) { then?.(); return; }
+    forQueue.hold();
+    void box.load().then((left) => {
+      if (store !== forStore || disposed) return;
+      const res = forStore.replayOutbox(left);
+      if (res.gone.length > 0) forQueue.addIssues(res.gone.map((label) => ({ label, message: tr('editor.queue.gone') })));
+      if (res.replayed > 0) {
+        recovered = true;
+        recoveredHost.replaceChildren(h('div', { class: 'te-banner te-banner--offline', attrs: { role: 'status' } },
+          h('div', { class: 'te-banner-text' }, h('span', { text: plural('editor.outbox.recovered', res.replayed) }))));
+        mountView();
+        renderChrome();
+        schedulePreview();
+      }
+    }).finally(() => {
+      forQueue.release();
+      if (store === forStore && !disposed) then?.();
+    });
+  }
+
+  /** The recovered changes all reached the server: say so once and take the line away. */
+  function settleRecovered(): void {
+    if (!recovered) return;
+    const s = queue.snapshot();
+    if (s.pending > 0 || s.error) return;
+    recovered = false;
+    recoveredHost.replaceChildren();
+    announce(tr('editor.outbox.recoveredSent'));
   }
 
   // ---- tabs (narrow screens) --------------------------------------------------------------------------
@@ -645,6 +699,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   window.addEventListener('beforeunload', (e) => {
     if (leaving) return;
     const s = queue.snapshot();
+    // FP-01: offline with every waiting change on the device (and nothing still typed or in an undo window) loses nothing.
+    if (s.status === 'offline' && allStored(s) && !store.hasUnqueued()) return;
     if (store.hasUnsynced() || s.status === 'error' || s.status === 'offline') {
       e.preventDefault();
       e.returnValue = '';
@@ -758,7 +814,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if (location.hash !== hash) history.replaceState(history.state, '', hash);
   }
 
-  offerDraft();
+  // The F2 copy is compared with the trip once the device's own changes are back on it (they would read as a difference).
+  connectOutbox(isNew ? '' : String(store.trip.id ?? ''), true, offerDraft);
 
   // Printing prints the plan (modules/printDoc.ts), laid out like the trip page, never the app: the document is built from the
   // trip as it is when printing starts, so unsaved edits are on the paper too.

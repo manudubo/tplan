@@ -249,6 +249,11 @@ export class EditorStore {
     return this.pending.size > 0 || this.queue.hasPending() || this.lastDelete !== null || this.transitEditor.hasPending();
   }
 
+  /** FP-01: edits not in the queue yet (still being typed, an undo window open, a leg's own timers): they are not on the device. */
+  hasUnqueued(): boolean {
+    return this.pending.size > 0 || this.lastDelete !== null || this.transitEditor.hasPending();
+  }
+
   /** Send everything buffered now: debounced edits and the pending delete. Call on blur / step change / page hide. */
   flush(): void {
     for (const p of [...this.pending.values()]) {
@@ -1259,7 +1264,7 @@ export class EditorStore {
         base(row, i.version, (v) => { hotel.version = v; });
         return {
           run: async () => {
-            if (isTempId(hotel.id)) throw new SkipOp('hotel never saved');
+            if (isTempId(hotel.id)) throw new SkipOp('unsaved');
             await api.deleteHotel(this.tripId(), this.liveId(dest.id), ...versionArg(hotel));
           },
         };
