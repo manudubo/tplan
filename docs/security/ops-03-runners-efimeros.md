@@ -130,6 +130,11 @@ Todavía sin prender nada en GitHub.
    imágenes no llevan secretos (`.env` se monta en tiempo de ejecución), pero sí tu frontend y tu tema de
    Keycloak.
 
+   Decisión tomada: **públicos**. El código, el frontend y el tema ya son públicos en el repo, las imágenes no
+   llevan secretos y así el host no guarda un token de GitHub. GHCR crea cada paquete como privado: después del
+   primer release, en GitHub, Packages > cada paquete > Package settings > Change visibility > Public. Si
+   preferís privados, alcanza con no hacer ese paso y crear el token de lectura de arriba.
+
 Qué chequea `deploy-release.sh` antes de tocar algo: que el manifiesto tenga sólo las claves conocidas, cada
 imagen con el prefijo y `@sha256`, que el commit esté en `origin/main` y no sea anterior al checkout (no hay
 downgrade silencioso), y con `FRONTEND_MODE=selfhost` que el frontend se haya construido con los mismos
