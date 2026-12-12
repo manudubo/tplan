@@ -75,7 +75,10 @@ PY
 pinned() { [[ "$1" =~ @sha256:[0-9a-f]{64}$ ]]; }
 
 # Lines of image-digests.pending: one tag-only reference each; "#" comments and blank lines ignored.
-pending_refs() { [ -f "$PENDING" ] && sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PENDING" | sort -u || true; }
+pending_refs() {
+  [ -f "$PENDING" ] || return 0
+  sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PENDING" | sort -u
+}
 
 resolve() { # ref -> sha256:<64 hex>
   local ref="$1" out=""

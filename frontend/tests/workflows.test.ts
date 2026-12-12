@@ -43,13 +43,13 @@ function load(name: string): Workflow {
 // Self-hosted switch: repo variable RUNNER holds a JSON runs-on value; unset means GitHub-hosted.
 // Audit 2026-12-12 (A1, OPS-04): the self-hosted runner only for trusted runs of main, never a pull request or Dependabot
 // (frontend/tests/workflows-runner-trust.test.ts evaluates the expression).
-const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
+const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
 const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-latest"\') }}';
 // `--with-deps` needs root (apt): only on GitHub-hosted runners; the self-hosted installer does it.
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 
 const ALL = readdirSync(WF_DIR).filter((f) => f.endsWith('.yml'));
-const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml'];
+const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml', 'release-images.yml'];
 
 /** Split a `&&`-only condition into normalised clauses; fail on `||` or `!`. */
 function andClauses(cond: string | undefined): string[] {
@@ -60,8 +60,8 @@ function andClauses(cond: string | undefined): string[] {
 }
 
 describe('workflow inventory', () => {
-  it('finds the nine workflows', () => {
-    expect(ALL.sort()).toEqual(['agent-deps-update.yml', 'agent-pr-review.yml', 'ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'security.yml', 'visual-baselines.yml']);
+  it('finds the ten workflows', () => {
+    expect(ALL.sort()).toEqual(['agent-deps-update.yml', 'agent-pr-review.yml', 'ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'release-images.yml', 'security.yml', 'visual-baselines.yml']);
   });
 });
 

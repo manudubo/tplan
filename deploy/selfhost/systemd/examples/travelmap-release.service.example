@@ -1,0 +1,15 @@
+# EXAMPLE ONLY (audit 2026-12-12 OPS-01, OPS-03). Nothing in this repo installs it; see
+# travelmap-release.path.example and docs/security/ops-03-runners-efimeros.md.
+# Runs as the deploy user (the one that owns .env and runs deploy.sh), never as the runner user:
+# the runner only writes the manifest; this unit pulls by digest, checks and restarts.
+[Unit]
+Description=TravelMap deploy of a release built on GitHub (pull by digest, check, restart)
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=NO_COLOR=1
+ExecStart=@SELFHOST_DIR@/scripts/deploy-release.sh --spool
+TimeoutStartSec=1800

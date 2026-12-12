@@ -1,0 +1,148 @@
+name: Release images
+
+# Build on GitHub, deploy on the host (audit 2026-12-12 OPS-01, OPS-03, OPS-09).
+#
+# OFF until the owner sets the repository variable MAIN_BUILD_ON_GITHUB=true
+# (docs/security/ops-03-runners-efimeros.md). With it, CI for main also leaves the self-hosted runner
+# (every runs-on reads the same variable), and after CI passes on a push to main this workflow:
+#   build   GitHub-hosted. Builds the backend (runtime and tools), Keycloak and the self-hosted
+#           frontend proxy images from the tested commit, pushes them to GHCR with BuildKit
+#           provenance (mode=max) and an SBOM attached, and hands over their digests.
+#   deploy  The only job on the production host (label set RUNNER_DEPLOY). No checkout, no install,
+#           no token, no secret: it writes a release manifest (commit and image@sha256 digests) into
+#           the host's release spool. The host deploys it itself, as the deploy user, through
+#           deploy/selfhost/scripts/deploy-release.sh (pull by digest, check, restart).
+# The runner user never reaches Docker or .env: a bad manifest can only name images of this
+# repository's GHCR namespace at a commit of main that is not older than the one running.
+#
+# Not here yet: GitHub artifact attestations (actions/attest-build-provenance) and cosign. No SHA pin
+# of those actions exists in this repository; adding one is a reviewed change (runbook, step 7).
+#
+# Guarded by frontend/tests/workflows-release-images.test.ts and workflows-runner-trust.test.ts.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: release-images
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # workflow_run also fires for CI runs of pull requests and forks; only a successful CI run of a
+    # same-repository push to main releases, and only once the owner turned it on.
+    if: >-
+      vars.MAIN_BUILD_ON_GITHUB == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
+      backend: ${{ steps.push.outputs.backend }}
+      backend_tools: ${{ steps.push.outputs.backend_tools }}
+      keycloak: ${{ steps.push.outputs.keycloak }}
+      proxy: ${{ steps.push.outputs.proxy }}
+      frontend_args: ${{ steps.push.outputs.frontend_args }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Builder with attestation support (docker-container driver)
+        run: docker buildx create --name release --driver docker-container --use
+
+      - name: Log in to GHCR with the job token (stdin, never on the command line)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+      - name: Build and push by digest
+        id: push
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          # Optional NAME=value lines (FEATURE_*, REGISTRATION_ENABLED, KEYCLOAK_REALM, TILE_*) when the
+          # server's .env changes a frontend build setting; deploy-release.sh refuses a mismatch.
+          RELEASE_FRONTEND_ENV: ${{ vars.RELEASE_FRONTEND_ENV }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::unexpected commit '$COMMIT'"; exit 1; }
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          prefix="ghcr.io/$owner/travelmap"
+          while IFS='=' read -r k v; do
+            [ -n "$k" ] || continue
+            if [[ "$k" =~ ^(FEATURE_[A-Z_]+|REGISTRATION_ENABLED|KEYCLOAK_REALM|TILE_PROVIDER|TILE_URL)$ ]]; then export "$k=$v"; else echo "::warning::RELEASE_FRONTEND_ENV: ignored $k"; fi
+          done <<< "$RELEASE_FRONTEND_ENV"
+          mapfile -t fe_args < <(deploy/selfhost/scripts/frontend-build-args.sh)
+          build() { # <output name> <image suffix> <dockerfile> <target or -> [--build-arg K=V...]
+            local out="$1" name="$prefix-$2" file="$3" target="$4"; shift 4
+            local args=(--file "$file" --build-arg "APP_COMMIT=$COMMIT" --tag "$name:$COMMIT"
+              --provenance=mode=max --sbom=true --push --metadata-file "meta-$out.json"
+              --label "org.opencontainers.image.revision=$COMMIT"
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY")
+            [ "$target" = - ] || args+=(--target "$target")
+            docker buildx build "${args[@]}" "$@" .
+            digest="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "meta-$out.json")"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $name"; exit 1; }
+            echo "$out=$name@$digest" >> "$GITHUB_OUTPUT"
+            echo "$name@$digest"
+          }
+          build backend backend deploy/selfhost/backend/Dockerfile runtime
+          build backend_tools backend-tools deploy/selfhost/backend/Dockerfile tools
+          build keycloak keycloak deploy/selfhost/keycloak/Dockerfile -
+          fe=(); for a in "${fe_args[@]}"; do fe+=(--build-arg "$a"); done
+          build proxy proxy deploy/selfhost/frontend/Dockerfile proxy "${fe[@]}"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          # One line, ";"-separated: what the proxy image was built with, for the host to compare.
+          echo "frontend_args=$(IFS=';'; echo "${fe_args[*]}")" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    # The production host, only for a release of main and only once the owner set both variables.
+    runs-on: ${{ fromJSON((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.MAIN_BUILD_ON_GITHUB == 'true' && vars.RUNNER_DEPLOY) || '"ubuntu-latest"') }}
+    if: >-
+      vars.RUNNER_DEPLOY != '' &&
+      vars.MAIN_BUILD_ON_GITHUB == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Hand the release to the host (manifest into the spool; the host deploys it)
+        env:
+          COMMIT: ${{ needs.build.outputs.commit }}
+          BACKEND: ${{ needs.build.outputs.backend }}
+          BACKEND_TOOLS: ${{ needs.build.outputs.backend_tools }}
+          KEYCLOAK: ${{ needs.build.outputs.keycloak }}
+          PROXY: ${{ needs.build.outputs.proxy }}
+          FRONTEND_ARGS: ${{ needs.build.outputs.frontend_args }}
+          SPOOL: ${{ vars.RELEASE_SPOOL_DIR || '/var/lib/travelmap-release/incoming' }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad commit"; exit 1; }
+          for ref in "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY"; do
+            [[ "$ref" =~ ^ghcr\.io/[a-z0-9._-]+/travelmap-(backend|backend-tools|keycloak|proxy)@sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::refusing image reference '$ref'"; exit 1; }
+          done
+          [[ "$FRONTEND_ARGS" != *$'\n'* ]] || { echo "::error::bad frontend args"; exit 1; }
+          [ -d "$SPOOL" ] && [ -w "$SPOOL" ] || { echo "::error::release spool $SPOOL missing or not writable (runbook step 4)"; exit 1; }
+          tmp="$SPOOL/.release-$COMMIT.tmp"
+          umask 027
+          printf 'RELEASE_COMMIT=%s\nBACKEND_IMAGE=%s\nBACKEND_TOOLS_IMAGE=%s\nKEYCLOAK_IMAGE=%s\nPROXY_IMAGE=%s\nFRONTEND_BUILD_ARGS=%s\n' \
+            "$COMMIT" "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY" "$FRONTEND_ARGS" > "$tmp"
+          mv -f "$tmp" "$SPOOL/release-$COMMIT.env"
+          echo "Release $COMMIT handed to the host: $SPOOL/release-$COMMIT.env"

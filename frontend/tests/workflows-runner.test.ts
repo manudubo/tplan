@@ -9,7 +9,8 @@ import { parse } from 'yaml';
 const WF_DIR = resolve(__dirname, '../../.github/workflows');
 // Audit 2026-12-12 (A1, OPS-04): the self-hosted runner only for trusted runs of main, never a pull request or Dependabot
 // (frontend/tests/workflows-runner-trust.test.ts evaluates the expression).
-const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
+// OPS-01: the repository variable MAIN_BUILD_ON_GITHUB=true takes main off the host as well (release-images.yml).
+const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
 const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-latest"\') }}';
 const RUNS_ON_LIGHT = '${{ fromJSON((' + TRUSTED_MAIN + ' && (vars.RUNNER_LIGHT || vars.RUNNER)) || \'"ubuntu-latest"\') }}';
 // The jobs that bind port 5173 (preview server) and, for idp-flow, fixed `--network host` containers: they

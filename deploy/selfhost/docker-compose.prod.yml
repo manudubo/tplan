@@ -101,7 +101,7 @@ services:
         # Deployed commit as the image label org.opencontainers.image.revision and in the start log line
         # (deploy.sh exports it from git; audit 2026-12-12 annex 14). Not served by the API (SEC-24).
         APP_COMMIT: ${APP_COMMIT:-}
-    image: ${COMPOSE_PROJECT_NAME:-travelmap}-backend:local
+    image: ${BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend:local}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-backend
     init: true
     environment:
@@ -188,7 +188,7 @@ services:
       context: ../..
       dockerfile: deploy/selfhost/backend/Dockerfile
       target: tools
-    image: ${COMPOSE_PROJECT_NAME:-travelmap}-backend-tools:local
+    image: ${BACKEND_TOOLS_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend-tools:local}
     profiles: [tools]
     environment:
       DATABASE_URL: postgresql://travelmap:${APP_DB_PASSWORD}@postgres:5432/travelmap
@@ -205,7 +205,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/selfhost/keycloak/Dockerfile
-    image: ${COMPOSE_PROJECT_NAME:-travelmap}-keycloak:local
+    image: ${KEYCLOAK_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-keycloak:local}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-keycloak
     command: ["start", "--optimized"]
     environment:
