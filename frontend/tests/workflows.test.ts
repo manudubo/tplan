@@ -500,7 +500,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(specs.indexOf(integration)).toBe(specs.length - 4);
     // The real-stack session, account and trip specs ride in the journeys step (one worker: they change realm
     // settings), after a restart that gives them a clean per-IP budget (docs/design/REAL-STACK-COVERAGE.md).
-    for (const spec of ['real-stack-sessions.spec.ts', 'real-stack-account.spec.ts', 'real-stack-trips.spec.ts']) {
+    for (const spec of ['real-stack-sessions.spec.ts', 'real-stack-account.spec.ts', 'real-stack-trips.spec.ts', 'real-stack-collab.spec.ts']) {
       expect(journeys.run).toContain(`e2e/${spec}`);
     }
     const journeysStep = idx((x) => x === journeys);

@@ -92,6 +92,9 @@ down / 401 / 403 / 429 / 5xx; S15 clock skew; S16 two tabs; S17 two devices; S18
 | N21 | `real-stack-trips:2` | public link: share, anonymous read without credentials, unshare, share again, delete |
 | N22 | `real-stack-trips:3` | delete a trip in the editor; second tab on the same trip |
 | N23 | `real-stack-trips:4` | double click on Create makes one trip |
+| N24 | `real-stack-collab:1` | QA-02: the owner invites in the editor, the editor accepts and renames a place, the owner sees it; two saves of the same place: 409 on screen, Reload recovers |
+| N25 | `real-stack-collab:2` | QA-02: If-Match between two people: 428 without it (editor and owner), 409 stale, 400 malformed, ETag; last write wins on the trip and on reorder (If-Match refused); a move honours a stale version |
+| N26 | `real-stack-collab:3` | QA-02: a viewer reads, every write is 403 `insufficient_role`, the trip page hides the edit link and says view only |
 | m1 | `session-lifecycle` | notice, cross-tab, Sign up with a live session, "can't reach the sign-in service" |
 | m2 | `session-recovery` | load-time recovery with the blind iframe (G7) |
 | m3 | `session-401`, `session-401-new-device` | persistent API 401 never redirects |
@@ -155,7 +158,7 @@ meets an expired or dead session, and one user reading another's data) are now w
 
 ## 6. What the new specs run, and how long
 
-`real-stack-sessions.spec.ts` (14 tests), `real-stack-account.spec.ts` (6), `real-stack-trips.spec.ts` (4), run with
+`real-stack-sessions.spec.ts` (14 tests), `real-stack-account.spec.ts` (6), `real-stack-trips.spec.ts` (4), `real-stack-collab.spec.ts` (3, QA-02: three trips, three invitations; written and type-checked without a stack, its first green run is CI's), run with
 `real-stack-journeys.spec.ts` (11) in one CI step, Chromium, `--workers=1 --retries=0`, after a `restart-backend` (clean per-IP budgets) and
 before another one for the contract specs (which burn about 35 of the 60 per-IP trip creations; the new specs create about
 14). Timings on the local stack (Keycloak 26.8.1 start-dev on this machine): journeys 81 s, sessions 259 s, account 34 s,
