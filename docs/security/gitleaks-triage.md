@@ -33,6 +33,28 @@ Rotate the `japan-trip-worker` client secret in every Keycloak that ever used th
 the same value; if it did, rotate it there first. Until then the finding is "redacted and
 allow-listed, rotation unconfirmed", not "rotated".
 
+The 2026-12-12 audit (A2 / OPS-26) re-checked this and the status is unchanged. Step-by-step
+procedure: `docs/security/rotate-japan-trip-worker-secret.md`.
+
+Checked from the repo on 2026-12-12 (these lower the exposure but do not replace the rotation):
+
+- Production cannot create the client: `terraform/keycloak/main.tf` fails the plan when
+  `profile = production` and `create_worker_client` is true.
+- Terraform does not set the secret, so Keycloak generates a new one whenever it creates the
+  client; every CI run creates a fresh realm.
+- The backend does not use this client (recovery uses `travelmap-recovery`).
+
+The remaining exposure is any long-lived Keycloak whose realm was created before the leak and never
+recreated: the local dev instance and any old hosted one.
+
+## Rotation record
+
+Add one row per instance when you rotate or remove the client. Never write the value.
+
+| Date | Instance | Old value accepted before? | Action | Old value accepted after? |
+|------|----------|----------------------------|--------|---------------------------|
+| pending | | | | |
+
 ## CI
 
 `.github/workflows/security.yml` runs Gitleaks on every push and pull request (full history,
