@@ -35,6 +35,8 @@ test.describe('landing page in Spanish', () => {
   test('lang, hero, demo, countdown and city cards', async ({ browser }) => {
     const { page, close } = await spanishPage(browser);
     try {
+      // Before the demo itinerary's first day (22 Feb 2026), so the countdown is there to read (UX-13).
+      await page.clock.install({ time: new Date(2026, 0, 10, 9, 0, 0) });
       await page.goto('');
       await expect(page.locator('#landing-hero')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -42,7 +44,7 @@ test.describe('landing page in Spanish', () => {
       await expect(page.locator('.landing-tagline')).toContainText('cualquier viaje');
       await expect(page.locator('#landing-login-btn')).toHaveText('Iniciar sesión');
       await expect(page.locator('#landing-demo-link')).toHaveText('Ver un itinerario de ejemplo');
-      await expect(page.locator('.demo-section-title')).toHaveText('Viaje de ejemplo: Japan 2026');
+      await expect(page.locator('.demo-section-title')).toHaveText('Viaje de ejemplo: Japón 2026');
       await expect(page.locator('#demo-countdown-title')).toHaveText('Hasta el viaje');
       await expect(page.locator('.countdown-label')).toHaveText(['días', 'horas', 'min']);
       await expect(page.locator('#cd-sr')).toHaveText(/^\d+ días?, \d+ horas? y \d+ minutos? para el viaje$/);
@@ -74,6 +76,7 @@ test.describe('demo city page in Spanish', () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       await expect(page.locator('.header p')).toHaveText('8–13 mar 2026 · 6 días');
       await expect(page.locator('h1')).toHaveText('Kyoto'); // data
+      await expect(page).toHaveTitle('Kyoto – Japón 2026'); // UX-13: the static title is the English fallback
       await expect(page.locator('.legend h2')).toHaveText('Actividades');
       await expect(page.locator('#map')).toHaveAttribute('aria-label', 'Mapa de Kyoto');
       await expect(page.locator('#hotel-btn')).toHaveAttribute('aria-label', 'Centrar el mapa en el hotel');
