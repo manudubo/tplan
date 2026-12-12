@@ -18,9 +18,10 @@
  * sign-out deletes the database (auth/clientState.ts). Missing, blocked or full storage never breaks the editor: every
  * call resolves, the failure is reported once through `onStorage`, and the editor says the changes live only in this tab.
  */
+import { EDITOR_OUTBOX_DB_NAME } from '@/auth/clientState';
 import { toStoreError, type SavedErrorKind } from '@/modules/offlineTrip/store';
 
-export const EDITOR_OUTBOX_DB = 'tplan-editor-outbox';
+export const EDITOR_OUTBOX_DB = EDITOR_OUTBOX_DB_NAME;
 const STORE = 'entries';
 const SCOPE_INDEX = 'scope';
 

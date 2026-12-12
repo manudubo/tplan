@@ -555,4 +555,13 @@ export const en = {
   'editor.reorder.loadFailed': 'Reorder mode could not load. Use More, then Move up or Move down.',
   // V4-07: the Undo bar text for a sorted day (the hints' and the suggestions' why text is area `hints`)
   'editor.undo.sorted': 'Places sorted by proximity',
+  // FP-01 / UX-12 (editor outbox, pages/trip-edit/outbox.ts): changes kept on this device until the server has them.
+  'editor.outbox.statusOffline': 'Offline · saved on this device',
+  'editor.outbox.offlineStored': { one: '{n} change is saved on this device and goes out by itself when you are back online, even if you close the tab.', other: '{n} changes are saved on this device and go out by themselves when you are back online, even if you close the tab.' },
+  'editor.outbox.storageOff': 'This browser does not let the editor keep changes on the device (private mode or storage turned off). Keep the tab open until you are back online.',
+  'editor.outbox.storageFull': 'This device has no room left to keep changes. Keep the tab open until you are back online, or free some space.',
+  'editor.outbox.waiting': { one: '{n} change waiting.', other: '{n} changes waiting.' },
+  'editor.outbox.conflictTitle': 'Someone else changed this in the meantime',
+  'editor.outbox.recovered': { one: 'Recovered {n} change made on this device before the page closed. Sending it now.', other: 'Recovered {n} changes made on this device before the page closed. Sending them now.' },
+  'editor.outbox.recoveredSent': 'The recovered changes reached the server.',
 } as const satisfies Record<string, CatalogValue>;
