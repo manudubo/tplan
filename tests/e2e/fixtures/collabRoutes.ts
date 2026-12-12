@@ -28,7 +28,8 @@ export function collabRoute(
   method: string,
   path: string,
   body: Record<string, unknown> = {},
-  state: { blocks?: typeof NO_BLOCKS; transfers?: unknown[] } = {},
+  // email_notifications is optional, like MockApiOptions.invitationBlocks: a spec may leave it out of its fixture.
+  state: { blocks?: Omit<typeof NO_BLOCKS, 'email_notifications'> & { email_notifications?: boolean }; transfers?: unknown[] } = {},
 ): CollabAnswer | null {
   const m = (re: RegExp) => re.exec(path);
 

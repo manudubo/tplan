@@ -207,7 +207,7 @@ test.describe('trip editor by touch', () => {
     const cdp = await page.context().newCDPSession(page);
     const x = grip.x + grip.width / 2;
     const y0 = grip.y + grip.height / 2;
-    const touch = (type: string, y: number) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
     await touch('touchStart', y0);
     for (let i = 1; i <= 8; i++) await touch('touchMove', y0 + ((target.y + target.height - 4 - y0) * i) / 8);

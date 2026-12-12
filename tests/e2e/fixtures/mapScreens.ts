@@ -51,10 +51,5 @@ export const zoomOf = (page: Page): Promise<number> => page.evaluate(() => windo
 export const centerOf = (page: Page): Promise<[number, number]> =>
   page.evaluate(() => { const c = window.currentMap!.getCenter(); return [c.lat, c.lng]; });
 
-declare global {
-  interface Window {
-    currentMap?: { getZoom(): number; getCenter(): { lat: number; lng: number } } | null;
-  }
-}
 
 export const hintOf = (page: Page): Locator => page.locator('#map .map-gesture-hint');
