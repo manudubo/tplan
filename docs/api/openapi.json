@@ -1730,6 +1730,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -2151,6 +2156,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -4190,6 +4200,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -5633,6 +5648,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -6259,6 +6279,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -6924,6 +6949,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -8386,6 +8416,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -9045,6 +9080,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -9514,6 +9554,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -10050,6 +10095,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -10740,6 +10790,12 @@
         "schema": {
           "type": "integer",
           "minimum": 0
+        }
+      },
+      "Location": {
+        "description": "The path of the created row (BE-08 point 5). A replay with the same Idempotency-Key sends it again.",
+        "schema": {
+          "type": "string"
         }
       }
     },

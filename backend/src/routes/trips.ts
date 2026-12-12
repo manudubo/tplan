@@ -99,7 +99,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { claimDayOrder } from '../db/queries/activities';
-import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
+import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { quotaProblem, TripQuotaExceeded, withinTripQuota } from '../db/queries/trip-quotas';
@@ -193,6 +193,7 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   recordEvent(c, 'trip_created', { sub: c.get('user').sub });
   if (trip.is_public) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
+  setLocation(c, 'trips', trip.id);
   return c.json(response, 201);
 });
 
@@ -222,6 +223,7 @@ tripsRoute.post(
       success: true,
       data: { ...result.trip, counts: result.counts },
     };
+    setLocation(c, 'trips', result.trip.id);
     return c.json(response, 201);
   },
 );
@@ -567,7 +569,7 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Trip not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', out.value.id) };
     };
 
     // FP-03: the editor retries a create whose answer it lost; with an `Idempotency-Key` the retry creates nothing.
@@ -702,7 +704,7 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Destination not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', destId, 'days', out.value.id) };
     };
 
     // FP-03: as for destinations and activities, a retried create with the same key creates nothing.
@@ -840,7 +842,11 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Day not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return {
+        status: 201,
+        body: response,
+        location: locationOf('trips', tripId, 'destinations', destId, 'days', dayId, 'activities', out.value.id),
+      };
     };
 
     // WP-11: with an `Idempotency-Key` a repeat of the same request answers the first answer and creates nothing.
@@ -1216,6 +1222,7 @@ tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), as
   if (created.kind !== 'ok') return sendCreated(c, lostAccess(created.kind, 'Trip not found'));
   const out = owner ? created.value : withoutReference(created.value);
   const response: ApiResponse<typeof out> = { success: true, data: out };
+  setLocation(c, 'trips', tripId, 'transits', created.value.id);
   return c.json(response, 201);
 });
 
@@ -1474,6 +1481,8 @@ tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zV
     return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: offer.expires_at } };
+  // The open offer of a trip is one resource (DELETE withdraws it).
+  setLocation(c, 'trips', tripId, 'transfer');
   return c.json(response, 201);
 });
 
