@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { refuseIfMatch } from './preconditions';
 
 /**
  * Fake of the owner-only budget routes (BUDGET-01), registered next to mockTripStore:
@@ -15,7 +16,8 @@ import type { Page, Route } from '@playwright/test';
  *
  * What it keeps from the real route: changing the main currency clears the rates; a rate for the main currency or
  * before a main currency exists is refused; amounts are integers in 1..1e12; an expense's `transit_id` must be one of
- * `options.legIds` (null clears it); a verb or path outside the list above
+ * `options.legIds` (null clears it); none of these rows has a version yet, so every PUT, PATCH and DELETE refuses an
+ * If-Match with 400 `if_match_not_supported` before anything else (SV-04, fixtures/preconditions.ts); a verb or path outside the list above
  * is NOT answered here, it is rejected loudly like the other fakes do (status 599, a soft assertion failure).
  */
 
@@ -68,6 +70,11 @@ export async function mockBudget(page: Page, options: BudgetOptions = {}): Promi
     try { body = (req.postDataJSON() as Record<string, unknown> | null) ?? {}; } catch { /* no body */ }
     calls.push({ method, path, body });
     if (options.mode === 'down') return route.fulfill(json(500, { success: false, error: 'Internal error' }));
+    // The real routes run refuseIfMatch before validation and before the owner check (backend/src/routes/budget.ts).
+    if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+      const no = refuseIfMatch(req.headers()['if-match']);
+      if (no) return route.fulfill(json(no.status, no.body));
+    }
 
     const ok = (data: unknown, status = 200) => route.fulfill(json(status, { success: true, data }));
     const invalid = (p: string, message: string) => route.fulfill(json(422, { success: false, error: 'Validation failed', code: 'validation_error', issues: [{ path: p, message }] }));

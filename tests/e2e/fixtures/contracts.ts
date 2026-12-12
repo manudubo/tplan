@@ -41,6 +41,42 @@ export interface ApiContract {
 
 export const apiContract = readJson<ApiContract>('api-fidelity.json');
 
+// ---------------------------------------------------------------------------
+// If-Match (QA-01): contracts/api-preconditions.json, run against the real handlers by
+// backend/src/routes/precondition-contract.test.ts and against the fakes by fake-preconditions.spec.ts.
+// ---------------------------------------------------------------------------
+
+export type PreconditionRow = 'trip' | 'destination' | 'day' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+export type PreconditionHeader = null | 'current' | 'weak' | 'stale' | 'malformed';
+
+export interface PreconditionWrite {
+  id: string;
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+  row: PreconditionRow;
+  policy: 'required' | 'optional' | 'refused';
+  etag?: boolean;
+  deletes?: boolean;
+}
+
+export interface PreconditionScenario {
+  id: string;
+  as: 'owner' | 'ownerWithEditor' | 'editor';
+  ifMatch: PreconditionHeader;
+  status: number;
+  code?: string;
+  written: boolean;
+  version?: 'bumped' | 'same';
+}
+
+export interface PreconditionContract {
+  writes: PreconditionWrite[];
+  policies: Record<PreconditionWrite['policy'], PreconditionScenario[]>;
+}
+
+export const preconditionContract = readJson<PreconditionContract>('api-preconditions.json');
+
 /**
  * GET /public/trips/:slug: the detail shape without what is private to a signed-in caller: the owner's user_id,
  * the caller's role and permissions, and the legs' booking reference and price (the owner's private data, not in the public payload).

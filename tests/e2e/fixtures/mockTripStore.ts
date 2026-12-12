@@ -7,6 +7,8 @@ import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
 import { activityRow, dayRow, destinationRow, hotelRow, slugFor, transitRow, tripDetail, tripRow } from './apiRows';
+import { checkPrecondition, etagHeader, optionalIfMatch, refuseIfMatch, versionOf } from './preconditions';
+import type { CallerAs, Refusal } from './preconditions';
 
 /**
  * Stateful in-memory backend for the trip editor: what the editor writes is what
@@ -75,6 +77,11 @@ export interface StoreOptions {
   allowUnmodelled?: boolean;
   /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
   cityFeed?: CityFeedMock;
+  /**
+   * Who the caller is on the trip, for the If-Match rules (fixtures/preconditions.ts, QA-01): an editor, or the owner of a
+   * trip that has an editor, must send If-Match on the rows people edit together (else 428). Default: the owner alone.
+   */
+  as?: CallerAs;
 }
 
 export interface TripStore {
@@ -93,7 +100,10 @@ export interface TripStore {
   violations: Violation[];
 }
 
-const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const json = (status: number, body: unknown, headers?: Record<string, string>) => ({ status, contentType: 'application/json', body: JSON.stringify(body), ...(headers ? { headers } : {}) });
+
+/** What GET /trips/:id says an editor may do (backend access.ts GRANTS). */
+const EDITOR_PERMISSIONS = ['read', 'edit_content'];
 
 export async function mockTripStore(page: Page, options: StoreOptions = {}): Promise<TripStore> {
   const calls: ApiCall[] = [];
@@ -108,6 +118,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   const defaultFeed = cityFeedMock();
   const covers = new Map<number, { type: string; bytes: Buffer; version: string }>();
   let coverFetchCount = 0;
+  const as: CallerAs = options.as ?? { role: 'owner' };
 
   const sorted = <T extends { order_index: number }>(a: T[]): T[] => a.sort((x, y) => x.order_index - y.order_index);
 
@@ -126,6 +137,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     }
     return {
       ...tripRow({ ...c }),
+      ...(as.role === 'editor' ? { role: 'editor', permissions: [...EDITOR_PERMISSIONS] } : {}),
       // Legs between two stops (TRANSIT-01), in route order, every column present (apiRows.transitRow).
       ...(c.transits ? { transits: sorted(c.transits.map((l) => transitRow({ ...l }) as Row & { order_index: number })) } : {}),
       destinations: c.destinations.map((d) => ({
@@ -201,15 +213,16 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (options.writeDelayMs) await new Promise((r) => setTimeout(r, options.writeDelayMs));
     }
 
-    // Optimistic concurrency (COLLAB-02): a write that names a version other than the row's is a 409 stale_trip; every
-    // write bumps it. A spec plays "somebody else saved" by raising `version` on the row in `trips`.
-    const staleWrite = (row: { version?: unknown } | null | undefined): boolean => {
-      const sent = req.headers()['if-match'];
-      return sent !== undefined && row !== null && row !== undefined && sent !== `"${String(row.version ?? 1)}"`;
-    };
-    const stale = () => route.fulfill(json(409, { success: false, error: 'Someone else changed this trip. Reload to see their changes.', code: 'stale_trip' }));
-    const bump = <T extends { version?: unknown }>(row: T): T => { row.version = Number(row.version ?? 1) + 1; return row; };
-    const ok = (data: unknown, status = 200) => route.fulfill(json(status, { success: true, data }));
+    // Optimistic concurrency (COLLAB-02, QA-01), the backend's rules in fixtures/preconditions.ts: a PATCH, PUT or DELETE of a
+    // destination, day, place, hotel or leg checks If-Match against the row's version (409 stale, 428 missing for two writers,
+    // 400 malformed); a save bumps the version and answers it as ETag. The trip itself and a reorder refuse If-Match (400);
+    // a move honours it when sent. A spec plays "somebody else saved" by raising `version` on the row in `trips`.
+    const ifMatch = req.headers()['if-match'];
+    const refuse = (r: Refusal) => route.fulfill(json(r.status, r.body));
+    const versioned = (row: object | null | undefined): Refusal | null => checkPrecondition(ifMatch, as, row ? versionOf(row) : null);
+    const bump = <T extends object>(row: T): T => { (row as { version?: unknown }).version = versionOf(row) + 1; return row; };
+    const ok = (data: unknown, status = 200, headers?: Record<string, string>) => route.fulfill(json(status, { success: true, data }, headers));
+    const saved = (row: object, data: unknown) => ok(data, 200, etagHeader(versionOf(row)));
     const notFound = (what = 'Not found') => route.fulfill(json(404, { success: false, error: what }));
     const deleted = (kind: keyof typeof apiContract.deleteMessages) => route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: apiContract.deleteMessages[kind] }));
     const bare = (row: object, ...children: string[]): Record<string, unknown> => {
@@ -252,6 +265,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (!trip) return route.fulfill(apiError('tripNotFound'));
     if (parts.length === 2) {
       if (method === 'GET') return ok(view(trip));
+      // The trip's own facts have no version yet (SV-04): an If-Match is refused before anything else is read.
+      if ((method === 'PATCH' || method === 'DELETE') && refuseIfMatch(ifMatch)) return refuse(refuseIfMatch(ifMatch)!);
       if (method === 'PATCH') {
         if ('countries' in body) {
           const countries = normaliseCountries(body['countries']);
@@ -360,11 +375,12 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
           if (Object.keys(body).length === 0) return invalid('body', 'at least one field is required');
           const bad = problem(body, false, leg);
           if (bad) return invalid(bad[0], bad[1]);
-          if (staleWrite(leg)) return stale();
+          const pre = versioned(leg);
+          if (pre) return refuse(pre);
           Object.assign(leg, normalised(body)); bump(leg);
-          return ok(transitRow({ ...leg }));
+          return saved(leg, transitRow({ ...leg }));
         }
-        if (method === 'DELETE') { legs.splice(legs.indexOf(leg), 1); return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Transit deleted' })); }
+        if (method === 'DELETE') { const pre = versioned(leg); if (pre) return refuse(pre); legs.splice(legs.indexOf(leg), 1); return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Transit deleted' })); }
       }
       return unmodelled('no such verb or path under /trips/:id/transits in the fake');
     }
@@ -378,12 +394,13 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       const dest = trip.destinations.find((d) => d.id === Number(parts[3]));
       if (!dest) return notFound('Destination not found');
       if (parts.length === 4) {
-        if (method === 'PATCH') { if (staleWrite(dest)) return stale(); Object.assign(dest, body); bump(dest); return ok(destinationRow(bare(dest, 'days', 'hotel'))); }
-        if (method === 'DELETE') { trip.destinations.splice(trip.destinations.indexOf(dest), 1); return deleted('destination'); }
+        if (method === 'PATCH') { const pre = versioned(dest); if (pre) return refuse(pre); Object.assign(dest, body); bump(dest); return saved(dest, destinationRow(bare(dest, 'days', 'hotel'))); }
+        if (method === 'DELETE') { const pre = versioned(dest); if (pre) return refuse(pre); trip.destinations.splice(trip.destinations.indexOf(dest), 1); return deleted('destination'); }
       }
       if (parts[4] === 'hotel') {
-        if (method === 'PUT') { if (dest.hotel ? staleWrite(dest.hotel) : req.headers()['if-match'] !== undefined) return stale(); const was = Number(dest.hotel?.version ?? 0); dest.hotel = hotelRow({ ...(dest.hotel ?? {}), id: dest.hotel?.id ?? nextId++, destination_id: dest.id, ...body, version: was + 1 }) as unknown as Dest['hotel']; return ok(dest.hotel); }
-        if (method === 'DELETE') { dest.hotel = null; return deleted('hotel'); }
+        // A hotel that does not exist yet has nothing to protect: no header creates it, a version for it is stale.
+        if (method === 'PUT') { const pre = versioned(dest.hotel); if (pre) return refuse(pre); const was = dest.hotel ? versionOf(dest.hotel) : 0; dest.hotel = hotelRow({ ...(dest.hotel ?? {}), id: dest.hotel?.id ?? nextId++, destination_id: dest.id, ...body, version: was + 1 }) as unknown as Dest['hotel']; return saved(dest.hotel!, dest.hotel); }
+        if (method === 'DELETE') { const pre = versioned(dest.hotel); if (pre) return refuse(pre); dest.hotel = null; return deleted('hotel'); }
         if (method === 'GET') return dest.hotel ? ok(dest.hotel) : route.fulfill(apiError('hotelNotFound'));
       }
       if (parts[4] === 'days') {
@@ -395,8 +412,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         const day = dest.days.find((d) => d.id === Number(parts[5]));
         if (!day) return notFound('Day not found');
         if (parts.length === 6) {
-          if (method === 'PATCH') { if (staleWrite(day)) return stale(); Object.assign(day, body); bump(day); return ok(dayRow(bare(day, 'activities'))); }
-          if (method === 'DELETE') { dest.days.splice(dest.days.indexOf(day), 1); return deleted('day'); }
+          if (method === 'PATCH') { const pre = versioned(day); if (pre) return refuse(pre); Object.assign(day, body); bump(day); return saved(day, dayRow(bare(day, 'activities'))); }
+          if (method === 'DELETE') { const pre = versioned(day); if (pre) return refuse(pre); dest.days.splice(dest.days.indexOf(day), 1); return deleted('day'); }
         }
         if (parts[6] === 'activities') {
           if (parts.length === 7 && method === 'POST') {
@@ -405,18 +422,25 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
             return ok(a, 201);
           }
           if (parts[7] === 'reorder' && method === 'POST') {
+            const no = refuseIfMatch(ifMatch);
+            if (no) return refuse(no);
             const ids = (body['ordered_ids'] as number[]) ?? [];
             ids.forEach((id, i) => { const a = day.activities.find((x) => x.id === id); if (a) a.order_index = i; });
             return ok(sorted(day.activities.slice()).map((a) => activityRow({ ...a })));
           }
           const act = day.activities.find((a) => a.id === Number(parts[7]));
           if (!act) return notFound('Activity not found');
-          if (method === 'PATCH') { if (staleWrite(act)) return stale(); Object.assign(act, body); bump(act); return ok(activityRow({ ...act })); }
-          if (method === 'DELETE') { day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
+          if (method === 'PATCH') { const pre = versioned(act); if (pre) return refuse(pre); Object.assign(act, body); bump(act); return saved(act, activityRow({ ...act })); }
+          if (method === 'DELETE') { const pre = versioned(act); if (pre) return refuse(pre); day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
           if (parts[8] === 'move' && method === 'POST') {
+            // Like the backend: a malformed If-Match is refused first, a stale one only once the target day checks out;
+            // a move does not bump the place's version.
+            const pre = optionalIfMatch(ifMatch, versionOf(act));
+            if (pre && pre.status === 400) return refuse(pre);
             const target = dest.days.find((d) => d.id === Number(body['target_day_id']));
             if (!target) return notFound('Day not found');
             if (target === day) return route.fulfill(json(422, { success: false, error: { code: 'validation_error', message: 'The activity is already on that day' } }));
+            if (pre) return refuse(pre);
             day.activities.splice(day.activities.indexOf(act), 1);
             const at = typeof body['index'] === 'number' ? Math.max(0, Math.min(target.activities.length, body['index'] as number)) : target.activities.length;
             target.activities.splice(at, 0, act);

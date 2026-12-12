@@ -1,0 +1,49 @@
+{
+  "_doc": "The If-Match rules of the API, one source for two sides (audit 2026-12-12, QA-01). backend/src/routes/precondition-contract.test.ts runs every case against the REAL handlers (Hono + Postgres), tests/e2e/fake-preconditions.spec.ts runs the same cases against the e2e fakes (mockTripStore + mockBudget), so a fake that drifts from the backend, or a backend change the fakes do not follow, fails. Each write names its policy; each policy lists scenarios. A scenario: `as` is who calls (owner = the owner of a trip without editors, ownerWithEditor = the owner of a trip with an accepted editor, editor = that editor), `ifMatch` is the header sent (null = none, current = the row's version quoted, weak = W/ and the version quoted, stale = another version quoted, malformed = the bare number 7), `status` and `code` the answer, `written` whether the row changed (a delete removes it), `version` what happened to the row's version after a write (bumped or same), and a successful write with `etag: true` answers the row's new version in the ETag header. Placeholders in paths and bodies ({trip}, {dest}, {dest2}, {day}, {day2}, {act}, {act2}, {leg}, {expense}) are the fixture's ids; a placeholder that is the whole string becomes a number.",
+  "fixture": "One trip owned by `owner`, with destinations {dest} and {dest2}; {dest} has a hotel and the days {day} and {day2}; {day} has the places {act} and {act2}; a leg {leg} goes from {dest} to {dest2}; the budget has base currency EUR, a USD rate and one expense {expense}. Every versioned row starts at version 1.",
+  "writes": [
+    { "id": "destination.patch", "method": "PATCH", "path": "/trips/{trip}/destinations/{dest}", "body": { "city_name": "Nara" }, "row": "destination", "policy": "required", "etag": true },
+    { "id": "destination.delete", "method": "DELETE", "path": "/trips/{trip}/destinations/{dest}", "row": "destination", "policy": "required", "deletes": true },
+    { "id": "day.patch", "method": "PATCH", "path": "/trips/{trip}/destinations/{dest}/days/{day}", "body": { "label": "Temples" }, "row": "day", "policy": "required", "etag": true },
+    { "id": "day.delete", "method": "DELETE", "path": "/trips/{trip}/destinations/{dest}/days/{day}", "row": "day", "policy": "required", "deletes": true },
+    { "id": "activity.patch", "method": "PATCH", "path": "/trips/{trip}/destinations/{dest}/days/{day}/activities/{act}", "body": { "name": "Kinkaku-ji" }, "row": "activity", "policy": "required", "etag": true },
+    { "id": "activity.delete", "method": "DELETE", "path": "/trips/{trip}/destinations/{dest}/days/{day}/activities/{act}", "row": "activity", "policy": "required", "deletes": true },
+    { "id": "hotel.put", "method": "PUT", "path": "/trips/{trip}/destinations/{dest}/hotel", "body": { "name": "Hotel Granvia" }, "row": "hotel", "policy": "required", "etag": true },
+    { "id": "hotel.delete", "method": "DELETE", "path": "/trips/{trip}/destinations/{dest}/hotel", "row": "hotel", "policy": "required", "deletes": true },
+    { "id": "transit.patch", "method": "PATCH", "path": "/trips/{trip}/transits/{leg}", "body": { "carrier": "JR West" }, "row": "transit", "policy": "required", "etag": true },
+    { "id": "transit.delete", "method": "DELETE", "path": "/trips/{trip}/transits/{leg}", "row": "transit", "policy": "required", "deletes": true },
+    { "id": "activity.move", "method": "POST", "path": "/trips/{trip}/destinations/{dest}/days/{day}/activities/{act}/move", "body": { "target_day_id": "{day2}" }, "row": "activity", "policy": "optional" },
+    { "id": "trip.patch", "method": "PATCH", "path": "/trips/{trip}", "body": { "name": "Renamed" }, "row": "trip", "policy": "refused" },
+    { "id": "trip.delete", "method": "DELETE", "path": "/trips/{trip}", "row": "trip", "policy": "refused", "deletes": true },
+    { "id": "activities.reorder", "method": "POST", "path": "/trips/{trip}/destinations/{dest}/days/{day}/activities/reorder", "body": { "ordered_ids": ["{act2}", "{act}"] }, "row": "activity", "policy": "refused" },
+    { "id": "budget.put", "method": "PUT", "path": "/trips/{trip}/budget", "body": { "base_currency": "JPY" }, "row": "budget", "policy": "refused" },
+    { "id": "rate.put", "method": "PUT", "path": "/trips/{trip}/budget/rates/USD", "body": { "rate_e8": 95000000, "as_of": "2026-03-01" }, "row": "budget", "policy": "refused" },
+    { "id": "rate.delete", "method": "DELETE", "path": "/trips/{trip}/budget/rates/USD", "row": "budget", "policy": "refused" },
+    { "id": "expense.patch", "method": "PATCH", "path": "/trips/{trip}/expenses/{expense}", "body": { "description": "Late dinner" }, "row": "expense", "policy": "refused" },
+    { "id": "expense.delete", "method": "DELETE", "path": "/trips/{trip}/expenses/{expense}", "row": "expense", "policy": "refused", "deletes": true }
+  ],
+  "policies": {
+    "required": [
+      { "id": "owner alone, no header: one writer, written", "as": "owner", "ifMatch": null, "status": 200, "written": true, "version": "bumped" },
+      { "id": "owner with an editor, no header: 428", "as": "ownerWithEditor", "ifMatch": null, "status": 428, "code": "precondition_required", "written": false },
+      { "id": "editor, no header: 428", "as": "editor", "ifMatch": null, "status": 428, "code": "precondition_required", "written": false },
+      { "id": "editor, current version: written", "as": "editor", "ifMatch": "current", "status": 200, "written": true, "version": "bumped" },
+      { "id": "owner with an editor, weak current version: written", "as": "ownerWithEditor", "ifMatch": "weak", "status": 200, "written": true, "version": "bumped" },
+      { "id": "owner, stale version: 409", "as": "owner", "ifMatch": "stale", "status": 409, "code": "stale_trip", "written": false },
+      { "id": "editor, stale version: 409", "as": "editor", "ifMatch": "stale", "status": 409, "code": "stale_trip", "written": false },
+      { "id": "owner, malformed header: 400", "as": "owner", "ifMatch": "malformed", "status": 400, "code": "invalid_if_match", "written": false }
+    ],
+    "optional": [
+      { "id": "editor, no header: written", "as": "editor", "ifMatch": null, "status": 200, "written": true, "version": "same" },
+      { "id": "owner with an editor, no header: written", "as": "ownerWithEditor", "ifMatch": null, "status": 200, "written": true, "version": "same" },
+      { "id": "owner, current version: written", "as": "owner", "ifMatch": "current", "status": 200, "written": true, "version": "same" },
+      { "id": "owner, stale version: 409", "as": "owner", "ifMatch": "stale", "status": 409, "code": "stale_trip", "written": false },
+      { "id": "owner, malformed header: 400", "as": "owner", "ifMatch": "malformed", "status": 400, "code": "invalid_if_match", "written": false }
+    ],
+    "refused": [
+      { "id": "owner, no header: written", "as": "owner", "ifMatch": null, "status": 200, "written": true },
+      { "id": "owner, a version: 400", "as": "owner", "ifMatch": "current", "status": 400, "code": "if_match_not_supported", "written": false },
+      { "id": "owner with an editor, a malformed header: 400", "as": "ownerWithEditor", "ifMatch": "malformed", "status": 400, "code": "if_match_not_supported", "written": false }
+    ]
+  }
+}
