@@ -468,7 +468,7 @@ describe('POST /api/auth/recovery/request', () => {
     const r2 = await request('who@example.test', off);
     expect(r1.status).toBe(503);
     expect(r1.text).toBe(r2.text);
-    expect(r1.body).toEqual({ success: false, error: 'try_again_later', code: 'service_unavailable' });
+    expect(r1.body).toMatchObject({ success: false, error: 'try_again_later', code: 'service_unavailable' });
     expect(net.mails).toHaveLength(0);
   });
 });
@@ -531,7 +531,7 @@ describe('POST /api/auth/recovery/confirm', () => {
     for (const path of ['/api/trips', '/api/users/me', '/api/users/me/trips']) {
       const res = await api('GET', path, { token: u.token });
       expect(res.status, path).toBe(401);
-      expect(res.body).toEqual({ success: false, error: 'token_revoked', code: 'token_revoked' });
+      expect(res.body).toMatchObject({ success: false, error: 'token_revoked', code: 'token_revoked' });
     }
     const patch = await api('PATCH', '/api/users/me', { token: u.token, body: { name: 'Squatter' } });
     expect(patch.status).toBe(401);
@@ -610,7 +610,7 @@ describe('POST /api/auth/recovery/confirm', () => {
     const unknown = await confirm(`ghost-${process.pid}@example.test`, code);
     for (const r of [good, otherAccount, unknown]) {
       expect(r.status).toBe(400);
-      expect(r.body).toEqual({ success: false, error: 'invalid_code' });
+      expect(r.body).toMatchObject({ success: false, error: 'invalid_code' });
     }
     expect(good.text).toBe(unknown.text);
     expect(otherAccount.text).toBe(unknown.text);
@@ -686,7 +686,7 @@ describe('SV-01 / BE-01: the reset is bound to the account behind the code', () 
     const code = await issue(a.email);
     const res = await confirm(a.email, code);
     expect(res.status).toBe(422);
-    expect(res.body).toEqual({ success: false, error: 'recovery_unavailable', code: 'recovery_unavailable' });
+    expect(res.body).toMatchObject({ success: false, error: 'recovery_unavailable', code: 'recovery_unavailable' });
     // B keeps exactly the credentials it had and keeps its sessions; nothing was written for A either.
     expect(kc.passwordSets).toEqual([]);
     expect(b.credentials.map((c) => c.type)).toEqual(['webauthn-passwordless']);
@@ -712,7 +712,7 @@ describe('SV-01 / BE-01: the reset is bound to the account behind the code', () 
     expect(net.lastCodeFor(a.email)).toBeUndefined();
     const bad = await confirm(a.email, '123456');
     expect(bad.status).toBe(400);
-    expect(bad.body).toEqual({ success: false, error: 'invalid_code' });
+    expect(bad.body).toMatchObject({ success: false, error: 'invalid_code' });
     expect(kc.passwordSets).toEqual([]);
   });
 
@@ -739,7 +739,7 @@ describe('AU-02: cumulative cap on failed guesses per account (24 h)', () => {
     const code = await issue(a.email);
     const res = await confirm(a.email, code);
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ success: false, error: 'invalid_code' });
+    expect(res.body).toMatchObject({ success: false, error: 'invalid_code' });
     expect(kc.passwordSets).toEqual([]);
     const [row] = await sql<{ failures: number }>(dbUrl, `select failures from otp_failures where subject = $1 and purpose = 'recovery'`, [`u:${a.userId}`]);
     expect(row!.failures).toBe(10);
@@ -889,7 +889,7 @@ describe('Keycloak Admin API failures', () => {
   ])('%s → generic 503, nothing leaked, the code is given back and the retry succeeds', async (_n, setup) => {
     const { a, code, res } = await attempt(() => setup());
     expect(res.status).toBe(503);
-    expect(res.body).toEqual(UNAVAILABLE);
+    expect(res.body).toMatchObject(UNAVAILABLE);
     expect(res.text).not.toMatch(/keycloak|secret|token|do-not-leak|svc-token|travelmap-recovery/i);
     expect((await userRow(a.userId)).email_verified_at).toBeNull();
     expect(kc.passwordSets).toEqual([]);
@@ -908,7 +908,7 @@ describe('Keycloak Admin API failures', () => {
     const started = performance.now();
     const { res } = await attempt(() => setup());
     expect(res.status).toBe(503);
-    expect(res.body).toEqual(UNAVAILABLE);
+    expect(res.body).toMatchObject(UNAVAILABLE);
     expect(performance.now() - started).toBeLessThan(5000);
   });
 
@@ -917,7 +917,7 @@ describe('Keycloak Admin API failures', () => {
     const code = await issue(a.email);
     const res = await confirm(a.email, code);
     expect(res.status).toBe(422);
-    expect(res.body).toEqual({ success: false, error: 'recovery_unavailable', code: 'recovery_unavailable' });
+    expect(res.body).toMatchObject({ success: false, error: 'recovery_unavailable', code: 'recovery_unavailable' });
     expect(kc.passwordSets).toEqual([]);
     expect((await userRow(a.userId)).email_verified_at).toBeNull();
     expect((await confirm(a.email, code)).status).toBe(400);
@@ -982,7 +982,7 @@ describe('Keycloak Admin API failures', () => {
     expect((await confirm(a.email, code, 'short', off)).status).toBe(422);
     const res = await confirm(a.email, code, NEW_PASSWORD, off);
     expect(res.status).toBe(503);
-    expect(res.body).toEqual(UNAVAILABLE);
+    expect(res.body).toMatchObject(UNAVAILABLE);
     // Nothing was spent: it works once configured.
     expect((await confirm(a.email, code)).status).toBe(200);
   });

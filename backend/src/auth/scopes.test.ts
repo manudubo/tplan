@@ -5,6 +5,7 @@ import { __resetJwksCacheForTests } from './keycloak';
 import { fullAccessParties, missingScope, requiredScope, SCOPES } from './scopes';
 import { TEST_ENV, generateTestKey, jwksBody, jwksFetchStub, signJwt, validClaims, type TestKey } from './jwt-test-fixtures';
 import type { Env, ContextVariables } from '../types';
+import { problemViolations } from '../test-utils/problem';
 
 // IDP-03 / AI-10 (audit 2026-12-12): only the first-party SPA keeps full access; any other accepted client is limited
 // to the scopes in its token.
@@ -74,7 +75,9 @@ describe('authMiddleware with scopes', () => {
     expect((await send('GET', { azp: 'tplan-mcp', scope: 'openid tplan:read' })).status).toBe(200);
     const res = await send('POST', { azp: 'tplan-mcp', scope: 'openid tplan:read' });
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ success: false, error: 'insufficient_scope', code: 'insufficient_scope' });
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, error: 'insufficient_scope', code: 'insufficient_scope' });
+    expect(problemViolations(403, res.headers, body)).toEqual([]);
     expect(res.headers.get('www-authenticate')).toBe('Bearer error="insufficient_scope", scope="tplan:write"');
   });
 

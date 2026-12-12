@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { log } from '../observability/logger';
 import { clientIp, ipKey } from './client-ip';
 import { recordEvent } from '../observability/app-events';
+import { problem } from '../http/problem';
 
 /**
  * Abuse rate limiting.
@@ -165,9 +166,8 @@ export const byBodyEmail = (c: Context): string | null => {
 export const globalBucket = (): string => 'global';
 
 export function rateLimitedResponse(c: Context, retryAfterS: number) {
-  c.header('Retry-After', String(retryAfterS));
   c.header('Cache-Control', 'no-store');
-  return c.json({ success: false as const, error: 'rate_limited', retryAfter: retryAfterS }, 429);
+  return problem(c, 429, 'rate_limited', { retryAfter: retryAfterS });
 }
 
 /**

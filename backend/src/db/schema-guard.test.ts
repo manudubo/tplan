@@ -213,7 +213,7 @@ describe('Worker on an unmigrated database (dbMiddleware)', () => {
       env: testEnv({ DATABASE_URL: scratch.url }),
     });
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ success: false, error: 'Service unavailable', code: 'schema_not_migrated' });
+    expect(res.body).toMatchObject({ success: false, error: 'Service unavailable', code: 'schema_not_migrated' });
   });
   const ROUTES: [string, string, unknown?][] = [
     ['GET', '/api/users/me'],
@@ -232,7 +232,7 @@ describe('Worker on an unmigrated database (dbMiddleware)', () => {
       for (const [method, path, body] of ROUTES) {
         const res = await call(method, path, { sub: 'someone', body, env });
         expect(res.status, `${method} ${path}`).toBe(503);
-        expect(res.body).toEqual({
+        expect(res.body).toMatchObject({
           success: false,
           error: 'Service unavailable',
           code: 'schema_not_migrated',

@@ -94,7 +94,7 @@ describe('POST /api/auth/email-verify/request', () => {
   it('token without an email → 422 no_email', async () => {
     const res = await request('kc-a', { ...UNVERIFIED, 'x-test-email': '' });
     expect(res.status).toBe(422);
-    expect(res.body).toEqual({ success: false, error: 'no_email' });
+    expect(res.body).toMatchObject({ success: false, error: 'no_email' });
     expect(mails).toHaveLength(0);
   });
 
@@ -248,7 +248,7 @@ describe('REQUIRE_VERIFIED_EMAIL gate (routes)', () => {
     const e = env({ REQUIRE_VERIFIED_EMAIL: 'true' });
     const blocked = await call('GET', '/api/trips', { sub: 'kc-a', headers: UNVERIFIED, env: e });
     expect(blocked.status).toBe(403);
-    expect(blocked.body).toEqual({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
+    expect(blocked.body).toMatchObject({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
 
     await call('POST', '/api/auth/email-verify/request', { sub: 'kc-a', headers: UNVERIFIED, env: e });
     const ok = await call('POST', '/api/auth/email-verify/confirm', {

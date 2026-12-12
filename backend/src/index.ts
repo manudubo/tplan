@@ -9,6 +9,7 @@ import routes from './routes';
 import { healthResponse } from './routes/health';
 import signupGate from './routes/signup-gate';
 import type { Env } from './types';
+import { problem } from './http/problem';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -35,7 +36,7 @@ app.use(
   '/api/*',
   bodyLimit({
     maxSize: MAX_BODY_BYTES,
-    onError: (c) => c.json({ success: false, error: 'Payload too large' }, 413),
+    onError: (c) => problem(c, 413, 'payload_too_large', { error: 'Payload too large' }),
   }),
 );
 
@@ -56,7 +57,7 @@ app.route('/internal', signupGate);
 // 404 fallback
 // ---------------------------------------------------------------------------
 app.notFound((c) => {
-  return c.json({ success: false, error: 'Not found' }, 404);
+  return problem(c, 404, 'not_found', { error: 'Not found' });
 });
 
 // ---------------------------------------------------------------------------

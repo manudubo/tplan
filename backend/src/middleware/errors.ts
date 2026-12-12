@@ -1,12 +1,12 @@
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import type { ApiResponse } from '../types';
 import { dateConflict, pgErrorCode } from '../db/pg-errors';
 import { EmailConflictError } from '../db/queries/users';
 import { KeycloakAdminError } from '../auth/keycloak-admin';
 import { log } from '../observability/logger';
 import { requestIdOf, routeLabel } from './request-context';
-import { apiIssue, type ApiIssue } from '../validation/issues';
+import { apiIssue } from '../validation/issues';
+import { problem, type ProblemStatus } from '../http/problem';
 
 function where(c: Context) {
   return { request_id: requestIdOf(c), method: c.req.method, route: routeLabel(c) };
@@ -14,13 +14,16 @@ function where(c: Context) {
 
 type Mapped = { status: 400 | 409; error: string; code: string };
 
-/** 422 body for a BIZ-07 date-coherence violation (same shape as validation errors). */
-export interface DateConflictResponse {
-  success: false;
-  error: string;
-  code: 'date_conflict';
-  issues: ApiIssue[];
-}
+/** Codes for a deliberate HTTPException (Hono's own 4xx, e.g. a malformed JSON body), which carries no code. */
+const HTTP_EXCEPTION_CODES: Partial<Record<number, string>> = {
+  400: 'bad_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  405: 'method_not_allowed',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+};
 
 // Input the database itself rejected: the client sent something invalid that
 // validation let through (bad numeric/date text, out-of-range value, CHECK).
@@ -52,15 +55,14 @@ export function errorHandler(err: Error, c: Context) {
   if (err instanceof HTTPException && err.status < 500) {
     // Deliberate client errors (e.g. malformed JSON body → 400) keep their
     // status; a 5xx HTTPException is still a server fault, handled below.
-    const response: ApiResponse<never> = { success: false, error: err.message || 'Bad request' };
-    return c.json(response, err.status);
+    const status = err.status as ProblemStatus;
+    return problem(c, status, HTTP_EXCEPTION_CODES[status] ?? 'bad_request', { error: err.message || 'Bad request' });
   }
 
   if (err instanceof EmailConflictError) {
     // DATA-02: a different account already owns this email.
     log.warn('http.email_conflict', { ...where(c), status: 409 });
-    const response: ApiResponse<never> = { success: false, error: err.message, code: 'email_conflict' };
-    return c.json(response, 409);
+    return problem(c, 409, 'email_conflict', { error: err.message });
   }
 
   if (err instanceof KeycloakAdminError) {
@@ -68,8 +70,7 @@ export function errorHandler(err: Error, c: Context) {
     // answer. Never guessed: the client is asked to retry. The details were logged where it failed.
     log.warn('http.identity_service_unavailable', { ...where(c), status: 503, kind: err.kind });
     c.header('Cache-Control', 'no-store');
-    const response: ApiResponse<never> = { success: false, error: 'try_again_later', code: 'service_unavailable' };
-    return c.json(response, 503);
+    return problem(c, 503, 'service_unavailable', { error: 'try_again_later' });
   }
 
   const conflict = dateConflict(err);
@@ -79,30 +80,21 @@ export function errorHandler(err: Error, c: Context) {
     // so it is returned as-is, shaped like a validation error so editor forms
     // show it next to the field.
     log.warn('http.date_conflict', { ...where(c), status: 422, column: conflict.column });
-    const body: DateConflictResponse = {
-      success: false,
+    return problem(c, 422, 'date_conflict', {
       error: conflict.message,
-      code: 'date_conflict',
-      issues: [apiIssue(conflict.column, 'date_conflict', conflict.message)],
-    };
-    return c.json(body, 422);
+      extensions: { issues: [apiIssue(conflict.column, 'date_conflict', conflict.message)] },
+    });
   }
 
   const sqlstate = pgErrorCode(err);
   const mapped = sqlstate ? CLIENT_ERRORS[sqlstate] : undefined;
   if (mapped) {
     log.warn('http.db_client_error', { ...where(c), status: mapped.status, sqlstate, error: err });
-    const response: ApiResponse<never> = { success: false, error: mapped.error, code: mapped.code };
-    return c.json(response, mapped.status);
+    return problem(c, mapped.status, mapped.code, { error: mapped.error });
   }
 
   // The error is scrubbed by the logger: Drizzle puts the bound parameters
   // (emails, OTP hashes) in its message and pg puts row values in `detail`.
   log.error('http.unhandled_error', { ...where(c), status: 500, error: err });
-  const response: ApiResponse<never> = {
-    success: false,
-    error: 'Internal server error',
-    code: 'internal_error',
-  };
-  return c.json(response, 500);
+  return problem(c, 500, 'internal_error', { error: 'Internal server error' });
 }

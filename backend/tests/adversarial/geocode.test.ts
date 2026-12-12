@@ -298,7 +298,7 @@ describe('GET /api/geocode', () => {
     const failed = await geocode('Hakone');
     expect(failed.status).toBe(502);
     // UX-01: our envelope with a machine-readable code, so the browser can tell "Nominatim failed" from "the app is down".
-    expect(failed.body).toEqual({ success: false, error: 'geocoder_unavailable', code: 'upstream_unavailable' });
+    expect(failed.body).toMatchObject({ success: false, error: 'geocoder_unavailable', code: 'upstream_unavailable' });
     reply = () => new Response(JSON.stringify(OK_BODY), { status: 200 });
     expect((await geocode('Hakone')).status).toBe(200);
     expect(upstream).toHaveLength(2);

@@ -2,6 +2,7 @@ import type { Context, Next } from 'hono';
 import type { Env, ContextVariables, KeycloakJwtPayload } from '../types';
 import { upsertUser, EmailConflictError, type User, type UserClaims } from '../db';
 import { healOrphanedEmailOwner } from '../account/orphans';
+import { problem } from '../http/problem';
 
 /**
  * Fit a claim into a varchar(255) column. Keycloak builds `name` from first +
@@ -46,7 +47,7 @@ export function isTokenRevoked(iat: unknown, validAfter: Date | null | undefined
  */
 export function tokenRevokedResponse(c: Context<{ Bindings: Env; Variables: ContextVariables }>) {
   c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
-  return c.json({ success: false, error: 'token_revoked', code: 'token_revoked' }, 401);
+  return problem(c, 401, 'token_revoked');
 }
 
 /**
@@ -75,7 +76,7 @@ export async function provisionUser(
  */
 export function accountDeletingResponse(c: Context<{ Bindings: Env; Variables: ContextVariables }>) {
   c.header('Cache-Control', 'no-store');
-  return c.json({ success: false, error: 'account_deleting', code: 'account_deleting' }, 409);
+  return problem(c, 409, 'account_deleting');
 }
 
 /**

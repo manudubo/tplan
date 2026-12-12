@@ -165,7 +165,7 @@ describe('POST /api/auth/otp-request — email gating (SEC-08)', () => {
     expect(res.status).toBe(500);
     const text = await res.text();
     // Generic body from the global error handler (M-09).
-    expect(JSON.parse(text)).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+    expect(JSON.parse(text)).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error' });
     expect(text).not.toMatch(/RESEND|Mailpit|localhost/); // config detail stays server-side
     expect(issueOtp).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

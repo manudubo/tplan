@@ -4,7 +4,8 @@ import { users } from '../db/schema';
 import { checkSchemaReady, SCHEMA_NOT_MIGRATED } from '../db/schema-guard';
 import { dbFromEnv } from './db';
 import { verifiedEmailRequired } from '../config/verified-email';
-import type { ApiResponse, ContextVariables, Env } from '../types';
+import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -43,13 +44,11 @@ export async function requireVerifiedEmail(c: Ctx, next: Next) {
   if (verifiedAt === undefined) {
     const db = c.get('db') ?? dbFromEnv(c.env);
     if (!db) {
-      const response: ApiResponse<never> = { success: false, error: 'Server configuration error' };
-      return c.json(response, 500);
+      return problem(c, 500, 'configuration_error', { error: 'Server configuration error' });
     }
     const verdict = await checkSchemaReady(db, c.env.DATABASE_URL);
     if (!verdict.ok) {
-      const response: ApiResponse<never> = { success: false, error: 'Service unavailable', code: SCHEMA_NOT_MIGRATED };
-      return c.json(response, 503);
+      return problem(c, 503, SCHEMA_NOT_MIGRATED, { error: 'Service unavailable' });
     }
     const [row] = await db
       .select({ verifiedAt: users.email_verified_at })
@@ -61,6 +60,5 @@ export async function requireVerifiedEmail(c: Ctx, next: Next) {
 
   if (isEmailVerified(claim, verifiedAt)) return next();
 
-  const response: ApiResponse<never> = { success: false, error: EMAIL_NOT_VERIFIED, code: EMAIL_NOT_VERIFIED };
-  return c.json(response, 403);
+  return problem(c, 403, EMAIL_NOT_VERIFIED);
 }

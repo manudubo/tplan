@@ -333,7 +333,7 @@ describe('POST /api/auth/password-change/request', () => {
     for (const path of ['request', 'confirm']) {
       const res = await api('POST', `/api/auth/password-change/${path}`, { token: u.token, body: { code: '123456', new_password: NEW_PASSWORD } });
       expect(res.status).toBe(403);
-      expect(res.body).toEqual({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
+      expect(res.body).toMatchObject({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
     }
     expect(sink.messages).toHaveLength(0);
   });
@@ -350,7 +350,7 @@ describe('POST /api/auth/password-change/request', () => {
     const a = await account();
     const res = await request(a);
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ success: false, error: 'try_again_later', code: 'service_unavailable' });
+    expect(res.body).toMatchObject({ success: false, error: 'try_again_later', code: 'service_unavailable' });
     expect(sink.messages).toHaveLength(0);
   });
 
@@ -552,7 +552,8 @@ describe('POST /api/auth/password-change/confirm', () => {
     const code = await issue(a);
     kc.token = '503';
     const down = await confirm(a, code);
-    expect([down.status, down.body]).toEqual([503, { success: false, error: 'try_again_later', code: 'service_unavailable' }]);
+    expect(down.status).toBe(503);
+    expect(down.body).toMatchObject({ success: false, error: 'try_again_later', code: 'service_unavailable' });
     expect((await otpRows(a.userId))[0]!.used_at).toBeNull();
     kc.token = 'ok';
     expect((await confirm(a, code)).status).toBe(200);

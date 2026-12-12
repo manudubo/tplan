@@ -9,6 +9,7 @@ import {
   setRateLimitStore,
   type RateLimitPolicy,
 } from './rate-limit';
+import { problemViolations } from '../test-utils/problem';
 
 let now = 60_000 * 16_666_667; // aligned to a whole minute
 const clock = () => now;
@@ -83,7 +84,9 @@ describe('rateLimit middleware', () => {
     expect(res.status).toBe(429);
     expect(res.headers.get('Retry-After')).toBe('45');
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(await res.json()).toEqual({ success: false, error: 'rate_limited', retryAfter: 45 });
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, error: 'rate_limited', code: 'rate_limited', retryAfter: 45 });
+    expect(problemViolations(429, res.headers, body)).toEqual([]);
   });
 
   it('a different IP is unaffected', async () => {

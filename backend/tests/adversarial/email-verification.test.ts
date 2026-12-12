@@ -117,7 +117,7 @@ describe('every authenticated route is gated (table-driven over app.routes)', ()
         expect(res.status).not.toBe(401);
       } else {
         expect(res.status, res.text).toBe(403);
-        expect(res.body).toEqual({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
+        expect(res.body).toMatchObject({ success: false, error: 'email_not_verified', code: 'email_not_verified' });
       }
     },
   );

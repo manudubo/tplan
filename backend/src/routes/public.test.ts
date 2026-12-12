@@ -42,7 +42,7 @@ describe('GET /api/public/trips/:slug (SHARE-02, SHARE-04)', () => {
     const { res, body } = await get(trip.public_slug!);
 
     expect(res.status).toBe(404);
-    expect(body).toEqual({ success: false, error: 'Trip not found' });
+    expect(body).toMatchObject({ success: false, error: 'Trip not found' });
   });
 
   it('trip made private again → 404 (no stale exposure)', async () => {
@@ -56,7 +56,7 @@ describe('GET /api/public/trips/:slug (SHARE-02, SHARE-04)', () => {
     await publicTrip();
     const { res, body } = await get('00000000-0000-0000-0000-000000000000');
     expect(res.status).toBe(404);
-    expect(body).toEqual({ success: false, error: 'Trip not found' });
+    expect(body).toMatchObject({ success: false, error: 'Trip not found' });
   });
 
   it('upper-case form of a real public slug → 200 (uuid comparison is case-insensitive) (BUG-15)', async () => {
@@ -69,7 +69,7 @@ describe('GET /api/public/trips/:slug (SHARE-02, SHARE-04)', () => {
   it('invalid UUID format → 400 "Invalid slug"', async () => {
     const { res, body } = await get('not-a-uuid');
     expect(res.status).toBe(400);
-    expect(body).toEqual({ success: false, error: 'Invalid slug' });
+    expect(body).toMatchObject({ success: false, error: 'Invalid slug' });
   });
 
   it.each([

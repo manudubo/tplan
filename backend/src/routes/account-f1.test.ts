@@ -102,7 +102,7 @@ describe('F1: signing up again after the account was deleted by hand in Keycloak
     kc.add(old.keycloak_id);
     const res = await call('GET', '/api/users/me', { sub: kcId(), env: kc.env, headers: TOKEN_EMAIL });
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({
+    expect(res.body).toMatchObject({
       success: false,
       error: 'This address already has an account with a different sign-in. Contact the owner of this site.',
       code: 'email_conflict',

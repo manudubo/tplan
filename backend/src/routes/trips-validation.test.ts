@@ -144,7 +144,7 @@ describe('PATCH with no fields → 422 (BIZ-09)', () => {
     const res = await send('PATCH', TRIP, raw);
     expect(res.status).toBe(400);
     const body = (await res.json()) as { success: boolean; error: string };
-    expect(body).toEqual({ success: false, error: 'Malformed JSON in request body' });
+    expect(body).toMatchObject({ success: false, error: 'Malformed JSON in request body', code: 'bad_request', status: 400 });
     expect(db.updateTrip).not.toHaveBeenCalled();
   });
 

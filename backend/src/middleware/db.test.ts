@@ -29,7 +29,7 @@ describe('dbMiddleware (M-01)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await call(method, path, { sub: 'someone', body, env: testEnv({ DATABASE_URL: '' }) });
     expect(res.status).toBe(500);
-    expect(res.body).toEqual({ success: false, error: 'Server configuration error' });
+    expect(res.body).toMatchObject({ success: false, error: 'Server configuration error' });
     expect(log).toHaveBeenCalledWith(expect.stringContaining('DATABASE_URL'));
   });
 
@@ -45,7 +45,7 @@ describe('dbMiddleware (M-01)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await call('GET', '/api/users/me', { sub: 'someone', env: testEnv({ DB_DRIVER: driver }) });
     expect(res.status).toBe(500);
-    expect(res.body).toEqual({ success: false, error: 'Server configuration error' });
+    expect(res.body).toMatchObject({ success: false, error: 'Server configuration error' });
     expect(String(log.mock.calls[0]?.[0])).toContain('Invalid DB_DRIVER');
   });
 

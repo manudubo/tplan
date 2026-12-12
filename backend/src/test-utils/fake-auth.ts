@@ -1,5 +1,6 @@
 import type { Context, Next } from 'hono';
 import type { ContextVariables, Env, KeycloakJwtPayload } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * Test double for middleware/auth.ts: the `x-test-sub` header is the
@@ -18,7 +19,7 @@ export async function authMiddleware(
 ) {
   const sub = c.req.header('x-test-sub');
   if (!sub) {
-    return c.json({ success: false, error: 'Missing or invalid Authorization header' }, 401);
+    return problem(c, 401, 'missing_token', { error: 'Missing or invalid Authorization header' });
   }
   const email = c.req.header('x-test-email');
   const user: KeycloakJwtPayload = {

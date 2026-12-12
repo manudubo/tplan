@@ -127,7 +127,7 @@ describe('email conflicts (DATA-02)', () => {
     const res = await call('GET', '/api/users/me', { sub: 'kc-new', headers: { 'x-test-email': 'ana@example.com' } });
 
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ success: false, error: 'This address already has an account with a different sign-in. Contact the owner of this site.', code: 'email_conflict' });
+    expect(res.body).toMatchObject({ success: false, error: 'This address already has an account with a different sign-in. Contact the owner of this site.', code: 'email_conflict' });
     expect(await userRow('kc-new')).toHaveLength(0);
   });
 
@@ -172,7 +172,7 @@ describe('PATCH /api/users/me', () => {
   it('404 when the caller has never been provisioned (no row created)', async () => {
     const res = await call('PATCH', '/api/users/me', { sub: 'kc-ghost', body: { name: 'x' } });
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ success: false, error: 'User not found' });
+    expect(res.body).toMatchObject({ success: false, error: 'User not found' });
     expect(await userRow('kc-ghost')).toHaveLength(0);
   });
 
