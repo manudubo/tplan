@@ -148,6 +148,18 @@ export function displayCountryName(code: string): string {
   return countryName(code);
 }
 
+/**
+ * A country as a destination stores it (free text: "Japan", "Japón", "JP") shown in the app's language: the name of
+ * its ISO code when it is recognised, else as written. The stored text stays as it is; only the display follows the
+ * language, so a Spanish page no longer says "País: Japan" next to a picker that says "Japón" (UX-09).
+ */
+export function displayWrittenCountry(written: string | null | undefined): string {
+  const name = (written ?? '').trim();
+  if (!name) return '';
+  const code = codeForCountryName(name);
+  return code ? displayCountryName(code) : name;
+}
+
 /** "Spain", "Spain and Portugal", "Spain, Portugal and France", "Spain, Portugal, France and 2 more". */
 export function describeCountries(codes: readonly string[]): string {
   const names = codes.map(displayCountryName);
@@ -158,7 +170,8 @@ export function describeCountries(codes: readonly string[]): string {
 
 /**
  * Country names to show for a trip (trip page header): the ones the owner chose, else the distinct countries
- * written on its destinations, as written. Empty when neither exists.
+ * written on its destinations, in the app's language when recognised (as written otherwise). Empty when neither
+ * exists.
  */
 export function tripCountryLabels(trip: {
   countries?: readonly string[] | null;
@@ -169,7 +182,7 @@ export function tripCountryLabels(trip: {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const d of trip.destinations) {
-    const name = (d.country ?? '').trim();
+    const name = displayWrittenCountry(d.country);
     if (name && !seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); out.push(name); }
   }
   return out;

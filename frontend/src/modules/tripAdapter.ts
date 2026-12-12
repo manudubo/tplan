@@ -17,6 +17,7 @@ import type {
   Activity,
   Hotel,
 } from '@/types';
+import { intlLocale, t } from '@/i18n';
 import { formatIsoDate } from './dates';
 import { sortDestinationsChronologically } from './destinationOrder';
 
@@ -72,11 +73,13 @@ export function optionLabel(index: number): string {
   return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
 }
 
-/** "Sun 22" — the demo's day-label format, used when a day has no label. */
-function defaultDayLabel(iso: string): string {
-  const weekday = formatIsoDate(iso, { weekday: 'short' });
-  const day = formatIsoDate(iso, { day: 'numeric' });
-  return weekday && day ? `${weekday} ${day}` : iso;
+/**
+ * "Sun 22" / "Dom 22" — the demo's day-label format, used when a day has no label. In the app's language: it was
+ * always English, so a Spanish city view showed "Mon 5" chips next to "lun 5 abr" in the editor (UX-09).
+ */
+export function defaultDayLabel(iso: string): string {
+  const raw = formatIsoDate(iso, { weekday: 'short', day: 'numeric' }, intlLocale()).replace(/,/g, '');
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : iso;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,9 +226,10 @@ function buildDateRange(start: string | null, end: string | null): string {
   if (!start && !end) return '';
 
   const fmt = (iso: string): string =>
-    formatIsoDate(iso, { day: 'numeric', month: 'short', year: 'numeric' });
+    formatIsoDate(iso, { day: 'numeric', month: 'short', year: 'numeric' }, intlLocale());
 
+  // Core keys: the adapter is reachable from every page, and the hard-coded "From"/"Until" stayed English (UX-09).
   if (start && end) return `${fmt(start)} – ${fmt(end)}`;
-  if (start) return `From ${fmt(start)}`;
-  return `Until ${fmt(end!)}`;
+  if (start) return t('common.range.from', { date: fmt(start) });
+  return t('common.range.until', { date: fmt(end!) });
 }

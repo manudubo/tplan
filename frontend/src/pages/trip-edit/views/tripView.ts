@@ -12,6 +12,7 @@ import type { TripPayload } from '../model';
 import { ownerOnlyDetails } from '@/modules/collaboration';
 import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
+import { displayWrittenCountry } from '@/modules/countries';
 import { createCoverField, type CoverApi } from '../ui/coverField';
 import { deleteTripCover, putTripCover } from '@/api/client';
 import { field } from '../ui/fields';
@@ -71,7 +72,7 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
   /** Nothing chosen: tell which countries the searches fall back to (the destinations' own). */
   function renderDerived(): void {
     const countries = Array.from(
-      new Set(store.trip.destinations.map((d) => d.country).filter((c): c is string => Boolean(c))),
+      new Set(store.trip.destinations.map((d) => displayWrittenCountry(d.country)).filter((c): c is string => Boolean(c))),
     );
     if (countries.length === 0 || picker.get().length > 0) {
       derivedSection.hidden = true;

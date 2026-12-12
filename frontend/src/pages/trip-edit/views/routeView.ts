@@ -7,7 +7,7 @@ import { plural, t as tr, tNodes } from '@/i18n';
 import { mountTripView } from './tripView';
 import { cleanText, dayColor, isUndatedDestination, isValid, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, validateNewDestinationDates, type EDest } from '../model';
 import { daysBetween } from '@/modules/dates';
-import { describeCountries, tripCountryCodes } from '@/modules/countries';
+import { describeCountries, displayWrittenCountry, tripCountryCodes } from '@/modules/countries';
 import type { Place } from '../model';
 import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
@@ -370,7 +370,7 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
       paintMarker(num, dayColor(i));
       li.querySelector('.te-dest-name')!.textContent = d.city_name;
       const places = placesIn(d);
-      const parts = [d.country, shortRange(d.start_date, d.end_date) || tr('editor.route.addDates'), plural('editor.count.places', places)];
+      const parts = [displayWrittenCountry(d.country), shortRange(d.start_date, d.end_date) || tr('editor.route.addDates'), plural('editor.count.places', places)];
       if (!stop.coords) parts.push(tr('editor.route.notOnMap'));
       li.querySelector('.te-dest-meta')!.textContent = parts.filter(Boolean).join(' · ');
       const open = li.querySelector<HTMLElement>('[data-role="open"]')!;

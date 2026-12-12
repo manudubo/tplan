@@ -21,7 +21,7 @@ import { makeSortable } from '../ui/sortable';
 import { dropMove } from '../ui/slideRows';
 import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
-import { tripCountryCodes } from '@/modules/countries';
+import { displayWrittenCountry, tripCountryCodes } from '@/modules/countries';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
@@ -565,7 +565,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     title.textContent = d.city_name;
     detailsSum.textContent = cityDetailsSummary(d.start_date, d.end_date);
-    subtitle.textContent = d.country;
+    subtitle.textContent = displayWrittenCountry(d.country);
     const active = document.activeElement;
     if (active !== cityInput) cityInput.value = d.city_name;
     if (active !== countryInput) countryInput.value = d.country;

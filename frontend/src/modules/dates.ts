@@ -9,6 +9,8 @@
  * adding milliseconds (which breaks across DST changes).
  */
 
+import { intlLocale } from '@/i18n/locale';
+
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
 
@@ -120,12 +122,14 @@ export function eachDateInRange(start: string, end: string, maxDays = 366): stri
 
 /**
  * Format a "YYYY-MM-DD" string for display as the same calendar day in every
- * timezone. Returns '' for null/empty/invalid input.
+ * timezone. Returns '' for null/empty/invalid input. The locale defaults to the
+ * app's language (en-GB / es-ES), never a fixed English: a caller that forgot it
+ * put "Mon 5" in a Spanish page (UX-09).
  */
 export function formatIsoDate(
   iso: string | null | undefined,
   options: Intl.DateTimeFormatOptions,
-  locale = 'en-US',
+  locale: string = intlLocale(),
 ): string {
   const date = parseLocalDate(iso);
   if (!date) return '';

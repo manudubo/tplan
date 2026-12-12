@@ -134,8 +134,8 @@ describe('tripCountryLabels (trip page header)', () => {
     expect(tripCountryLabels({ countries: ['JP', 'ES'], destinations: dests('Portugal') })).toEqual(['Japan', 'Spain']);
   });
 
-  it('old trips: the distinct countries written on the destinations, as written', () => {
-    expect(tripCountryLabels({ countries: [], destinations: dests('Japan', ' japan ', 'España', '') })).toEqual(['Japan', 'España']);
+  it('old trips: the distinct countries written on the destinations, in the app language when known (UX-09)', () => {
+    expect(tripCountryLabels({ countries: [], destinations: dests('Japan', ' japan ', 'España', '') })).toEqual(['Japan', 'Spain']);
     expect(tripCountryLabels({ destinations: dests('Atlantis') })).toEqual(['Atlantis']);
   });
 

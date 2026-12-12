@@ -856,7 +856,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   daySelector.hidden = false;
   setNote('city-map-note', null);
 
-  const mapEl = mountMapElement(slot, `Map of ${stop.name}`);
+  const mapEl = mountMapElement(slot, t('tripPage.mapOf', { name: stop.name }));
   daySelector.innerHTML = '';
   Object.entries(data.days).forEach(([dateKey, day]) => {
     const btn = document.createElement('button');

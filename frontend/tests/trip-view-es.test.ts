@@ -9,7 +9,8 @@ import { setLocale } from '@/i18n/locale';
 import { describeTripError, summarizeTrip, type TripStop } from '@/modules/tripView';
 import { renderTodayCard } from '@/modules/todayCard';
 import { formatCountdown } from '@/modules/countdown';
-import { describeCountries, tripCountryLabels } from '@/modules/countries';
+import { describeCountries, displayWrittenCountry, tripCountryLabels } from '@/modules/countries';
+import { apiDayToDay, apiDestinationToCityData } from '@/modules/tripAdapter';
 import { describeOffline } from '@/modules/offlineBanner';
 import { offlineBannerText } from '@/modules/tripCache';
 import { ROLE_HELP, ROLE_LABEL, readOnlyReason } from '@/modules/collaboration';
@@ -127,6 +128,18 @@ describe('trip page pieces, Spanish and English', () => {
       expect(describeCountries(['ES', 'PT'])).toBe('España y Portugal');
       expect(describeCountries(['ES', 'PT', 'FR', 'IT', 'DE'])).toBe('España, Portugal, Francia y 2 más');
       expect(tripCountryLabels({ countries: ['JP'], destinations: [] })).toEqual(['Japón']);
+    });
+
+    it('saved days, ranges and written countries follow the language, not English (UX-09)', () => {
+      const day = { id: 'd', date: '2026-04-06', label: null, color_hex: null, order_index: 0, activities: [] };
+      expect(apiDayToDay(day).label).toBe('Lun 6');
+      const city = { id: '1', trip_id: '1', city_name: 'Kioto', country: 'Japan', start_date: '2026-04-05', end_date: null, lat: 35, lng: 135, zoom_level: 12, order_index: 0, days: [] };
+      expect(apiDestinationToCityData(city).dates).toBe('Desde 5 abr 2026');
+      expect(apiDestinationToCityData({ ...city, start_date: null, end_date: '2026-04-09' }).dates).toBe('Hasta 9 abr 2026');
+      expect(tripCountryLabels({ countries: [], destinations: [{ country: 'Japan' }, { country: 'Japón' }] })).toEqual(['Japón']);
+      expect(displayWrittenCountry(' Japan ')).toBe('Japón');
+      expect(displayWrittenCountry('Atlantis')).toBe('Atlantis');
+      expect(readFileSync(resolve(__dirname, '../src/pages/tripDetail.ts'), 'utf8')).not.toContain('`Map of');
     });
 
     it('offline copy, banner, roles and the read-only reason', () => {

@@ -72,7 +72,7 @@ describe('trip tab: choosing the trip countries', () => {
     const derived = document.getElementById('derived-countries') as HTMLElement;
     expect(derived.hidden).toBe(false);
     expect(derived.textContent).toContain('No country chosen');
-    expect(derived.querySelector('.te-country-pill')?.textContent).toBe('España');
+    expect(derived.querySelector('.te-country-pill')?.textContent).toBe('Spain') // stored "España", shown in the UI language (UX-09);
   });
 
   it('picking a country saves it with the trip, uppercase ISO code; removing it saves the rest', async () => {

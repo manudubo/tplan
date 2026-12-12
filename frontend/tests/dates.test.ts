@@ -84,9 +84,11 @@ describe.each(ZONES)('local-date parsing in %s (BIZ-11)', (tz) => {
 
   it('formats 2026-02-22 as Feb 22 (was "Feb 21" in the Americas)', () => {
     inTz(tz, () => {
-      expect(formatIsoDate('2026-02-22', { month: 'short', day: 'numeric' })).toBe('Feb 22');
-      expect(formatIsoDate('2026-02-22', { weekday: 'short' })).toBe('Sun');
-      expect(formatIsoDate('2026-02-22', { day: 'numeric', month: 'short', year: 'numeric' })).toBe('Feb 22, 2026');
+      expect(formatIsoDate('2026-02-22', { month: 'short', day: 'numeric' }, 'en-US')).toBe('Feb 22');
+      expect(formatIsoDate('2026-02-22', { weekday: 'short' }, 'en-US')).toBe('Sun');
+      expect(formatIsoDate('2026-02-22', { day: 'numeric', month: 'short', year: 'numeric' }, 'en-US')).toBe('Feb 22, 2026');
+      // Without a locale: the app's language (English is en-GB), never a fixed en-US (UX-09).
+      expect(formatIsoDate('2026-02-22', { month: 'short', day: 'numeric' })).toBe('22 Feb');
     });
   });
 
@@ -144,7 +146,7 @@ describe.each(ZONES)('local-date parsing in %s (BIZ-11)', (tz) => {
         start_date: '2026-02-22', end_date: '2026-03-01',
         lat: 35.68, lng: 139.76, zoom_level: 12, order_index: 0, days: [],
       } as ApiDestination;
-      expect(apiDestinationToCityData(dest).dates).toBe('Feb 22, 2026 – Mar 1, 2026');
+      expect(apiDestinationToCityData(dest).dates).toBe('22 Feb 2026 – 1 Mar 2026');
     });
   });
 
@@ -245,9 +247,9 @@ describe('search subtitles use the local calendar day (BIZ-11)', () => {
       } as ApiTrip;
       const entries = buildTripEntries(trip);
       const city = searchEntries(entries, 'Zzyzxville').find((r) => r.type === 'city');
-      expect(city?.subtitle).toBe('TZ Trip · Feb 22');
+      expect(city?.subtitle).toBe('TZ Trip · 22 Feb');
       const day = searchEntries(entries, 'Qwertyday').find((r) => r.type === 'day');
-      expect(day?.subtitle).toBe('Sunday, February 22');
+      expect(day?.subtitle).toBe('Sunday 22 February');
     });
   });
 });
