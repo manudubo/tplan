@@ -52,6 +52,9 @@ export const apiContract = readJson<ApiContract>('api-fidelity.json');
  */
 export const apiStatusV2 = /^(true|1)$/i.test((process.env['API_STATUS_V2'] ?? '').trim());
 
+/** BE-08 point 7: the status of a stale If-Match (409 stale_trip, 412 with the same code under API_STATUS_V2). */
+export const staleTripStatus: 409 | 412 = apiStatusV2 ? 412 : 409;
+
 /** The status of `name` in `statuses`, or its v2 value when the run has API_STATUS_V2 on. */
 export function apiStatus(name: string): number {
   const v2 = apiStatusV2 ? apiContract.statusesV2[name] : undefined;
@@ -82,6 +85,8 @@ export interface PreconditionScenario {
   as: 'owner' | 'ownerWithEditor' | 'editor';
   ifMatch: PreconditionHeader;
   status: number;
+  /** BE-08 point 7: the status instead when API_STATUS_V2 is on. */
+  statusV2?: number;
   code?: string;
   written: boolean;
   version?: 'bumped' | 'same';

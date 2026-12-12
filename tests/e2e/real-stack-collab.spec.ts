@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { staleTripStatus } from './fixtures/contracts';
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
 import {
   API_URL, PASSWORD, auth, bearerOf, cleanupRealStack, createTripViaApi, newBrowserContext, requireRealStack, signInWithPassword,
@@ -143,7 +144,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
 
       // Both pages now hold version 2. The owner saves first (version 3); the editor's next save still says 2.
       expect(await renameFirstPlace(owner.page, t, 'Fushimi Inari (owner)'), 'the owner\'s save').toBe(200);
-      expect(await renameFirstPlace(editor.page, t, 'Fushimi Inari (late)'), 'the editor\'s stale save is refused').toBe(409);
+      expect(await renameFirstPlace(editor.page, t, 'Fushimi Inari (late)'), 'the editor\'s stale save is refused').toBe(staleTripStatus);
       await expect(editor.page.locator('#te-banners')).toContainText(STALE);
       const kept = await placeOf(request, await owner.token(), t);
       expect(kept.name, 'the stale save overwrote nothing').toBe('Fushimi Inari (owner)');
@@ -186,7 +187,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect((await request.delete(place, { headers: eh })).status(), 'a delete too (SV-02)').toBe(428);
       const current = (await placeOf(request, await owner.token(), t)).version;
       const stale = await request.patch(place, { headers: { ...eh, 'If-Match': `"${current + 5}"` }, data: { name: 'stale' } });
-      expect(stale.status()).toBe(409);
+      expect(stale.status()).toBe(staleTripStatus);
       expect(((await stale.json()) as Api).code).toBe('stale_trip');
       expect((await request.patch(place, { headers: { ...eh, 'If-Match': String(current) }, data: { name: 'bare' } })).status(), 'If-Match without quotes').toBe(400);
       const good = await request.patch(place, { headers: { ...eh, 'If-Match': `"${current}"` }, data: { name: 'Fushimi (editor)' } });
@@ -196,7 +197,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       // The trip's own facts carry a version since SV-04. Only the owner writes them, so If-Match is honoured, never required.
       const tripVersion = (await data<{ version: number }>(await request.get(base, { headers: oh }), 200)).version;
       const staleTrip = await request.patch(base, { headers: { ...oh, 'If-Match': `"${tripVersion + 5}"` }, data: { name: 'Stale' } });
-      expect(staleTrip.status()).toBe(409);
+      expect(staleTrip.status()).toBe(staleTripStatus);
       expect(((await staleTrip.json()) as Api).code).toBe('stale_trip');
       const renamed = await request.patch(base, { headers: { ...oh, 'If-Match': `"${tripVersion}"` }, data: { name: 'First' } });
       expect(renamed.status()).toBe(200);
@@ -215,14 +216,14 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(first.status()).toBe(200);
       expect(first.headers()['etag']).toBe(`"${seen + 1}"`);
       const late = await request.post(reorder, { headers: { ...oh, 'If-Match': `"${seen}"` }, data: { ordered_ids: [t.actId, t.act2Id] } });
-      expect(late.status(), 'a reorder based on the same old view is stale').toBe(409);
+      expect(late.status(), 'a reorder based on the same old view is stale').toBe(staleTripStatus);
       const day = await dayOf();
       expect([...day.activities].sort((a, b) => a.order_index - b.order_index).map((a) => a.id), 'the first reorder stands').toEqual([t.act2Id, t.actId]);
 
       // A move honours If-Match when sent (409 on a stale version, nothing moved) and does not need it.
       const now = await placeOf(request, await owner.token(), t);
       const move = `${place}/move`;
-      expect((await request.post(move, { headers: { ...eh, 'If-Match': `"${now.version + 3}"` }, data: { target_day_id: t.day2Id } })).status()).toBe(409);
+      expect((await request.post(move, { headers: { ...eh, 'If-Match': `"${now.version + 3}"` }, data: { target_day_id: t.day2Id } })).status()).toBe(staleTripStatus);
       expect((await placeOf(request, await owner.token(), t)).day_id, 'not moved').toBe(t.dayId);
       expect((await request.post(move, { headers: eh, data: { target_day_id: t.day2Id } })).status()).toBe(200);
       const moved = await placeOf(request, await owner.token(), t);
