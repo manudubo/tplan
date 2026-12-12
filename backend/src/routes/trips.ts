@@ -99,6 +99,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { apiStatusV2 } from '../http/status-v2';
+import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
 import { claimDayOrder } from '../db/queries/activities';
 import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
@@ -188,8 +189,15 @@ function firstRepeated(ids: readonly number[]): number | undefined {
 tripsRoute.get('/', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
+  // BE-08 point 8: `limit` and `cursor` with API_STATUS_V2; without them (or without the flag) the whole list, as before.
+  const page = readPage(c);
+  if (page instanceof Response) return page;
 
   const userTrips = await getTripListByUser(db, userId);
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(userTrips, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof userTrips> = { success: true, data: userTrips };
   return c.json(response);
 });
@@ -248,7 +256,13 @@ tripsRoute.post(
  * `role` and the owner's display name. Distinct from GET /api/trips, which stays "my own trips".
  */
 tripsRoute.get('/shared', async (c) => {
+  const page = readPage(c); // BE-08 point 8, as GET /trips
+  if (page instanceof Response) return page;
   const shared = await getSharedTripListByUser(c.get('db'), c.get('dbUserId'));
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(shared, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof shared> = { success: true, data: shared };
   return c.json(response);
 });

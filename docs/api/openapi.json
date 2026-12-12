@@ -1569,6 +1569,7 @@
         "tags": [
           "Trips"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "security": [
           {
             "bearer": []
@@ -2847,6 +2848,7 @@
         "tags": [
           "Sharing"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "security": [
           {
             "bearer": []
@@ -8226,6 +8228,7 @@
         "tags": [
           "Budget"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "parameters": [
           {
             "name": "tripId",
