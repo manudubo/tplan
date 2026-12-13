@@ -15,8 +15,10 @@ name: Release images
 # The runner user never reaches Docker or .env: a bad manifest can only name images of this
 # repository's GHCR namespace at a commit of main that is not older than the one running.
 #
-# Not here yet: GitHub artifact attestations (actions/attest-build-provenance) and cosign. No SHA pin
-# of those actions exists in this repository; adding one is a reviewed change (runbook, step 7).
+# Each image also gets a GitHub artifact attestation (actions/attest-build-provenance, SLSA build
+# provenance signed through Sigstore with this workflow's OIDC identity) pushed next to it in GHCR. The
+# host can check it with `gh attestation verify` before pulling (deploy-release.sh,
+# RELEASE_VERIFY_ATTESTATION=true; runbook step 7). id-token and attestations are granted to `build` only.
 #
 # Guarded by frontend/tests/workflows-release-images.test.ts and workflows-runner-trust.test.ts.
 
@@ -47,6 +49,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Only for actions/attest-build-provenance: the OIDC token Sigstore signs with, and the write to
+      # the repository's attestation store.
+      id-token: write
+      attestations: write
     outputs:
       commit: ${{ steps.push.outputs.commit }}
       backend: ${{ steps.push.outputs.backend }}
@@ -96,7 +102,7 @@ jobs:
             docker buildx build "${args[@]}" "$@" .
             digest="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "meta-$out.json")"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $name"; exit 1; }
-            echo "$out=$name@$digest" >> "$GITHUB_OUTPUT"
+            { echo "$out=$name@$digest"; echo "${out}_name=$name"; echo "${out}_digest=$digest"; } >> "$GITHUB_OUTPUT"
             echo "$name@$digest"
           }
           build backend backend deploy/selfhost/backend/Dockerfile runtime
@@ -107,6 +113,34 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           # One line, ";"-separated: what the proxy image was built with, for the host to compare.
           echo "frontend_args=$(IFS=';'; echo "${fe_args[*]}")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance (backend)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.backend_name }}
+          subject-digest: ${{ steps.push.outputs.backend_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (backend tools)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.backend_tools_name }}
+          subject-digest: ${{ steps.push.outputs.backend_tools_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (Keycloak)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.keycloak_name }}
+          subject-digest: ${{ steps.push.outputs.keycloak_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (frontend proxy)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.proxy_name }}
+          subject-digest: ${{ steps.push.outputs.proxy_digest }}
+          push-to-registry: true
 
   deploy:
     needs: build

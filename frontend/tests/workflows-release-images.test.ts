@@ -10,7 +10,7 @@ import { parse } from 'yaml';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
-interface Step { name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+interface Step { id?: string; name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 interface Job { 'runs-on': string; if?: string; permissions?: Record<string, string>; steps: Step[]; needs?: string | string[]; 'timeout-minutes'?: number }
 const RAW = read('.github/workflows/release-images.yml');
 const wf = parse(RAW) as { on: Record<string, unknown>; permissions: unknown; jobs: Record<string, Job> };
@@ -31,7 +31,8 @@ describe('release-images.yml: built on GitHub, deployed by digest (OPS-01, OPS-0
 
   it('builds on a GitHub-hosted runner with read access to the code and write access to packages only', () => {
     expect(build['runs-on']).toBe('ubuntu-latest');
-    expect(build.permissions).toEqual({ contents: 'read', packages: 'write' });
+    // id-token and attestations: only for actions/attest-build-provenance (OPS-03 provenance).
+    expect(build.permissions).toEqual({ contents: 'read', packages: 'write', 'id-token': 'write', attestations: 'write' });
     expect(build['timeout-minutes']).toBeGreaterThan(0);
     const checkout = build.steps.find((s) => s.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['ref']).toBe('${{ github.event.workflow_run.head_sha }}');
@@ -58,6 +59,26 @@ describe('release-images.yml: built on GitHub, deployed by digest (OPS-01, OPS-0
   it('builds the frontend with the same args the host will compare (scripts/frontend-build-args.sh)', () => {
     expect(runOf(build)).toContain('deploy/selfhost/scripts/frontend-build-args.sh');
     expect(read('deploy/selfhost/scripts/deploy-release.sh')).toContain('scripts/frontend-build-args.sh');
+  });
+
+  it('attests the build provenance of each of the four pushed images, by digest, after they are pushed (OPS-03)', () => {
+    const steps = build.steps;
+    const pushAt = steps.findIndex((s) => s.id === 'push');
+    const attest = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.uses?.startsWith('actions/attest-build-provenance@'));
+    expect(attest.map(({ s }) => s.with?.['subject-name'])).toEqual(
+      ['backend', 'backend_tools', 'keycloak', 'proxy'].map((o) => `\${{ steps.push.outputs.${o}_name }}`),
+    );
+    for (const { s, i } of attest) {
+      expect(i).toBeGreaterThan(pushAt);
+      expect(s.uses).toMatch(/^actions\/attest-build-provenance@[0-9a-f]{40}$/);
+      expect(String(s.with?.['subject-digest'])).toMatch(/^\$\{\{ steps\.push\.outputs\.[a-z_]+_digest \}\}$/);
+      expect(s.with?.['push-to-registry']).toBe(true);
+    }
+    const run = runOf(build);
+    expect(run).toContain('echo "${out}_name=$name"; echo "${out}_digest=$digest"');
+    // Only the build job may mint an OIDC token or write attestations.
+    expect(JSON.stringify(deploy.permissions ?? {})).not.toMatch(/id-token|attestations/);
+    expect(JSON.stringify(wf.permissions)).not.toMatch(/id-token|attestations/);
   });
 
   it('the host job has no token, no checkout, no action, no install, no docker and no secret', () => {
