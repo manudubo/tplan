@@ -39,7 +39,7 @@ export const DEFAULT_CAPS: AgentCaps = {
 /** Most characters of the person's request. */
 export const MAX_REQUEST_CHARS = 1_500;
 
-export type CallOutcome = 'ok' | 'unknown_tool' | 'invalid_input' | 'rejected' | 'too_large' | 'over_cap';
+export type CallOutcome = 'ok' | 'unknown_tool' | 'invalid_input' | 'invalid_output' | 'rejected' | 'too_large' | 'over_cap';
 
 /**
  * What the audit row keeps of a call's arguments once they passed the tool's schema: ids, numbers and flags as they
@@ -235,6 +235,13 @@ export async function runPlannerAgent(opts: RunOptions): Promise<AgentRunResult>
       try {
         output = t.output.parse(t.run(input.data, ctx));
       } catch (err) {
+        // An output that does not fit its own schema (a bug, or data the schema did not expect) costs this call, not
+        // the run: the model is told and can ask for something narrower.
+        if (err instanceof ZodError) {
+          record.outcome = 'invalid_output';
+          reply({ error: 'this result could not be read; ask for one day at a time or a narrower search' });
+          return;
+        }
         if (!(err instanceof ToolInputError)) throw err;
         record.outcome = 'rejected';
         reply({ error: err.message });

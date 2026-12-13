@@ -2,6 +2,7 @@
 // propose, and the turn a model adapter must hand back. One source: the loop validates with these, the tool list
 // sent to a model is generated from them (zod-to-json-schema), and the evals check against them.
 import { z } from 'zod';
+import { TRIP_QUOTAS } from '../db/queries/trip-quotas';
 
 const Id = z.number().int().positive();
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -22,6 +23,17 @@ const ProposalText = (max: number) =>
     .refine((s) => !URLISH.test(s), 'links are not allowed');
 
 // ---------- read tools ----------
+
+// How many rows a read tool returns: the trip quotas (trip-quotas.ts), so a trip the API allowed is never refused by
+// the agent's own schema. Days have no quota of their own, so one day may hold every place of the trip. A trip made
+// before the quotas may still hold more: the tool returns the first READ_CAPS rows and `truncated: true`, which the
+// model sees, instead of failing the run.
+export const READ_CAPS = {
+  stops: TRIP_QUOTAS.destinations,
+  days: TRIP_QUOTAS.days,
+  placesPerDay: TRIP_QUOTAS.activities,
+} as const;
+const Truncated = z.literal(true).optional();
 
 export const GetTripSummaryInput = z.object({}).strict();
 export const ListDaysInput = z.object({}).strict();
@@ -75,13 +87,16 @@ export const TripSummaryOutput = z
           })
           .strict(),
       )
-      .max(50),
+      .max(READ_CAPS.stops),
     dayCount: z.number().int().min(0),
     placeCount: z.number().int().min(0),
+    truncated: Truncated,
   })
   .strict();
-export const ListDaysOutput = z.object({ days: z.array(DayView).max(400) }).strict();
-export const ListPlacesOutput = z.object({ dayId: Id, places: z.array(PlaceView).max(100) }).strict();
+export const ListDaysOutput = z.object({ days: z.array(DayView).max(READ_CAPS.days), truncated: Truncated }).strict();
+export const ListPlacesOutput = z
+  .object({ dayId: Id, places: z.array(PlaceView).max(READ_CAPS.placesPerDay), truncated: Truncated })
+  .strict();
 export const SearchPlacesOutput = z.object({ matches: z.array(PlaceView).max(20) }).strict();
 
 // ---------- propose (never writes) ----------
