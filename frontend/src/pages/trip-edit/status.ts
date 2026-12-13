@@ -44,6 +44,17 @@ function storageNote(s: QueueSnapshot): string {
   return '';
 }
 
+/**
+ * FP-01: the sentence for an outbox that could not be read at opening (no storage, a read error) or that held unreadable
+ * changes; '' when it read fine. Shown once: as a toast, or inside the offline or error banner when one is up (UX-14).
+ */
+export function deviceLoadNote(s: Pick<QueueSnapshot, 'deviceLoad'>): string {
+  const d = s.deviceLoad;
+  if (!d) return '';
+  if (d.failed) return t('editor.outbox.loadFailed');
+  return d.unreadable > 0 ? plural('editor.outbox.unreadable', d.unreadable) : '';
+}
+
 /** FP-01: how many changes wait, when it is more than the one the banner speaks of. */
 function waitingNote(s: QueueSnapshot): string {
   return s.pending > 1 ? plural('editor.outbox.waiting', s.pending) : '';
@@ -76,7 +87,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
     return {
       kind: 'error',
       title: verify ? t('editor.banner.verify') : t('editor.banner.notSaved'),
-      detail: join(s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message, waitingNote(s), storageNote(s)),
+      detail: join(s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message, waitingNote(s), storageNote(s), deviceLoadNote(s)),
       retry: !auth,
       reload: false,
       session: auth,
@@ -87,7 +98,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
       kind: 'offline',
       title: t('editor.banner.offlineTitle'),
       // FP-01: the truth about where the waiting changes are: on the device (they survive the tab) or only on this page.
-      detail: allStored(s) ? plural('editor.outbox.offlineStored', s.pending) : storageNote(s) || t('editor.banner.offlineDetail'),
+      detail: join(allStored(s) ? plural('editor.outbox.offlineStored', s.pending) : storageNote(s) || t('editor.banner.offlineDetail'), deviceLoadNote(s)),
       retry: false,
       reload: false,
       session: false,

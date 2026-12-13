@@ -46,6 +46,12 @@ que se construyó, las decisiones tomadas y lo que queda fuera.
 4. **Falla suave.** Modo privado (`SecurityError`), sin espacio (`QuotaExceededError`) o sin IndexedDB: el editor sigue,
    cada llamada resuelve, y el aviso dice que los cambios viven solo en esta pestaña (`storageOff`, `storageFull`).
 5. **Fila que ya no existe** al reabrir: se lista en `issues`, no se reenvía.
+6. **Falla al leer la cola** (ronda 3). `loadReport` dice si no se pudo leer (`failed`: sin IndexedDB, error de lectura)
+   y cuántos registros eran ilegibles (`unreadable`; se borran para no avisar en cada apertura). Un solo aviso:
+   `editor.outbox.loadFailed` o `editor.outbox.unreadable` como toast; si el aviso sin conexión o el de error ya está
+   arriba, la frase va dentro de ese aviso y no hay toast (UX-14). Si el viaje no abre sin conexión
+   (`pages/trip-edit.ts`, `loadEditor`) y el dispositivo guarda cambios de ese viaje, el toast lo dice
+   (`editor.outbox.loadOffline`, con el número) y la vuelta a Mis viajes espera 6 s en vez de 1,5 s para poder leerlo.
 
 ## Fuera de alcance (siguen como antes, solo en memoria)
 
@@ -57,8 +63,6 @@ que se construyó, las decisiones tomadas y lo que queda fuera.
 
 ## Pendiente
 
-- Si al reabrir sin conexión falla la carga del viaje (`pages/trip-edit.ts`, `loadEditor`), el aviso de error no
-  menciona que hay cambios guardados en el dispositivo. Se reenvían la próxima vez que el viaje abra con conexión.
 - E2E `tests/e2e/editor-offline-outbox.spec.ts`: **escrito, sin correr** (no hay navegador en el entorno donde se
   escribió).
 - Capturas de UI pendientes (sin navegador): `trip-edit.html` con el aviso sin conexión, el de cambios recuperados y el

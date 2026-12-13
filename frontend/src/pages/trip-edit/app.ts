@@ -15,6 +15,7 @@ import { accessNote, enforceReadOnly } from './ui/readOnly';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
+import { showToast } from '@/modules/toast';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
@@ -23,7 +24,7 @@ import { saveDraft, loadDraft, clearDraft, planRestore, applyRestore, type Resto
 import { scopedPlaceSearch, type PlaceSearch } from './placeSearch';
 import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
-import { allStored, describeBanner, describeStatus } from './status';
+import { allStored, describeBanner, describeStatus, deviceLoadNote } from './status';
 import { formatHash, parseHash } from './nav';
 import { openingView } from './openingView';
 import { recallLastDay } from './lastDay';
@@ -629,9 +630,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     forStore.attachOutbox(box);
     if (!replay) { then?.(); return; }
     forQueue.hold();
-    void box.load().then((left) => {
+    void box.loadReport().then((report) => {
       if (store !== forStore || disposed) return;
-      const res = forStore.replayOutbox(left);
+      const res = forStore.replayOutbox(report.entries);
+      // The kept changes could not be read (no storage, a read error) or some were unreadable: say it once (FP-01). With the
+      // offline or error banner up, the banner carries the sentence; otherwise a toast, never a second banner (UX-14).
+      if (report.failed || report.unreadable > 0) {
+        if (describeBanner(forQueue.snapshot())) forQueue.setDeviceLoad(report);
+        else showToast(deviceLoadNote({ deviceLoad: report }), report.unreadable > 0 ? 'error' : 'info');
+      }
       if (res.gone.length > 0) forQueue.addIssues(res.gone.map((label) => ({ label, message: tr('editor.queue.gone') })));
       if (res.replayed > 0) {
         recovered = true;

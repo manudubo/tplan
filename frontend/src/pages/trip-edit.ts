@@ -1,5 +1,5 @@
 import '@/modules/formNormalizationInit';
-import { t } from '@/i18n';
+import { plural, t } from '@/i18n';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/editor';
@@ -35,6 +35,13 @@ import { getUserInfo } from '@/auth/keycloak';
 import { tripCache } from '@/modules/tripCache';
 import { registerView, isEntryStartDeferred } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
+import { isNetworkFailure } from '@/modules/offlineBanner';
+import { keptChangeCount } from './trip-edit/outbox';
+
+/** Back to My trips after a load failure: long enough to read the short toast. */
+export const LOAD_FAILED_BACK_MS = 1500;
+/** The same, when the toast also says that changes stay on this device: a longer sentence to read (FP-01). */
+export const LOAD_FAILED_KEPT_BACK_MS = 6000;
 
 /**
  * Trip editor bootstrap.
@@ -246,11 +253,15 @@ async function loadEditor(tripId: string, backToDashboard: () => void, navigate:
     const failed = takeFailedFirstStop(String(trip.id));
     const app = openEditor(trip);
     if (failed && !(trip.destinations ?? []).some((d) => sameStop(d, failed.body))) showFailedFirstStop(app, failed, navigate);
-  } catch {
+  } catch (err) {
     settled = true;
     hideEditorShell();
-    showToast(t('editor.loadFailed'), 'error');
-    setTimeout(backToDashboard, 1500);
+    // FP-01: offline with changes kept on this device for this trip, the one toast says they are safe and go out the next
+    // time the trip opens with a connection (this page has no offline banner of its own to stack with, UX-14).
+    const offline = navigator.onLine === false || isNetworkFailure(err);
+    const kept = offline && sub ? await keptChangeCount(sub, tripId) : 0;
+    showToast(kept > 0 ? plural('editor.outbox.loadOffline', kept) : t('editor.loadFailed'), 'error');
+    setTimeout(backToDashboard, kept > 0 ? LOAD_FAILED_KEPT_BACK_MS : LOAD_FAILED_BACK_MS);
   }
 }
 
