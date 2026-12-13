@@ -218,21 +218,6 @@ async function latestCode(request: APIRequestContext, email: string, subject?: R
   return code;
 }
 
-/** Passkey step → "Try another way" → password, on a browser without WebAuthn; ends with an auth code. */
-async function signInWithPasswordOnOldDevice(old: BrowserContext, email: string, password: string): Promise<void> {
-  const page = await old.newPage();
-  const codes = trackCodes(page);
-  await page.goto(authUrl(pkce().challenge));
-  await page.locator('input[name="username"]').fill(email);
-  await submitForm(page, '#kc-login');
-  await expect(page.locator('#jp-passkey-recovery')).toHaveClass(/jp-passkey-recovery--primary/);
-  await submitForm(page, '#try-another-way');
-  await submitForm(page, '#kc-select-credential-form button:not(:has-text("Passkey"))');
-  await page.locator('input[name="password"]').fill(password);
-  await submitForm(page, '#kc-login');
-  await expect.poll(() => codes.length).toBe(1);
-}
-
 /** Master-realm admin token of the throwaway Keycloak, for realm toggles only. */
 async function masterToken(request: APIRequestContext): Promise<string> {
   const password = fs.readFileSync(MASTER_PW_FILE, 'utf8');
@@ -542,13 +527,10 @@ test.describe('Self-registration (REG-01..07)', () => {
       }
     });
 
-    test('passkey-only user on a device without WebAuthn: recovery code → new password → signs in with it', async ({ browser, request, kcAdmin, browserName }) => {
+    test('passkey-only user on a device without WebAuthn: recovery code → passkey enrolment e-mail, no password (IDP-01)', async ({ browser, request, kcAdmin, browserName }) => {
       test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
       const email = uniqueEmail('reg-recover');
-      const newPassword = `Recovered-${crypto.randomBytes(6).toString('hex')}`;
       const phone = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-      const old = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-      await withoutWebAuthn(old);
       try {
         // Sign up with a passkey on a capable device.
         const p = await phone.newPage();
@@ -586,10 +568,12 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect((await kcAdmin.getUserSessions(email)).length, 'the phone is signed in before recovery').toBeGreaterThanOrEqual(1);
         const code = await latestCode(request, email, /recovery|recuperaci/i);
         await clockPassesTokenSecond(token);
-        const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
+        const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: `Unused-${crypto.randomBytes(6).toString('hex')}` } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
-        // Verified owner: the passkey they enrolled stays next to the new password.
-        expect((await kcAdmin.credentialTypes(email)).sort()).toEqual(['password', 'webauthn-passwordless']);
+        // IDP-01: a passkey-only account is never given a password by recovery; Keycloak mails a link to
+        // enrol a new passkey and the client is told so. The enrolled passkey stays.
+        expect(((await confirm.json()) as { data?: { next?: string } }).data?.next).toBe('passkey_email');
+        expect(await kcAdmin.credentialTypes(email)).toEqual(['webauthn-passwordless']);
         // SESS-AUDIT-03: the session that was signed in before (a stolen phone, say) is gone, and its
         // refresh token no longer works, although the account was verified and kept its passkey.
         await expect.poll(async () => (await kcAdmin.getUserSessions(email)).length, { message: 'sessions after recovery' }).toBe(0);
@@ -607,10 +591,8 @@ test.describe('Self-registration (REG-01..07)', () => {
           expect(res.headers()['www-authenticate']).toBe('Bearer error="invalid_token"');
         }
 
-        await signInWithPasswordOnOldDevice(old, email, newPassword);
       } finally {
         await phone.close();
-        await old.close();
         await kcAdmin.deleteUser(email);
       }
     });
