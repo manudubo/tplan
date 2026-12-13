@@ -140,7 +140,7 @@ export function isCompleteOrdering(existingIds: number[], orderedIds: number[]):
  * SV-04: claim the order of a day's places (days.order_version, 0037). Bumps it when it is still `expected` (null =
  * unconditional) and answers the new version; null when the day is gone or its order moved on. The reorder route runs
  * this and reorderActivities under the trip's write lock, so "compare, bump, reorder" is one step on node-postgres
- * (a refused ordering throws and rolls the bump back).
+ * (a refused ordering throws and rolls the bump back; without a transaction releaseDayOrder gives it back).
  */
 export async function claimDayOrder(db: Db, dayId: number, expected: number | null): Promise<number | null> {
   const [row] = await asPgDatabase(db)
@@ -149,6 +149,19 @@ export async function claimDayOrder(db: Db, dayId: number, expected: number | nu
     .where(and(eq(days.id, dayId), expected === null ? undefined : eq(days.order_version, expected)))
     .returning({ order_version: days.order_version });
   return row?.order_version ?? null;
+}
+
+/**
+ * Undo a claimDayOrder whose reorder did not happen (the list was not the day's places, or the caller lost the right).
+ * Inside a transaction the rollback already does this; without one (Neon HTTP) the bump would stay committed and every
+ * other client holding the old ETag would get a spurious 409 on its next reorder. Only moves back from `claimed`, a
+ * version nobody was told about, so it never undoes someone else's claim.
+ */
+export async function releaseDayOrder(db: Db, dayId: number, claimed: number): Promise<void> {
+  await asPgDatabase(db)
+    .update(days)
+    .set({ order_version: sql`${days.order_version} - 1` })
+    .where(and(eq(days.id, dayId), eq(days.order_version, claimed)));
 }
 
 /**

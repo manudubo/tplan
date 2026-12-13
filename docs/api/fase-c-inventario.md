@@ -48,6 +48,7 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `backend/src/routes/location.test.ts` | sólo el caso v2 |
 | `backend/src/routes/pagination.test.ts` | sin el caso "flag apagado" |
 | `backend/src/routes/trips.test.ts` | sólo el caso v2 |
+| `backend/src/routes/reorder-order-version.test.ts` | sólo el caso v2 |
 | `backend/src/routes/users.test.ts` | sólo el caso v2 |
 | `contracts/api-fidelity.json` | `statusesV2` pasa a ser el status |
 | `contracts/api-preconditions.json` | `statusV2` pasa a ser el status |
