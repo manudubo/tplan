@@ -92,6 +92,11 @@ async function seedPerson(overrides: Parameters<typeof insertUser>[0] = {}) {
     `INSERT INTO pending_recovery (email, keycloak_id, code_hash, expires_at) VALUES ($1, $2, 'pending-hash', now() + interval '10 minutes')`,
     [tree.user.email, sub],
   );
+  // AU-02 counters: the account rows and the per-network rows of recovery (`<subject>|r:<hash>`).
+  await testPool().query(
+    `INSERT INTO otp_failures (subject, purpose, failures) VALUES ($1, 'recovery', 3), ($1 || '|r:net-hash', 'recovery', 3), ($2, 'recovery', 1), ($2 || '|r:net-hash', 'recovery', 1)`,
+    [`u:${tree.user.id}`, `k:${sub}`],
+  );
   const actor = await actorHash(kc.env.EVENTS_HMAC_SECRET, sub);
   await testPool().query(`INSERT INTO app_events (event_type, actor) VALUES ('trip_created', $1), ('trip_shared', $1)`, [actor]);
   return { ...tree, sub, actor: actor! };
@@ -121,6 +126,10 @@ describe('deleteAccount: the whole path', () => {
     expect((await testPool().query('SELECT email FROM pending_recovery WHERE keycloak_id=$1', [a.sub])).rows).toHaveLength(0);
     expect((await testPool().query('SELECT email FROM pending_recovery WHERE keycloak_id=$1', [b.sub])).rows).toEqual([{ email: b.user.email }]);
     expect(await count('app_events', `actor = '${a.actor}'`)).toBe(0);
+    const failuresOf = (p: { user: { id: number }; sub: string }) =>
+      count('otp_failures', `split_part(subject, '|', 1) IN ('u:${p.user.id}', 'k:${p.sub}')`);
+    expect(await failuresOf(a)).toBe(0);
+    expect(await failuresOf(b)).toBe(4);
     // The cascade went all the way down: no orphan rows in any child table.
     expect(await count('destinations', `trip_id NOT IN (SELECT id FROM trips)`)).toBe(0);
     expect(await count('hotels', `destination_id NOT IN (SELECT id FROM destinations)`)).toBe(0);

@@ -176,6 +176,10 @@ export async function deleteStaleOtps(db: Db, now: Date = new Date()): Promise<n
     .delete(emailOtpCodes)
     .where(and(lt(emailOtpCodes.expires_at, cutoff), lt(emailOtpCodes.created_at, cutoff)))
     .returning();
+  // Failure windows that ended count as 0 anyway (otpFailuresInWindow, recordOtpFailure): drop them, so the
+  // per-requester rows of recovery (one per account and network) do not pile up.
+  await db.execute(sql`DELETE FROM otp_failures
+    WHERE window_started_at <= now() - ${OTP_FAILURE_WINDOW_HOURS} * interval '1 hour'`);
   return deleted.length;
 }
 
@@ -200,13 +204,36 @@ export async function markOtpUsedIfUnused(db: Db, otpId: number): Promise<boolea
 // locked until the window ends, whatever code is pending. NIST SP 800-63B 5.2.2 asks for a per-account limit on
 // consecutive failures; 10 a day keeps a typo-prone person well inside it and cuts the guess budget 60-fold.
 // Subjects: `u:<users.id>` for app accounts, `k:<keycloak id>` for Keycloak-only recovery (no address is stored).
+//
+// Recovery is the one unauthenticated purpose: anyone who knows an address can have a code issued and guess. Counted
+// per account alone, 10 wrong guesses from a stranger locked the owner out of recovery every day. For `recovery` the
+// cap is therefore counted per (account, requester), where the requester is a keyed hash of the client network
+// (auth/otp-requester.ts); the subject of that row is `<account subject>|r:<hash>`. The account row keeps the total
+// across requesters, and past OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY a requester that already failed
+// OTP_RECOVERY_REQUESTER_FAILURES_UNDER_ATTACK times is locked too, so spreading the guesses over many networks buys
+// far fewer of them. A clean network (the owner's, usually) always keeps its first guesses.
 // ---------------------------------------------------------------------------
 
 export const OTP_MAX_FAILURES_PER_DAY = 10;
 export const OTP_FAILURE_WINDOW_HOURS = 24;
+/** Recovery failures on one account, all requesters together, past which a requester's allowance shrinks. */
+export const OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY = 50;
+/** A requester's allowance while its account is past OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY. */
+export const OTP_RECOVERY_REQUESTER_FAILURES_UNDER_ATTACK = 3;
 
 export const otpSubjectForUser = (userId: number): string => `u:${userId}`;
 export const otpSubjectForKeycloak = (keycloakId: string): string => `k:${keycloakId}`;
+/** The row of one requester (a keyed hash of its network) on one account; erased with the account by prefix. */
+export const otpRequesterSubject = (subject: string, requester: string): string => `${subject}|r:${requester}`;
+
+/** Failed guesses of `subject` for `purpose` in its current window (0 when none, or the window is over). */
+export async function otpFailuresInWindow(db: Db, subject: string, purpose: OtpPurpose): Promise<number> {
+  const { rows } = await db.execute<{ failures: number }>(sql`
+    SELECT CASE WHEN window_started_at > now() - ${OTP_FAILURE_WINDOW_HOURS} * interval '1 hour'
+                THEN failures ELSE 0 END AS failures
+      FROM otp_failures WHERE subject = ${subject} AND purpose = ${purpose}`);
+  return Number(rows[0]?.failures ?? 0);
+}
 
 /** True while `subject` has used up its failed guesses for `purpose` in the current window. */
 export async function isOtpLocked(db: Db, subject: string, purpose: OtpPurpose): Promise<boolean> {

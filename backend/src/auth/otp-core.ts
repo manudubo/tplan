@@ -9,6 +9,10 @@ import {
   markOtpUsed,
   markOtpUsedIfUnused,
   OTP_MAX_FAILURES_PER_DAY,
+  OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY,
+  OTP_RECOVERY_REQUESTER_FAILURES_UNDER_ATTACK,
+  otpFailuresInWindow,
+  otpRequesterSubject,
   otpSubjectForUser,
   recordOtpFailure,
   type OtpPurpose,
@@ -84,14 +88,21 @@ export async function checkOtp(
   userId: number,
   purpose: OtpPurpose,
   code: string,
+  /** Recovery only (unauthenticated): who is guessing (auth/otp-requester.ts), so a stranger cannot lock the owner out. */
+  requester?: string,
 ): Promise<OtpCheck> {
   const otp = await getLatestUnexpiredOtp(db, userId, purpose);
   if (!otp) return { status: 'not_found' };
 
-  // AU-02: the account used up its failed guesses for this purpose in the last 24 hours. The pending code
-  // is burned too, so the answer is the same one a code with no guesses left gets.
   const subject = otpSubjectForUser(userId);
-  if (await isOtpLocked(db, subject, purpose)) {
+  if (requester !== undefined) {
+    // AU-02 for recovery: THIS requester used up its failed guesses on the account. Refused before an attempt is
+    // reserved, and the pending code is left alone: failures recorded before it was issued, by someone who may not
+    // be the owner, never spend it. The answer is the same one a code with no guesses left gets.
+    if (await isRecoveryLocked(db, subject, requester)) return { status: 'max_attempts' };
+  } else if (await isOtpLocked(db, subject, purpose)) {
+    // AU-02: the account used up its failed guesses for this purpose in the last 24 hours (the caller is the signed-in
+    // owner). The pending code is burned too, so the answer is the same one a code with no guesses left gets.
     await markOtpUsed(db, otp.id);
     return { status: 'max_attempts' };
   }
@@ -102,12 +113,34 @@ export async function checkOtp(
   }
 
   if (!(await timingSafeCompare(code, otp.code_hash, env.OTP_SECRET))) {
-    await noteOtpFailure(db, subject, purpose);
+    if (requester !== undefined) await noteRecoveryFailure(db, subject, requester);
+    else await noteOtpFailure(db, subject, purpose);
     return { status: 'invalid' };
   }
 
   if (!(await markOtpUsedIfUnused(db, otp.id))) return { status: 'not_found' };
   return { status: 'ok', otpId: otp.id };
+}
+
+/**
+ * AU-02 for the unauthenticated recovery purpose: true while `requester` may not guess on the account `subject`.
+ * Locked at OTP_MAX_FAILURES_PER_DAY failures of its own, or at OTP_RECOVERY_REQUESTER_FAILURES_UNDER_ATTACK once the
+ * account as a whole (every requester) is past OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY. A requester with fewer failures
+ * than that is never locked, whatever others did: that is what keeps the owner able to recover.
+ */
+export async function isRecoveryLocked(db: Db, subject: string, requester: string): Promise<boolean> {
+  const own = await otpFailuresInWindow(db, otpRequesterSubject(subject, requester), 'recovery');
+  if (own >= OTP_MAX_FAILURES_PER_DAY) return true;
+  if (own < OTP_RECOVERY_REQUESTER_FAILURES_UNDER_ATTACK) return false;
+  return (await otpFailuresInWindow(db, subject, 'recovery')) >= OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY;
+}
+
+/** Count a failed recovery guess for the requester and for the account total (no address, no code in the log). */
+export async function noteRecoveryFailure(db: Db, subject: string, requester: string): Promise<void> {
+  const own = await recordOtpFailure(db, otpRequesterSubject(subject, requester), 'recovery');
+  const total = await recordOtpFailure(db, subject, 'recovery');
+  if (own === OTP_MAX_FAILURES_PER_DAY) log.warn('otp.daily_cap_reached', { purpose: 'recovery', kind: subject.slice(0, 1), scope: 'requester' });
+  if (total === OTP_RECOVERY_ACCOUNT_FAILURES_PER_DAY) log.warn('otp.daily_cap_reached', { purpose: 'recovery', kind: subject.slice(0, 1), scope: 'account' });
 }
 
 /** Count a failed guess; log once when the account reaches the daily cap (no address, no code). */
