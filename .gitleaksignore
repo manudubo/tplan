@@ -14,6 +14,10 @@ d35371a500b6aaad81825d6e6abed32dcdb56b1d:.planning/phases/08-demo-trip-seed-a-pu
 d35371a500b6aaad81825d6e6abed32dcdb56b1d:.planning/phases/08-demo-trip-seed-a-public-demo-trip-in-the-database-add-view-d/08-01-PLAN.md:generic-api-key:148
 f9542984e041838350fc23a7740621ff46a183e4:backend/src/auth/keycloak.test.ts:generic-api-key:76
 
+# --- Fake Gemini key in a test that matched the real key format (gcp-api-key). Fake, never valid; the value was shortened
+# --- in a later commit and frontend/tests/fake-provider-keys.test.ts keeps it from coming back.
+b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
+
 # --- Historical: japan-trip-worker local KC client secret in docs (rotation required, see triage doc) ---
 44af50a97804769a367095bdcbc8e1f72845337d:.planning/phases/13-security-audit-documentation/13-03-PLAN.md:generic-api-key:81
 b2b4f6dd425a1ef7e6599127a1615033599193ad:.planning/phases/07-passkey-login-wire-browser-passkey-keycloak-flow-as-default-/07-08-SUMMARY.md:generic-api-key:38
