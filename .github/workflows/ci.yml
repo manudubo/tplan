@@ -62,7 +62,7 @@ jobs:
           for tool in shellcheck docker; do
             command -v "$tool" > /dev/null || { echo "::error::$tool is missing on this runner (see docs/SELF-HOSTED-RUNNER.md)"; exit 1; }
           done
-      - run: shellcheck terraform/keycloak/import.sh terraform/keycloak/tests/import.test.sh scripts/ci/*.sh
+      - run: shellcheck terraform/keycloak/import.sh terraform/keycloak/tests/import.test.sh scripts/ci/*.sh scripts/verify/*.sh
       - run: bash terraform/keycloak/tests/import.test.sh
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
@@ -115,6 +115,10 @@ jobs:
       - run: node --test scripts/qa/*.test.mjs
       # Repository agents (audit 2026-12-12, annex 13): PR reviewer schema and comment, deps update guard and opener.
       - run: node --test scripts/agents/*.test.mjs
+      # Local verification kit (docs/verification/README.md): only local targets, dry run by default, tampered tokens and
+      # the fuzzed OpenAPI copy. Stub tools and a fake server on 127.0.0.1; nothing is scanned here.
+      - run: bash scripts/verify/local-verify.test.sh
+      - run: node --test scripts/verify/*.test.mjs
 
   typecheck-frontend:
     runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
