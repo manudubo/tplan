@@ -30,6 +30,7 @@ import { readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
+import { stepUpLoginOptions } from '@/modules/stepUpFlag';
 import {
   accountDeletedUrl,
   isFreshSignIn,
@@ -200,7 +201,7 @@ function changePassword(): void {
 /** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
 function startDeleteReauth(): Promise<void> {
   rememberDeleteReauth();
-  return reauthenticate(appPageUrl('profile.html'));
+  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions());
 }
 
 // The dialogs load on first use: most visits to the profile never open them (bundle budget).

@@ -79,6 +79,7 @@ export const es: CatalogOf<typeof en> = {
   'accountDelete.confirm.submit': 'Eliminar mi cuenta definitivamente',
   'accountDelete.confirm.signInAgain': 'Volver a iniciar sesión',
   'accountDelete.failure.reauth': 'Tu inicio de sesión es demasiado viejo para eliminar una cuenta. No se eliminó nada. Volvé a iniciar sesión para continuar.',
+  'accountDelete.failure.stepup': 'Para eliminar una cuenta tenés que iniciar sesión con tu passkey. No se eliminó nada. Volvé a iniciar sesión con tu passkey para continuar.',
   'accountDelete.failure.mismatch': 'Esa no es la dirección de esta cuenta. No se eliminó nada.',
   'accountDelete.failure.rate': 'Demasiados intentos. No se eliminó nada. Esperá una hora y probá de nuevo.',
   'accountDelete.failure.unavailable':

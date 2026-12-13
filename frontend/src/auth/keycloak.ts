@@ -1026,7 +1026,7 @@ export async function register(target?: string, options: { probe?: boolean } = {
  * OIDC `prompt=login` with `max_age=0`, so an existing SSO session is not enough. Used before an
  * irreversible action (account deletion); the backend checks the token's auth_time.
  */
-export async function reauthenticate(target?: string): Promise<void> {
+export async function reauthenticate(target?: string, options: { acrValues?: string } = {}): Promise<void> {
   const kc = await wiredInstance();
   const loginHint = reauthLoginHint(kc.tokenParsed?.['email']);
   await kc.login({
@@ -1034,6 +1034,8 @@ export async function reauthenticate(target?: string): Promise<void> {
     scope: 'openid profile email',
     prompt: 'login',
     maxAge: 0,
+    // ACR step-up (modules/stepUpFlag.ts): only the account deletion passes it, and only with VITE_STEPUP_ACR on.
+    ...(options.acrValues ? { acrValues: options.acrValues } : {}),
     ...uiLocaleOption(),
     // The person is already known: Keycloak's username step comes pre-filled (one less field to type before the passkey).
     ...(loginHint ? { loginHint } : {}),

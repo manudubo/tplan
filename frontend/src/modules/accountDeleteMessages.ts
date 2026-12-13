@@ -5,9 +5,11 @@
  */
 import { ApiError } from '@/api/client';
 import { lazyMessages, type MessageKey } from '@/i18n';
+import { isStepUpAcrEnabled } from '@/modules/stepUpFlag';
 
 export type DeleteFailure =
   | 'reauth'
+  | 'stepup'
   | 'mismatch'
   | 'rate'
   | 'unavailable'
@@ -16,10 +18,12 @@ export type DeleteFailure =
   | 'network'
   | 'other';
 
-export function classifyDeleteFailure(err: unknown): DeleteFailure {
+export function classifyDeleteFailure(err: unknown, stepUp: boolean = isStepUpAcrEnabled()): DeleteFailure {
   if (!(err instanceof ApiError)) return 'network';
   if (err.status === 401) return 'session';
   if (err.status === 403 && err.code === 'reauth_required') return 'reauth';
+  // Only with VITE_STEPUP_ACR: the server wants a passkey sign-in (acr 2), offered like the reauth.
+  if (stepUp && err.status === 403 && err.code === 'step_up_required') return 'stepup';
   if (err.status === 422) return 'mismatch';
   if (err.status === 429) return 'rate';
   if (err.status === 503) return 'unavailable';
@@ -29,6 +33,7 @@ export function classifyDeleteFailure(err: unknown): DeleteFailure {
 
 const DELETE_KEYS = {
   reauth: 'accountDelete.failure.reauth',
+  stepup: 'accountDelete.failure.stepup',
   mismatch: 'accountDelete.failure.mismatch',
   rate: 'accountDelete.failure.rate',
   unavailable: 'accountDelete.failure.unavailable',
