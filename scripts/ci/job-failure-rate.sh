@@ -55,7 +55,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[[ "$RUNS" =~ ^[0-9]+$ ]] && [ "$RUNS" -ge 1 ] && [ "$RUNS" -le 1000 ] || die "--runs must be a whole number from 1 to 1000 (got '$RUNS')"
+if ! { [[ "$RUNS" =~ ^[0-9]+$ ]] && [ "$RUNS" -ge 1 ] && [ "$RUNS" -le 1000 ]; }; then
+  die "--runs must be a whole number from 1 to 1000 (got '$RUNS')"
+fi
 case "$ATTEMPTS" in all|latest) ;; *) die "--attempts must be 'all' or 'latest' (got '$ATTEMPTS')" ;; esac
 [[ "$WORKFLOW" =~ ^[A-Za-z0-9._-]+$ ]] || die "--workflow must be a workflow file name such as keycloak-flow.yml"
 [[ -z "$BRANCH" || "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || die "--branch has characters a branch name does not need"
