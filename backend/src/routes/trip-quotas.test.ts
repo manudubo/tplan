@@ -107,3 +107,47 @@ describe('collaborators per trip (SV-03)', () => {
     expect(await n(`SELECT count(*)::int AS n FROM trip_collaborators WHERE trip_id = $1`, [s.trip.id])).toBe(COLLABORATOR_LIMITS.perTrip);
   });
 });
+
+describe('pending invitations per owner across all trips', () => {
+  it(`invitations sent at once from different trips for the owner's last free place (${COLLABORATOR_LIMITS.pendingPerOwner}): one row, the rest 409 pending_invitations`, async () => {
+    const s = await setup();
+    // All but one of the owner's places are taken by live pending invitations spread over other trips.
+    for (let i = 0; i < COLLABORATOR_LIMITS.pendingPerOwner - 1; i++) {
+      const other = await insertTrip(s.owner.id);
+      const u = await person(`pend${i}`);
+      await q(`INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() + interval '1 day')`, [other.id, u.id, s.owner.id]);
+    }
+    // Five fresh trips, one invitation each, all sent at once: each takes its own trip's lock, so only the owner-wide
+    // lock keeps them from all counting the same last place.
+    const fresh = await Promise.all([0, 1, 2, 3, 4].map(() => insertTrip(s.owner.id)));
+    for (let i = 0; i < 5; i++) await person(`race${i}`);
+    const answers = await Promise.all(fresh.map((t, i) =>
+      call('POST', `/api/trips/${t.id}/collaborators`, { sub: 'owner', body: { email: `race${i}@example.com`, role: 'viewer' } })));
+    expect(answers.map((a) => a.status).sort()).toEqual([202, 409, 409, 409, 409]);
+    for (const a of answers.filter((x) => x.status === 409)) {
+      expect(a.body).toMatchObject({ code: 'collaborator_limit', limit: 'pending_invitations', maximum: COLLABORATOR_LIMITS.pendingPerOwner });
+    }
+    expect(await n(`SELECT count(*)::int AS n FROM trip_collaborators WHERE invited_by = $1 AND status = 'pending'`, [s.owner.id]))
+      .toBe(COLLABORATOR_LIMITS.pendingPerOwner);
+  });
+
+  it('a Resend of an expired invitation on another trip cannot pass the owner ceiling either', async () => {
+    const s = await setup();
+    for (let i = 0; i < COLLABORATOR_LIMITS.pendingPerOwner - 1; i++) {
+      const other = await insertTrip(s.owner.id);
+      const u = await person(`pend${i}`);
+      await q(`INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() + interval '1 day')`, [other.id, u.id, s.owner.id]);
+    }
+    const expired: { trip: number; row: number }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const t = await insertTrip(s.owner.id);
+      const u = await person(`old${i}`);
+      const [row] = await q(`INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() - interval '1 day') RETURNING id`, [t.id, u.id, s.owner.id]);
+      expired.push({ trip: t.id, row: Number(row.id) });
+    }
+    const answers = await Promise.all(expired.map((e) => call('POST', `/api/trips/${e.trip}/collaborators/${e.row}/resend`, { sub: 'owner' })));
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409, 409, 409]);
+    expect(await n(`SELECT count(*)::int AS n FROM trip_collaborators WHERE invited_by = $1 AND status = 'pending' AND expires_at > now()`, [s.owner.id]))
+      .toBe(COLLABORATOR_LIMITS.pendingPerOwner);
+  });
+});

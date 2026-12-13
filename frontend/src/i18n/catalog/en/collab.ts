@@ -47,6 +47,8 @@ export const en = {
   'editor.collab.inviteSent': 'Invitation saved. If that person has an account, they will see it on their dashboard after signing in. If not, it waits 14 days and appears when they sign up with this address. We do not e-mail them: let them know yourself.',
   'editor.collab.errSelf': 'You cannot invite yourself. Enter the e-mail address of another person.',
   'editor.collab.err409': 'This trip, or your account, has reached its limit of people and pending invitations. Remove someone or wait for answers.',
+  'editor.collab.err409Trip': 'This trip has reached its limit of {max} people and pending invitations. Remove someone to invite another person.',
+  'editor.collab.err409Owner': 'You have {max} pending invitations across all your trips, the most you can have. Wait for answers or remove a pending invitation to send another.',
   'editor.collab.err422': 'Enter a valid e-mail address.',
   'editor.collab.err429': 'You have sent many invitations. Wait a while and try again.',
   'editor.collab.err403': 'Only the owner can invite people.',
