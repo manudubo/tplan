@@ -207,12 +207,35 @@ cuenta borra las corridas y propuestas de la persona. Las corridas no entran en 
 2. Poner `AI_AGENT_ENABLED=true` en el entorno del backend (en el server propio, en `deploy/selfhost/.env`; el compose
    lo pasa al contenedor con `false` por defecto). Nada en el repo lo prende.
 3. Probar una corrida por proveedor con una clave propia.
-4. Construir la pantalla de revisión (no hecha): mostrar la propuesta como diff, mandar la clave sólo en esa
-   corrida (`runPlannerAgent` y `acceptAgentProposal` en `frontend/src/api/client.ts` ya existen y nadie los usa).
+4. Abrir un viaje en el editor: aparece "Pedir a la IA" en las herramientas (ver "Pantalla del editor").
+
+## Pantalla del editor (ronda 3, ítem 2)
+
+- **Cuándo aparece.** El editor pregunta `GET /api/agent/status` una vez por pestaña y cuenta
+  (`pages/trip-edit/agent/availability.ts`). Con 200 muestra el botón; con 404 (flag apagado) no, y lo recuerda en
+  `sessionStorage` (`tplan.agentStatus`, sólo true o false, se borra al cerrar sesión). Una falla de red, 401, 403 o 5xx
+  no se recuerda. No hay flag propio del frontend: el del servidor alcanza y evita dos llaves para lo mismo. Un lector
+  no ve el botón (podría correr el agente pero no aplicar lo que propone).
+- **La clave.** La misma del planner del navegador: la memoria de la pestaña (`modules/ai/keyStore.ts`) o, si la persona
+  eligió recordarla en ese diálogo, la del dispositivo (sólo se lee). La pantalla no la guarda en ningún lugar nuevo: va
+  en `X-AI-Key` de la corrida y vuelve a la memoria de la pestaña. Antes de mandar se revisa su forma (sin espacios, 8 a
+  512 caracteres) y el largo del pedido.
+- **La propuesta.** Cada corrida muestra lo que dijo la IA, cada cambio en palabras con los nombres del viaje
+  ("Mover «Kinkaku-ji» de mar, 24 feb en Kyoto a mié, 25 feb en Kyoto", `agent/describe.ts`), los motivos y el estado
+  en palabras. Un lugar o día que ya no está se nombra así y se tacha. Todo el texto del modelo y de las notas va con
+  `textContent`, nunca como HTML.
+- **Aplicar.** Manda primero los cambios que el editor tiene en cola, después `POST .../accept`, y recarga el viaje desde
+  el servidor; cierra la hoja. Si el viaje cambió (409/412 `stale_trip`) la propuesta queda cerrada con el motivo y el
+  viaje se recarga. La aceptación es de la propuesta entera, como en el servidor (todo o nada).
+- **Descartar.** No llama a nada: la API no tiene "rechazar" y la propuesta vence sola a las 24 h. Sólo queda marcada en la
+  hoja. Agregar un estado `rejected` necesitaría migración (el CHECK de `agent_proposals.status`); no vale la pena hoy.
+- **Historia.** Las corridas de la página quedan en memoria, por viaje, mientras la página está abierta.
+- **Cerrar mientras corre** corta la espera (la respuesta no se muestra); el viaje no cambia.
+- Pruebas: `frontend/tests/trip-edit-agent-*.test.ts`, `agent-availability.test.ts`; E2E `tests/e2e/trip-edit-agent.spec.ts`
+  y el caso "ask AI (proposal)" de `layoutDialogs.ts`, escritos y sin correr.
 
 ## Próximos pasos (no hechos)
 
-- La pantalla de revisión y aceptación en el frontend, detrás de su propio flag.
 - Evals en vivo semanales con un secreto en un environment protegido (anexo (e)).
 - Presupuesto en tokens por persona (hoy hay tope de corridas por día y de tokens por llamada; el gasto es de la
   clave de la persona).
