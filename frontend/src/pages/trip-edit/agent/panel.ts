@@ -324,18 +324,28 @@ export function openAgentSheet(deps: AgentPanelDeps): SheetHandle {
     try {
       await deps.settle();
       await deps.accept(entry.proposal.id);
-      entry.state = 'accepted';
-      entry.message = t('editor.agent.applied');
-      await deps.reload();
-      announce(t('editor.agent.announceApplied'));
-      sheet.close();
     } catch (err) {
       const failure = acceptFailure(err);
       entry.state = failure.state;
       entry.message = failure.text;
       if (failure.reload) await deps.reload().catch(() => undefined);
       if (!closed) render();
+      return;
     }
+    // Once accept answered, the changes are saved: a failed reload only means the editor shows the old trip, so it gets
+    // its own message and never brings Apply back (a second Apply would answer "already applied").
+    entry.state = 'accepted';
+    entry.message = t('editor.agent.applied');
+    try {
+      await deps.reload();
+    } catch {
+      entry.message = t('editor.agent.appliedReloadFailed');
+      announce(t('editor.agent.appliedReloadFailed'));
+      if (!closed) render();
+      return;
+    }
+    announce(t('editor.agent.announceApplied'));
+    sheet.close();
   }
 
   render();

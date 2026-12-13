@@ -600,6 +600,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.agent.reject': 'Descartar',
   'editor.agent.applying': 'Aplicando…',
   'editor.agent.applied': 'Aplicada. El viaje se volvió a cargar.',
+  'editor.agent.appliedReloadFailed': 'Se aplicó y quedó guardada, pero no se pudo volver a cargar el viaje. Actualizá la página para ver los cambios.',
   'editor.agent.rejected': 'Descartada. No cambió nada.',
   'editor.agent.stale': 'El viaje cambió desde esta propuesta, así que no se aplicó nada. Pedí otra vez.',
   'editor.agent.expired': 'Esta propuesta venció (duran 24 horas). Pedí otra vez.',

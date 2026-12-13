@@ -166,6 +166,25 @@ describe('the proposal', () => {
     expect(document.querySelector('.jp-sheet')).toBeNull();
   });
 
+  it('a reload that fails after a saved Apply says it was saved, keeps the proposal applied and offers no second Apply', async () => {
+    const d = deps({ reload: vi.fn(async () => { throw new Error('offline'); }) });
+    await ask(d);
+    $<HTMLButtonElement>('.te-agent-accept').click();
+    await flush();
+    await flush();
+    expect(d.accept).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.jp-sheet')).not.toBeNull();
+    expect($('.te-agent-state').textContent).toBe('Applied');
+    expect($('.te-agent-message').textContent).toBe('Applied and saved, but the trip could not be reloaded. Refresh the page to see the changes.');
+    expect(document.querySelector('.te-agent-accept')).toBeNull();
+    expect(document.querySelector('.te-agent-reject')).toBeNull();
+  });
+
+  it('the saved-but-not-reloaded message exists in Spanish too', async () => {
+    const { es } = await import('@/i18n/catalog/es/editor');
+    expect((es as Record<string, unknown>)['editor.agent.appliedReloadFailed']).toMatch(/guardada.*Actualizá la página/);
+  });
+
   it('a stale proposal is closed with the reason, the trip reloads, and Apply is gone', async () => {
     const d = deps({ accept: vi.fn(async () => { throw new ApiError(409, 'stale_trip'); }) });
     await ask(d);
