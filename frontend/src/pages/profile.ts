@@ -31,6 +31,7 @@ import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBack
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
 import { stepUpLoginOptions } from '@/modules/stepUpFlag';
+import { isPasskeySignalEnabled } from '@/modules/passkeySignalFlag';
 import {
   accountDeletedUrl,
   isFreshSignIn,
@@ -130,6 +131,15 @@ function showLastingStatus(id: string, message: string): void {
   el.removeAttribute('hidden');
 }
 
+/** Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (never awaited, never shown). */
+function signalPasskeyDetails(count: number): void {
+  const info = getUserInfo();
+  if (!info) return;
+  void import('@/modules/passkeySignal')
+    .then((m) => m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL))
+    .catch(() => {});
+}
+
 async function loadPasskeys(): Promise<void> {
   const list = document.getElementById('passkey-list');
   if (!list) return;
@@ -137,6 +147,7 @@ async function loadPasskeys(): Promise<void> {
   try {
     const credentials = await fetchPasskeys();
     listedPasskeyIds = credentials.map((c) => c.id);
+    if (isPasskeySignalEnabled() && credentials.length > 0) signalPasskeyDetails(credentials.length);
 
     // SEC-09: labels are user-controlled — rendered via textContent only.
     renderPasskeyList(list, credentials, (id) => { void openDeleteConfirm(id); });
