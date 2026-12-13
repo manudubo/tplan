@@ -19,7 +19,7 @@
 import { ApiError, getCityFeed } from '@/api/client';
 import { isAuthenticated } from '@/auth/keycloak';
 import { formatDate } from './utils';
-import { t } from '@/i18n';
+import { locale as appLocale, t } from '@/i18n';
 import { classifyFailure, focusFailure, renderFailure } from './failure';
 
 export type FeedKind = 'news' | 'events';
@@ -92,8 +92,11 @@ export function parseFeedPayload(payload: unknown): FeedItem[] | null {
   return out;
 }
 
-/** Language to ask the endpoint for: the browser's, when supported. */
-export function feedLanguage(preferred: string | undefined = typeof navigator === 'undefined' ? undefined : navigator.language): string {
+/**
+ * Language to ask the endpoint for: the app's (FM1-24), never the browser's, so a Spanish page with an English browser
+ * gets Spanish news, like the rest of the page. Unsupported tags fall back to English.
+ */
+export function feedLanguage(preferred: string | undefined = appLocale()): string {
   const base = (preferred ?? '').toLowerCase().split('-')[0] ?? '';
   return LANGS.includes(base) ? base : 'en';
 }

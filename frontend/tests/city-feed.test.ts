@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError } from '@/api/client';
+import { setLocale } from '@/i18n/locale';
 import {
   FEED_CACHE_MS,
   FEED_TIMEOUT_MS,
@@ -90,6 +91,16 @@ describe('parseFeedPayload', () => {
 describe('feedLanguage', () => {
   it.each([['es-AR', 'es'], ['ja', 'ja'], ['EN-gb', 'en'], ['zh-CN', 'en'], ['', 'en'], [undefined, 'en']])('%s -> %s', (l, out) => {
     expect(feedLanguage(l)).toBe(out);
+  });
+  it('without an argument follows the app\'s language, not the browser\'s (FM1-24)', () => {
+    Object.defineProperty(window.navigator, 'language', { configurable: true, get: () => 'en-US' });
+    setLocale('es');
+    try {
+      expect(feedLanguage()).toBe('es');
+    } finally {
+      setLocale('en');
+    }
+    expect(feedLanguage()).toBe('en');
   });
 });
 
