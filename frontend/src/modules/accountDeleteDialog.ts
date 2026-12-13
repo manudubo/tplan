@@ -290,7 +290,7 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
   const showFailure = (kind: DeleteFailure): void => {
     s.error.textContent = DELETE_MESSAGES[kind];
     s.actions.querySelector('#delete-account-reauth')?.remove();
-    if (kind === 'reauth') {
+    if (kind === 'reauth' || kind === 'stepup') {
       const again = button('delete-account-reauth', t('accountDelete.confirm.signInAgain'), 'btn-primary');
       again.addEventListener('click', () => {
         again.disabled = true;
