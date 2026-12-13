@@ -76,7 +76,7 @@ const wait = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 beforeEach(() => {
   document.body.innerHTML = BODY;
-  window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=1#route');
+  window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=1#route');
 });
 afterEach(() => { document.body.innerHTML = ''; });
 

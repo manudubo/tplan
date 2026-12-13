@@ -385,7 +385,7 @@ jr() { out="$(env PATH="$WORK/jcbin:$PATH" JR_LOG="$WORK/jr.log" JIT_CONFIG_OUT=
 : > "$WORK/jr.log"
 jr "$JR" --once
 expect_eq "jit-runner --once (dry run): exits 0" 0 "$rc"
-expect_has "  asks GitHub for a JIT config of this repository only" "/repos/manudubo/PruebaMapJapan/actions/runners/generate-jitconfig" "$(cat "$WORK/jr.log")"
+expect_has "  asks GitHub for a JIT config of this repository only" "/repos/manudubo/tplan/actions/runners/generate-jitconfig" "$(cat "$WORK/jr.log")"
 expect_has "  with the runner's labels and group" 'BODY {"name": "eph-' "$(cat "$WORK/jr.log")"
 expect_has "  (labels)" '"labels": ["travelmap-ci"]' "$(cat "$WORK/jr.log")"
 expect_has "  the token goes in a header file" "Authorization: Bearer <redacted-but-present>" "$(cat "$WORK/jr.log")"

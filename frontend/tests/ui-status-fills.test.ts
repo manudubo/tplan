@@ -101,7 +101,7 @@ describe('search results paint the day colour with its ink', () => {
   });
 
   it('every coloured icon gets the palette pair (fill and --marker-fg) from markerColors', async () => {
-    window.history.pushState({}, '', '/PruebaMapJapan/kyoto.html');
+    window.history.pushState({}, '', '/tplan/kyoto.html');
     await import('@/components/SearchBar');
     const bar = document.createElement('search-bar') as HTMLElement & { activate(): Promise<void> };
     document.body.appendChild(bar);

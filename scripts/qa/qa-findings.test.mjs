@@ -76,7 +76,7 @@ test('the publish plan re-validates, skips titles that match an open issue and r
 });
 
 test('targets are names, not URLs (AI-02)', () => {
-  assert.equal(resolveTarget('pages'), 'https://manudubo.github.io/PruebaMapJapan/');
+  assert.equal(resolveTarget('pages'), 'https://manudubo.github.io/tplan/');
   assert.equal(resolveTarget('https://evil.example/'), null);
   assert.equal(resolveTarget('__proto__'), null);
 });

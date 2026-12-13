@@ -36,7 +36,7 @@ describe('AGENTS.md', () => {
   });
 
   it('gives the local ports the config files use', () => {
-    expect(agents).toContain('http://localhost:5173/PruebaMapJapan/');
+    expect(agents).toContain('http://localhost:5173/tplan/');
     expect(read('frontend/vite.config.ts')).toMatch(/port: 5173/);
     expect(agents).toContain('http://localhost:8787/api');
     expect(read('backend/src/dev.ts')).toMatch(/\|\| 8787/);

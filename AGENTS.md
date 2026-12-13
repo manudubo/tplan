@@ -33,7 +33,7 @@ with an AI assistant (bring-your-own key). A multi-page PWA (Vite, TypeScript, n
 Node with Postgres. The Japan 2026 pages (`frontend/tokyo.html` and the other city pages) are the original demo and
 still ship; their data lives in `frontend/src/data/itinerary.ts`, not where user trips live.
 Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOSTING.md`); GitHub Pages at
-`/PruebaMapJapan/` is the fallback for the frontend.
+`/tplan/` is the fallback for the frontend.
 
 ## Repo map
 | Path | What |
@@ -85,7 +85,7 @@ commit is small and says why (Conventional Commits, Spanish or English like `git
 ## Local ports
 | Service | URL |
 |---|---|
-| Frontend (dev and preview) | http://localhost:5173/PruebaMapJapan/ |
+| Frontend (dev and preview) | http://localhost:5173/tplan/ |
 | Backend API | http://localhost:8787/api |
 | Keycloak (dev, `npm run dev`) | http://localhost:8080 |
 | Keycloak (real-stack E2E, `scripts/ci/local-real-stack.sh`) | http://localhost:8280 |
@@ -97,7 +97,7 @@ Strict mode, `noUnusedLocals`, `noUnusedParameters`; `tsc` only type-checks (Vit
 - Self-hosted: `deploy/selfhost/scripts/deploy.sh` on the owner's server. The deployed commit shows in `status.sh` and `/version.json`.
 - CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`). With the repo variable `MAIN_BUILD_ON_GITHUB=true`, `main` also builds on GitHub and the host only deploys images by digest (`docs/security/ops-03-runners-efimeros.md`, off until the owner flips it).
 - Repository agents (PR reviewer, deps updater): `.github/workflows/agent-*.yml`, off until the owner sets their variables (`docs/design/agentes-repo.md`).
-- The default base path stays `/PruebaMapJapan/` (`frontend/build/basePath.ts`) until the repo rename; `VITE_BASE=/` only for the self-hosted frontend.
+- The default base path is `/tplan/` (`frontend/build/basePath.ts`), the GitHub Pages path of the renamed repo; `VITE_BASE=/` only for the self-hosted frontend.
 - Node 22 or newer (`engines` in `frontend/package.json`).
 
 ## External services without keys

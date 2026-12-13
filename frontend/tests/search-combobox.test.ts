@@ -25,7 +25,7 @@ const active = (): HTMLElement | null => {
 };
 
 async function mount(page = 'kyoto.html'): Promise<void> {
-  window.history.pushState({}, '', `/PruebaMapJapan/${page}`);
+  window.history.pushState({}, '', `/tplan/${page}`);
   await import('@/components/SearchBar');
   bar = document.createElement('search-bar') as Bar;
   document.body.appendChild(bar);
