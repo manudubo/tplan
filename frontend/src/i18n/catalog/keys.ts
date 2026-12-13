@@ -22,6 +22,7 @@ import type { en as reorder } from './en/reorder';
 import type { en as hints } from './en/hints';
 import type { en as mapsheet } from './en/mapsheet';
 import type { en as tripDocs } from './en/tripDocs';
+import type { en as palette } from './en/palette';
 
 export type English = typeof core &
   typeof trips &
@@ -45,4 +46,5 @@ export type English = typeof core &
   typeof reorder &
   typeof hints &
   typeof mapsheet &
-  typeof tripDocs;
+  typeof tripDocs &
+  typeof palette;

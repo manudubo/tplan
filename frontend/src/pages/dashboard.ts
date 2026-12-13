@@ -18,6 +18,7 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
+import { mountCommandPalette } from '@/modules/commandPalette/launcher';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { getUserInfo, getTokenParsed, login, getToken, keycloak, loginRedirectUri } from '@/auth/keycloak';
 import {
@@ -990,6 +991,15 @@ async function loadAuthenticated(): Promise<void> {
     newTripBtn.removeAttribute('hidden');
     newTripBtn.addEventListener('click', openCreateForm);
   }
+  // The command palette's "New trip" from another page lands here with ?new=1: open the form once, then drop the flag
+  // so a reload or Back does not open it again.
+  const wantsCreate = new URLSearchParams(window.location.search).get('new') === '1';
+  if (wantsCreate) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('new');
+    window.history.replaceState(window.history.state, '', url.toString());
+    openCreateForm();
+  }
 
   webauthnCapable = typeof PublicKeyCredential !== 'undefined';
   const info = getUserInfo();
@@ -1089,6 +1099,7 @@ function init(): void {
   }, { signal: life.signal });
   initI18n();
   initTheme();
+  mountCommandPalette();
   initOfflineBanner();
   installGlobalErrorHandler();
 

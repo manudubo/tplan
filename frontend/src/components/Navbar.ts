@@ -473,6 +473,8 @@ class TravelNav extends HTMLElement {
           <button class="theme-toggle" type="button" aria-label="${t('nav.toggleTheme')}">${this.getThemeIcon(theme)}<span class="sr-label">${theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span></button>
         </div>
       </nav>`;
+    // Told to the page's own add-ons (the command palette's button, modules/commandPalette/launcher.ts): a render replaces the shadow tree.
+    this.dispatchEvent(new Event('nav-render', { bubbles: true }));
   }
 
   private renderNavLinks(currentPage: string): string {

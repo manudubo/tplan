@@ -81,6 +81,7 @@ async function snapshot(page: Page): Promise<Snapshot> {
         else if (el.matches('.nav-auth-signup')) fn = 'signup';
         else if (el.matches('.nav-auth-logout')) fn = 'signout';
         else if (el.matches('.theme-toggle')) fn = 'theme';
+        else if (el.matches('.palette-trigger')) fn = 'palette';
         else if (el.matches('input.search-input')) fn = 'search';
         else if (el.matches('.clear-btn, .close-btn')) fn = 'search-sheet';
         header.push({ fn, name: nameOf(el), href });

@@ -36,6 +36,7 @@ import '@/components/SearchBar';
 // cards and activity list do not wait for ~60 KB of map code.
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
+import { mountCommandPalette, setTripPaletteContext } from '@/modules/commandPalette/launcher';
 import { runViewTransition } from '@/modules/motion';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
@@ -1576,6 +1577,14 @@ async function loadTrip(userRetry = false): Promise<void> {
   }
 }
 
+/** The command palette's "Go to <stop>" commands: the overview and each stop of the trip that is open (modules/commandPalette). */
+function offerPaletteJumps(): void {
+  setTripPaletteContext({
+    targets: stops.length > 0 ? [{ label: '', index: null }, ...stops.map((s) => ({ label: s.label, index: s.index }))] : [],
+    go: navigate,
+  });
+}
+
 function onLoaded(loaded: ApiTrip): void {
   trip = loaded;
   printDoc?.refresh();
@@ -1584,6 +1593,7 @@ function onLoaded(loaded: ApiTrip): void {
   setLoading(false);
   clearProblem();
   renderTodaySection(loaded);
+  offerPaletteJumps();
 
   if (mode === 'public') {
     // Do NOT call navbar.setDestinations() here — its links use tripId= which would be broken
@@ -1822,6 +1832,7 @@ export function teardownTripPage(): void {
   clearTimeout(slowTimer);
   clearTimeout(slowCopyTimer);
   trip = null; // redrawToday and the other late callbacks check it first
+  setTripPaletteContext(null);
   destinations = [];
   stops = [];
   teardownMaps(); // maps, countdown, weather, feed and the day-filter observer
@@ -1874,6 +1885,7 @@ function init(): void {
   initI18n();
   printDoc = mountPrintDoc(() => trip);
   initTheme();
+  mountCommandPalette();
   initOfflineBanner();
   installGlobalErrorHandler();
   loadWidgetStyles();

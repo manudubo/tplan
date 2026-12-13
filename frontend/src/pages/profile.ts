@@ -8,6 +8,7 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
+import { mountCommandPalette } from '@/modules/commandPalette/launcher';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import {
   getUserInfo,
@@ -388,6 +389,7 @@ function showLastGuard(ui: DeleteUi): void {
 function init(): void {
   initI18n();
   initTheme();
+  mountCommandPalette();
   initOfflineBanner();
   installGlobalErrorHandler();
 

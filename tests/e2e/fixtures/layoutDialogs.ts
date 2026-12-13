@@ -153,6 +153,16 @@ export const DIALOGS: DialogCase[] = [
     },
   },
   {
+    name: 'command palette (Ctrl+K)',
+    panel: '.jp-palette-panel',
+    open: async (page) => {
+      await dashboardWithCard(page);
+      await page.keyboard.press('Control+k');
+      await expect(page.locator('.jp-palette__input')).toBeFocused();
+      await expect(page.getByRole('option').first()).toBeVisible();
+    },
+  },
+  {
     name: 'create trip with errors',
     panel: '#create-trip-overlay .jp-sheet__panel',
     open: async (page) => {

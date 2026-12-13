@@ -43,6 +43,8 @@ export const es: CatalogOf<typeof en> = {
   'theme.system': 'Sistema',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
+  'palette.trigger': 'Comandos',
+  'palette.triggerTitle': 'Abrir la paleta de comandos (Ctrl+K)',
   'nav.signIn': 'Iniciar sesión',
   'nav.signUp': 'Crear cuenta',
   'nav.signOut': 'Cerrar sesión',

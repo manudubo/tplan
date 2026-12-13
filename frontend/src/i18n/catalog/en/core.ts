@@ -46,6 +46,8 @@ export const en = {
   'theme.system': 'System',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
+  'palette.trigger': 'Commands',
+  'palette.triggerTitle': 'Open the command palette (Ctrl+K)',
   'nav.signIn': 'Sign in',
   'nav.signUp': 'Sign up',
   'nav.signOut': 'Sign out',

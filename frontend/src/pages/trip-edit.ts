@@ -14,6 +14,7 @@ import '@/styles/print-doc.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';
+import { mountCommandPalette } from '@/modules/commandPalette/launcher';
 import { initViewportKeyboard } from '@/modules/viewportKeyboard';
 import { isInAppBrowser } from '@/modules/inAppBrowser';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
@@ -54,6 +55,7 @@ export function initTripEdit(
 ): void {
   initI18n();
   initTheme();
+  mountCommandPalette();
   if (isInDocHandoffEnabled()) {
     // Coming back to the trip page swaps it in this document (modules/appRouter.ts); one router per document.
     void import('@/modules/handoffInstall').then((m) => { m.installHandoff(); });

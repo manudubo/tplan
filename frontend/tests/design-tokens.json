@@ -74,6 +74,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "palette.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "print-doc.css": {
     "fontSizes": 0,
     "zIndexes": 0,
