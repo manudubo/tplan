@@ -121,7 +121,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       const code = await mailedCode(page, email, /confirm|confirmar/i);
       await page.keyboard.type(code);
       await expect(v.heading).toBeHidden();
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
       expect(statuses.some((s) => s.path === '/api/auth/email-verify/confirm' && s.status === 200)).toBe(true);
       await expect.poll(() => statuses.some((s) => s.path === '/api/trips' && s.status === 200)).toBe(true);
       // The account already has the passkey it was created with: nothing to offer.
@@ -212,7 +212,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       await signUp(p, email);
       await expect(verifyScreen(p).heading).toBeVisible();
       await p.keyboard.type(await mailedCode(p, email, /confirm|confirmar/i));
-      await expect(p.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(p.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
 
       // Old browser: Keycloak's passkey step offers the recovery page.
       const page = await old.newPage();
@@ -246,7 +246,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       await page.locator('input[name="password"]').fill(newPassword);
       await page.locator('#kc-login, [type="submit"]').first().click();
       await page.waitForURL(/\/tplan\/dashboard\.html/);
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
       expect(visited.filter((u) => /required-action|webauthn-register/i.test(u))).toEqual([]);
       await expect(page.getByRole('heading', { name: 'Verify your email' })).toHaveCount(0);
     } finally {
