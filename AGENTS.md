@@ -77,6 +77,8 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | root | `node_modules/.bin/tsc -p tests` | Typecheck the E2E specs and fixtures (Playwright does not; CI runs it in the `e2e` job) |
 | root | `bash deploy/selfhost/tests/scripts.test.sh` | Tests of the self-hosting scripts |
 | root | `node --test tools/mcp-tplan/server.test.mjs` | Tests of the local MCP server |
+| root | `scripts/verify/local-verify.sh all` | Dry run of the local verification kit (E2E not yet run, ui-review shots, `terraform test`, Schemathesis, ZAP, tampered tokens); `--run` executes against the local stack only (`docs/verification/README.md`) |
+| root | `bash scripts/verify/local-verify.test.sh` | Tests of that kit (and `node --test scripts/verify/*.test.mjs`) |
 
 Definition of done: typecheck and tests of each touched workspace pass, a regression test fails without the fix, the
 commit is small and says why (Conventional Commits, Spanish or English like `git log`), and a UI change went through
