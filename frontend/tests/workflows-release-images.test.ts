@@ -92,6 +92,27 @@ describe('release-images.yml: built on GitHub, deployed by digest (OPS-01, OPS-0
     expect(JSON.stringify(wf.permissions)).not.toMatch(/id-token|attestations/);
   });
 
+  it('publishes the release pointer for hosts that pull, last, with one label per manifest key (pull model)', () => {
+    const steps = build.steps;
+    const at = steps.findIndex((s) => (s.run ?? '').includes('travelmap-release'));
+    expect(at).toBe(steps.length - 1);
+    const attestAt = steps.flatMap((s, i) => (s.uses?.startsWith('actions/attest-build-provenance@') ? [i] : []));
+    expect(attestAt.length).toBe(4);
+    expect(at).toBeGreaterThan(Math.max(...attestAt));
+    const run = steps[at]!.run!;
+    expect(run).toContain('name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/travelmap-release"');
+    expect(run).toContain('--tag "$name:main"');
+    expect(run).toContain('--provenance=false --sbom=false');
+    // The keys the host reads: the same in the workflow, pull-release.sh and deploy-release.sh's strict reader.
+    const keys = ['RELEASE_COMMIT', 'BACKEND_IMAGE', 'BACKEND_TOOLS_IMAGE', 'KEYCLOAK_IMAGE', 'PROXY_IMAGE', 'FRONTEND_BUILD_ARGS'];
+    expect([...run.matchAll(/--label "tplan\.release\.([A-Z_]+)=/g)].map((m) => m[1])).toEqual(keys);
+    const pull = read('deploy/selfhost/scripts/pull-release.sh');
+    expect(pull).toContain(`keys = [${keys.map((k) => `"${k}"`).join(', ')}]`);
+    expect(read('deploy/selfhost/scripts/deploy-release.sh')).toContain(`case "$key" in ${keys.join('|')}) ;;`);
+    // The same reference check as the host job before anything is published.
+    expect(run).toContain('travelmap-(backend|backend-tools|keycloak|proxy)@sha256:[0-9a-f]{64}$ ]]');
+  });
+
   it('the host job has no token, no checkout, no action, no install, no docker and no secret', () => {
     expect(deploy.permissions).toEqual({});
     expect(deploy.needs).toBe('build');

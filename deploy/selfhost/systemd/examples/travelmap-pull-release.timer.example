@@ -1,0 +1,13 @@
+# EXAMPLE ONLY, see travelmap-pull-release.service.example. Not installed by any script in this repo.
+# Every 5 minutes; a run that finds the release it deployed last does nothing.
+[Unit]
+Description=TravelMap check for a new release every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30
+Persistent=false
+
+[Install]
+WantedBy=timers.target

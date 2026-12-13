@@ -2602,6 +2602,138 @@ expect_eq "deploy-release attestation (selfhost): the proxy image is verified to
 base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
 expect_has ".env.example documents RELEASE_VERIFY_ATTESTATION (off)" "# RELEASE_VERIFY_ATTESTATION=false" "$(cat "$HERE/../.env.example")"
 
+# --- OPS-01/OPS-03 pull model: the host reads the release pointer from GHCR, no runner (pull-release.sh) -------
+PR="$SCRIPTS/pull-release.sh"
+REAL_GIT="$(command -v git)"
+mkdir -p "$WORK/pullbin" "$WORK/reg"
+cat > "$WORK/pullbin/curl" <<'EOF'
+#!/usr/bin/env bash
+# Fake GHCR: token, manifest (with its digest header) and config blob from $REG_DIR; logs argv.
+printf 'curl %s\n' "$*" >> "$PULL_LOG"
+o="" d="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) o="$2"; shift 2 ;; -D) d="$2"; shift 2 ;;
+    -H|--proto|--max-time|--retry|--max-filesize) shift 2 ;;
+    https://*) url="$1"; shift ;; *) shift ;;
+  esac
+done
+case "$url" in
+  */token\?*) [ -f "$REG_DIR/no-token" ] && exit 22; printf '{"token":"tok-fake-fake"}\n' ;;
+  */manifests/*) cp "$REG_DIR/manifest.json" "$o"; printf 'HTTP/2 200\r\ndocker-content-digest: %s\r\n\r\n' "$(cat "$REG_DIR/digest")" > "$d" ;;
+  */blobs/*) cp "$REG_DIR/config.json" "$o" ;;
+  *) exit 22 ;;
+esac
+EOF
+cat > "$WORK/pullbin/git" <<EOF
+#!/usr/bin/env bash
+# Real git, except fetch (no network in tests).
+case " \$* " in *" fetch "*) printf 'git %s\n' "\$*" >> "\$PULL_LOG"; exit 0 ;; esac
+exec "$REAL_GIT" "\$@"
+EOF
+cat > "$WORK/pullbin/fake-deploy" <<'EOF'
+#!/usr/bin/env bash
+printf 'deploy %s\n' "$*" >> "$PULL_LOG"
+for a in "$@"; do [ -f "$a" ] && cp "$a" "$PULL_LOG.manifest"; done
+exit "${FAKE_DEPLOY_RC:-0}"
+EOF
+cp "$WORK/attbin/gh" "$WORK/pullbin/gh"
+chmod +x "$WORK/pullbin/"*
+export PULL_LOG="$WORK/pull.log" REG_DIR="$WORK/reg"
+# publish <manifest file> [label override KEY=VALUE]: what release-images.yml pushes, as GHCR serves it.
+publish() {
+  python3 -I - "$1" "${2:-}" "$REG_DIR" <<'PY'
+import hashlib, json, sys
+src, override, reg = sys.argv[1], sys.argv[2], sys.argv[3]
+labels = {}
+for line in open(src):
+    k, _, v = line.rstrip("\n").partition("=")
+    if k: labels["tplan.release." + k] = v
+if override:
+    k, _, v = override.partition("=")
+    if v == "@@drop": labels.pop("tplan.release." + k, None)
+    else: labels["tplan.release." + k] = v
+config = json.dumps({"architecture": "amd64", "os": "linux", "config": {"Labels": labels}}).encode()
+cd = "sha256:" + hashlib.sha256(config).hexdigest()
+manifest = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cd, "size": len(config)},
+  "layers": []}).encode()
+open(f"{reg}/config.json", "wb").write(config)
+open(f"{reg}/manifest.json", "wb").write(manifest)
+open(f"{reg}/digest", "w").write("sha256:" + hashlib.sha256(manifest).hexdigest())
+PY
+}
+pull() { : > "$PULL_LOG"; rm -f "$PULL_LOG.manifest"; out="$(env PATH="$WORK/pullbin:$PATH" RELEASE_MAIN_REF="${RMR:-HEAD}" RELEASE_STATE_DIR="$WORK/pull-state" RELEASE_PULL_DEPLOY_CMD="${PDC:-$WORK/pullbin/fake-deploy}" "$@" 2>&1)"; rc=$?; }
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+manifest "$WORK/rel/pull.env" "$HEAD_SHA"
+publish "$WORK/rel/pull.env"
+pull "$PR"
+expect_eq "pull-release: off by default (exit 0, the registry is never read)" "0 0" "$rc $(grep -c '^curl' "$PULL_LOG")"
+expect_has "  and says so" "Pull releases are off" "$out"
+pull env RELEASE_PULL_ENABLED=yes "$PR"
+expect_eq "pull-release: RELEASE_PULL_ENABLED=yes is refused" 1 "$rc"
+pull env RELEASE_PULL_ENABLED=true "$PR"
+expect_eq "pull-release: on without attestation verification is refused" 1 "$rc"
+expect_has "  and says what it needs" "needs RELEASE_VERIFY_ATTESTATION=true" "$out"
+PULL_ON=(env RELEASE_PULL_ENABLED=true RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=owner/tplan)
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a new release pointer is deployed through deploy-release" 0 "$rc"
+expect_eq "  the pointer is ghcr.io/owner/travelmap-release:main, read anonymously" 1 "$(grep -c '^curl .*https://ghcr.io/token?scope=repository:owner/travelmap-release:pull' "$PULL_LOG")"
+expect_has "  the manifest by tag" "https://ghcr.io/v2/owner/travelmap-release/manifests/main" "$(cat "$PULL_LOG")"
+expect_eq "  the pull token never appears on a command line" 0 "$(grep -c 'tok-fake-fake' "$PULL_LOG")"
+expect_has "  main is fetched first, so the commit can be checked" "git -C" "$(grep '^git' "$PULL_LOG")"
+expect_eq "  the manifest handed over is exactly the release's" "$(cat "$WORK/rel/pull.env")" "$(cat "$PULL_LOG.manifest" 2>/dev/null)"
+expect_eq "  the pointer digest is recorded" "$(cat "$REG_DIR/digest")" "$(cat "$WORK/pull-state/pull/last-digest" 2>/dev/null)"
+expect_eq "  and the manifest kept in pull/done" 1 "$(find "$WORK/pull-state/pull/done" -name "release-$HEAD_SHA.env" | wc -l | tr -d ' ')"
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: the same pointer again deploys nothing" "0 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+expect_has "  and says so" "No new release" "$out"
+publish "$WORK/rel/pull.env" "PROXY_IMAGE=ghcr.io/owner/travelmap-proxy@sha256:$(printf '%064d' 5)"
+FAKE_DEPLOY_RC=1 pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a release that deploy-release refuses fails the unit" 1 "$rc"
+expect_eq "  is kept in pull/failed and remembered" "1 $(cat "$REG_DIR/digest")" "$(find "$WORK/pull-state/pull/failed" -name 'release-*.env' | wc -l | tr -d ' ') $(cat "$WORK/pull-state/pull/failed-digest" 2>/dev/null)"
+expect_eq "  the last good release stays recorded" 0 "$(grep -c "$(cat "$REG_DIR/digest")" "$WORK/pull-state/pull/last-digest")"
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a release that failed is not retried every tick" "0 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+expect_has "  and says how to retry" "rm $WORK/pull-state/pull/failed-digest" "$out"
+pull_bad() { # <label> <expected message>
+  pull "${PULL_ON[@]}" "$PR"
+  expect_eq "pull-release refuses $1" "1 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+  expect_has "  ($1)" "$2" "$out"
+}
+publish "$WORK/rel/pull.env" "RELEASE_COMMIT=$HEAD_SHA"; printf 'sha256:%064d' 1 > "$REG_DIR/digest"
+pull_bad "a manifest that does not match its digest" "does not match its digest"
+publish "$WORK/rel/pull.env"; printf '{"config":{"Labels":{}}}' > "$REG_DIR/config.json"
+pull_bad "a config blob that does not match its digest" "config blob does not match"
+publish "$WORK/rel/pull.env" "KEYCLOAK_IMAGE=@@drop"
+pull_bad "a pointer without one of the release labels" "labels are incomplete or malformed"
+# shellcheck disable=SC2016  # the literal $(...) is the point: labels are data
+publish "$WORK/rel/pull.env" 'PROXY_IMAGE=$(touch /tmp/pwned)'
+pull_bad "a label with shell syntax" "labels are incomplete or malformed"
+publish "$WORK/rel/pull.env"; python3 -I -c 'import hashlib,json,sys; m=json.dumps({"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}).encode(); open(sys.argv[1]+"/manifest.json","wb").write(m); open(sys.argv[1]+"/digest","w").write("sha256:"+hashlib.sha256(m).hexdigest())' "$REG_DIR"
+pull_bad "an image index instead of the pointer image" "is not a release pointer image"
+touch "$REG_DIR/no-token"
+pull_bad "a package it cannot read anonymously" "is the package public?"
+rm -f "$REG_DIR/no-token"
+rm -rf "$WORK/pull-state"
+publish "$WORK/rel/pull.env"
+: > "$GH_LOG"
+PDC="$DR" pull "${PULL_ON[@]}" "$PR" --check
+expect_eq "pull-release --check: the real deploy-release --validate accepts the release, attestations included" "0 3" "$rc $(grep -c '^attestation verify' "$GH_LOG")"
+expect_eq "  and records nothing" 0 "$(find "$WORK/pull-state/pull" -maxdepth 1 -name '*-digest' | wc -l | tr -d ' ')"
+publish "$WORK/rel/pull.env" "BACKEND_IMAGE=ghcr.io/evil/travelmap-backend@sha256:$(printf '%064d' 1)"
+PDC="$DR" pull "${PULL_ON[@]}" "$PR" --check
+expect_eq "pull-release --check: deploy-release still refuses an image of another namespace" 1 "$rc"
+expect_has "  (its own message)" "is not ghcr.io/owner/travelmap-backend@sha256" "$out"
+for f in travelmap-pull-release.service travelmap-pull-release.timer; do
+  expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
+done
+expect_has "the pull service runs pull-release.sh as the deploy user" "ExecStart=@SELFHOST_DIR@/scripts/pull-release.sh" "$(cat "$HERE/../systemd/examples/travelmap-pull-release.service.example")"
+expect_has "the pull timer ticks every 5 minutes" "OnUnitInactiveSec=5min" "$(cat "$HERE/../systemd/examples/travelmap-pull-release.timer.example")"
+expect_eq "no script enables the pull timer" 0 "$(grep -l 'enable.*travelmap-pull-release' "$SCRIPTS"/*.sh 2>/dev/null | wc -l | tr -d ' ')"
+expect_has ".env.example documents RELEASE_PULL_ENABLED (off)" "# RELEASE_PULL_ENABLED=false" "$(cat "$HERE/../.env.example")"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+
 for f in travelmap-release.path travelmap-release.service; do
   expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
 done

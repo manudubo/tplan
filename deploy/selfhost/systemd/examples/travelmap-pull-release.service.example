@@ -1,0 +1,18 @@
+# EXAMPLE ONLY (audit 2026-12-12 OPS-01, OPS-03). Nothing in this repo installs it; see
+# travelmap-pull-release.timer.example and docs/security/pull-deploy-sin-runner.md.
+# Pull model: runs as the deploy user (the one that owns .env and runs deploy.sh). It reads the latest
+# release pointer from GHCR (anonymous, read-only), checks it and deploys it through deploy-release.sh.
+# No CI runner is involved. Off unless .env sets RELEASE_PULL_ENABLED=true.
+[Unit]
+Description=TravelMap pull of the latest release built on GitHub (check, pull by digest, restart)
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=NO_COLOR=1
+ExecStart=@SELFHOST_DIR@/scripts/pull-release.sh
+TimeoutStartSec=1800
+NoNewPrivileges=true
+PrivateTmp=true
