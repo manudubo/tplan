@@ -136,6 +136,49 @@ describe('the editor sends the version it holds', () => {
     expect(sent('deleteDestination')[2]).toBe(4);
   });
 
+  // Review round 3, item 3: the server requires If-Match on these deletes for an editor (428 without it). A row added on
+  // this page has no version until its create answers; the delete waits behind the create in the queue and reads the
+  // version when it runs, so it always says the version the create answered, even when it was asked for while the create
+  // was still in flight.
+  it('a row added on this page and deleted while its create is in flight sends the version the create answered', async () => {
+    const { store, api, calls, queue } = setup();
+    const gate: Array<() => void> = [];
+    const held = <T,>(value: T) => () => new Promise<T>((resolve) => { gate.push(() => resolve(value)); });
+    api.createDestination.mockImplementationOnce(held({ id: 200, version: 1, days: [] }) as never);
+    api.createActivity.mockImplementationOnce(held({ id: 300, version: 1 }) as never);
+    const kyoto = store.trip.destinations[0]!;
+    const added = store.addActivity(kyoto._key, kyoto.days[0]!.date, { name: 'Market' })!;
+    const osaka = store.addDestination({ name: 'Osaka', country: 'Japan', lat: 34.69, lng: 135.5 });
+    expect(added.version).toBeUndefined();
+    expect(osaka.version).toBeUndefined();
+    store.removeActivity(added._key);
+    store.removeDestination(osaka._key);
+    await vi.advanceTimersByTimeAsync(60_000); // both undo windows close while the creates are still unanswered
+    while (gate.length > 0) { gate.shift()!(); await vi.advanceTimersByTimeAsync(0); }
+    await queue.idle();
+    const sent = (fn: string) => calls.find((c) => c.fn === fn)!.args;
+    expect(sent('deleteActivity')[3]).toBe('300');
+    expect(sent('deleteActivity')[4]).toBe(1);
+    expect(sent('deleteDestination')[1]).toBe('200');
+    expect(sent('deleteDestination')[2]).toBe(1);
+  });
+
+  it('a leg added on this page and deleted later sends the version its create answered', async () => {
+    const { store, calls, queue } = setup();
+    const osaka = store.addDestination({ name: 'Osaka', country: 'Japan', lat: 34.69, lng: 135.5 });
+    await queue.idle();
+    const editor = store.transitEditor;
+    const leg = editor.add(store.trip.destinations[0]!._key, osaka._key)!;
+    editor.patch(leg._key, { carrier: 'JR' });
+    expect(editor.finish(leg._key)).toBe('saved');
+    editor.remove(leg._key);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await queue.idle();
+    const del = calls.find((c) => c.fn === 'deleteTransit')!.args;
+    expect(del[1]).toBe('7');
+    expect(del[2]).toBe(1);
+  });
+
   it('sends no version for a row that has none (an older backend, a fake): the argument is absent, not undefined', async () => {
     const { api, calls } = makeApi();
     const plain = tripWithVersions();

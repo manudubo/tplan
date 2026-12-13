@@ -91,3 +91,28 @@ dueno): [status-codes-transition.md](status-codes-transition.md).
   `API_STATUS_V2`, con el mismo `code`: ver status-codes-transition.md, punto 7.)
 - Los errores de zod pasan a la extension `errors: [{ pointer: "/name", detail }]` (JSON Pointer), conviviendo con
   `issues` hasta que el frontend deje de leerlo.
+
+## If-Match en los DELETE de contenido y clientes viejos (SV-02, revision ronda 3)
+
+Desde SV-02 (3b16029) borrar un destino, dia, lugar, traslado u hotel exige `If-Match` a un editor y al dueno de un
+viaje compartido (428 `precondition_required` sin el); el dueno de un viaje sin editores sigue pudiendo borrar sin el.
+Una version vieja es 409 `stale_trip` (412 con `API_STATUS_V2`); una fila que ya no esta es el 404 de la ruta (el
+hotel: 200, como sin hotel).
+
+Decision (revision ronda 3, punto 3): el servidor no se afloja. Por que alcanza:
+
+- **Frontend actual.** Todo borrado del editor lleva la version: las filas del servidor la traen en el GET, las creadas
+  en la pagina la toman de la respuesta de su alta (el borrado espera detras de la alta en la cola y lee la version al
+  salir), y la cola guardada en el dispositivo se reenvia sobre el viaje recien leido o detras de su alta reenviada con
+  la misma `Idempotency-Key`. El editor no borra dias. Tests: `frontend/tests/row-versions.test.ts` (filas recien
+  creadas) y `frontend/tests/trip-edit-outbox.test.ts` (alta y borrado guardados).
+- **Builds viejos.** El frontend empezo a mandar la version en el mismo commit que el servidor la exige, y la cola
+  guardada (FP-01) es posterior: no hay build con cola que borre sin version, y una cola vieja la reenvia el build nuevo.
+  El orden de despliegue de siempre (frontend y backend juntos, `deploy.sh` en el servidor) mas el service worker
+  (navegacion primero a la red con 3 s de espera, `skipWaiting` y `clients.claim`; en el self-hosted Caddy revalida el html y `sw.js` en
+  cada carga) hacen que la proxima carga con conexion ya traiga el build nuevo.
+- **Lo que queda.** Una pestana abierta desde antes del despliegue, o una carga que cayo a la copia guardada, puede
+  mandar un borrado sin version. Si la persona es editora (o el viaje es compartido) recibe 428, que esos builds ya
+  muestran como "Alguien más cambió este viaje. Recargá para ver sus cambios." (permanente, listado, la fila no se
+  borra). Al recargar toma el build nuevo. No se pierde ni se borra nada de mas, asi que no hace falta un flag ni una
+  ventana de gracia.
