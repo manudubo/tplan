@@ -2,9 +2,9 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import type { Env } from '../types';
 import type { EmailLang } from '../email/layout';
-import { generateOtpCode, hashOtp, noteOtpFailure, timingSafeCompare } from './otp-core';
+import { generateOtpCode, hashOtp, isRecoveryLocked, noteRecoveryFailure, timingSafeCompare } from './otp-core';
 import { sendOtpEmail } from './otp-email';
-import { OTP_TTL_MS, OTP_MAX_PER_HOUR, OTP_MAX_ATTEMPTS, isOtpLocked, otpSubjectForKeycloak } from '../db/queries/otp';
+import { OTP_TTL_MS, OTP_MAX_PER_HOUR, OTP_MAX_ATTEMPTS, otpSubjectForKeycloak } from '../db/queries/otp';
 
 /** Identity and destination are obtained from Keycloak, never from anonymous claims. */
 export async function issuePendingRecovery(db: Db, env: Env, user: { id: string; email: string }, lang: EmailLang) {
@@ -36,25 +36,37 @@ export async function issuePendingRecovery(db: Db, env: Env, user: { id: string;
   }
 }
 
-export async function consumePendingRecovery(db: Db, env: Env, email: string, code: string): Promise<string | null> {
+/** A well-formed hash no code maps to: compared against when there is nothing to compare, for comparable work. */
+const DECOY_HASH = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+/**
+ * Check `code` against the pending challenge of `email`. `requester` is who is guessing (auth/otp-requester.ts): the
+ * AU-02 cap counts per account and requester, and a requester at its cap is refused BEFORE an attempt is spent, so
+ * it can neither burn the challenge nor use up the guesses the owner needs (routes/recovery.ts).
+ */
+export async function consumePendingRecovery(db: Db, env: Env, email: string, code: string, requester: string): Promise<string | null> {
   const wanted = email.trim().toLowerCase();
+  const { rows: pending } = await db.execute<{ keycloak_id: string }>(sql`
+    SELECT keycloak_id FROM pending_recovery
+     WHERE email = ${wanted} AND used_at IS NULL AND expires_at > now() AND attempts < ${OTP_MAX_ATTEMPTS}`);
+  const keycloakId = pending[0]?.keycloak_id;
+  if (keycloakId !== undefined && (await isRecoveryLocked(db, otpSubjectForKeycloak(keycloakId), requester))) {
+    await timingSafeCompare(code, DECOY_HASH, env.OTP_SECRET);
+    return null;
+  }
+  // Bound to the subject checked above: a challenge re-issued for another identity in between matches nothing.
   const { rows } = await db.execute<{ keycloak_id: string; code_hash: string }>(sql`
     UPDATE pending_recovery SET attempts = attempts + 1
     WHERE email = ${wanted} AND used_at IS NULL AND expires_at > now()
-      AND attempts < ${OTP_MAX_ATTEMPTS}
+      AND attempts < ${OTP_MAX_ATTEMPTS} AND keycloak_id = ${keycloakId ?? ''}
     RETURNING keycloak_id, code_hash`);
   const row = rows[0];
   // Do comparable cryptographic work for unknown/exhausted codes too.
-  const matches = await timingSafeCompare(code, row?.code_hash ?? 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', env.OTP_SECRET);
+  const matches = await timingSafeCompare(code, row?.code_hash ?? DECOY_HASH, env.OTP_SECRET);
   if (!row) return null;
-  // AU-02: the same daily cap as app accounts, keyed by the Keycloak subject the challenge was issued for.
-  const subject = otpSubjectForKeycloak(row.keycloak_id);
-  if (await isOtpLocked(db, subject, 'recovery')) {
-    await db.execute(sql`UPDATE pending_recovery SET used_at = now() WHERE email = ${wanted} AND used_at IS NULL`);
-    return null;
-  }
   if (!matches) {
-    await noteOtpFailure(db, subject, 'recovery');
+    // AU-02: the same daily cap as app accounts, keyed by the Keycloak subject the challenge was issued for.
+    await noteRecoveryFailure(db, otpSubjectForKeycloak(row.keycloak_id), requester);
     return null;
   }
   const claimed = await db.execute(sql`UPDATE pending_recovery SET used_at = now()

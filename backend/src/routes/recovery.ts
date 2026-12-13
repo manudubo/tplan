@@ -5,8 +5,9 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { getUserByEmail, getUserByKeycloakId, markEmailVerified, revokeTokensIssuedBefore } from '../db';
 import { users } from '../db/schema';
 import { consumePendingRecovery, issuePendingRecovery } from '../auth/pending-recovery';
-import { consumeOtpAttempt, getLatestUnexpiredOtp, isOtpLocked, otpSubjectForUser, recordOtpFailure, releaseOtp } from '../db/queries/otp';
-import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
+import { consumeOtpAttempt, getLatestUnexpiredOtp, otpSubjectForUser, releaseOtp } from '../db/queries/otp';
+import { checkOtp, isRecoveryLocked, issueAndSendOtp, noteRecoveryFailure, timingSafeCompare } from '../auth/otp-core';
+import { otpRequesterKey } from '../auth/otp-requester';
 import { requestEmailLang } from '../email/layout';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { passwordProblem } from '../auth/password-policy';
@@ -191,10 +192,13 @@ recovery.post(
 
     const db = c.get('db');
     const user = await getUserByEmail(db, email);
+    // AU-02 without outsider lockout: failed guesses count per account AND requesting network (keyed hash), so
+    // someone who only knows the address spends their own allowance, never the owner's.
+    const requester = await otpRequesterKey(c, c.env.OTP_SECRET);
 
     // A challenge issued before the app's first login is bound to Keycloak's subject.
     // Consume it even if a concurrent first login has since created the local row.
-    const pendingSubject = await consumePendingRecovery(db, c.env, email, code);
+    const pendingSubject = await consumePendingRecovery(db, c.env, email, code, requester);
     if (pendingSubject) {
       if (user && (user.keycloak_id !== pendingSubject || user.deletion_state)) return invalidCode(c);
       try {
@@ -228,17 +232,17 @@ recovery.post(
     if (!user || user.deletion_state) {
       await getLatestUnexpiredOtp(db, 0, 'recovery');
       // The same reads and writes as the daily cap does for a real account (AU-02), on a subject no account has.
-      await isOtpLocked(db, otpSubjectForUser(0), 'recovery');
+      await isRecoveryLocked(db, otpSubjectForUser(0), requester);
       await consumeOtpAttempt(db, 0);
       await timingSafeCompare(code, DECOY_HASH, c.env.OTP_SECRET);
-      await recordOtpFailure(db, otpSubjectForUser(0), 'recovery');
+      await noteRecoveryFailure(db, otpSubjectForUser(0), requester);
       recordEvent(c, 'otp_failed'); // no actor: the caller is unauthenticated and the address is never hashed
       return invalidCode(c);
     }
 
     // 3. The code: atomic attempt cap, single use, constant-time compare.
     //    Every failure is the same answer (see the header comment).
-    const check = await checkOtp(db, c.env, user.id, 'recovery', code);
+    const check = await checkOtp(db, c.env, user.id, 'recovery', code, requester);
     if (check.status !== 'ok') {
       if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed');
       return invalidCode(c);

@@ -138,7 +138,11 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          -- Recovery may predate the first app login, so these challenges have no user FK.
          -- Erase by immutable subject, including challenges for an earlier e-mail address.
          p AS (DELETE FROM pending_recovery WHERE keycloak_id = ${user.keycloak_id} AND ${marked} RETURNING email),
-         f AS (DELETE FROM otp_failures WHERE subject IN (${'u:' + String(id)}, ${'k:' + user.keycloak_id}) AND ${marked} RETURNING subject),
+         -- AU-02 counters: the account rows and, for recovery, one row per requesting network (<subject>|r:<hash>).
+         f AS (DELETE FROM otp_failures
+                WHERE (subject IN (${'u:' + String(id)}, ${'k:' + user.keycloak_id})
+                       OR starts_with(subject, ${'u:' + String(id) + '|r:'}) OR starts_with(subject, ${'k:' + user.keycloak_id + '|r:'}))
+                  AND ${marked} RETURNING subject),
          -- Memberships and pending invitations of the person on OTHER people's trips (COLLAB-01). Their own
          -- trips' rows go with the trip (ON DELETE CASCADE). Without this the placeholder row would keep a
          -- member row, and the display name shown to the other members, until the tombstone is purged.
