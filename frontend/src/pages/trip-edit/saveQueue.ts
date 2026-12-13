@@ -72,6 +72,11 @@ export interface QueueSnapshot {
   stored?: number;
   /** FP-01: the device storage refused the outbox (private mode, no room): the pending calls live only in this tab. Absent: 'ok'. */
   storage?: StorageState;
+  /**
+   * FP-01: reading this device's outbox at opening went wrong: it could not be read (`failed`), or some kept changes were
+   * unreadable and discarded (`unreadable`). Absent: it read fine (or there is no outbox).
+   */
+  deviceLoad?: { failed: boolean; unreadable: number };
 }
 
 export interface QueueOptions {
@@ -133,6 +138,7 @@ export class SaveQueue {
   private journal: QueueJournal | null = null;
   private stored = new Set<QueueOp>();
   private storage: StorageState = 'ok';
+  private deviceLoad: QueueSnapshot['deviceLoad'] = undefined;
   /** FP-01: held while the outbox of a reopened trip is read, so its changes go out before anything new. */
   private held = false;
   private readonly delays: number[];
@@ -169,6 +175,7 @@ export class SaveQueue {
       issues: this.issues.slice(),
       stored: this.ops.filter((op) => this.stored.has(op)).length,
       storage: this.storage,
+      ...(this.deviceLoad ? { deviceLoad: { ...this.deviceLoad } } : {}),
     };
   }
 
@@ -181,6 +188,12 @@ export class SaveQueue {
   setStorage(state: StorageState): void {
     if (this.storage === state) return;
     this.storage = state;
+    this.emit();
+  }
+
+  /** FP-01: what reading the outbox at opening found; only a problem is kept (the banners then say it). */
+  setDeviceLoad(load: { failed: boolean; unreadable: number }): void {
+    this.deviceLoad = load.failed || load.unreadable > 0 ? { failed: load.failed, unreadable: load.unreadable } : undefined;
     this.emit();
   }
 

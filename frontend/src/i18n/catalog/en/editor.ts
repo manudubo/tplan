@@ -564,4 +564,7 @@ export const en = {
   'editor.outbox.conflictTitle': 'Someone else changed this in the meantime',
   'editor.outbox.recovered': { one: 'Recovered {n} change made on this device before the page closed. Sending it now.', other: 'Recovered {n} changes made on this device before the page closed. Sending them now.' },
   'editor.outbox.recoveredSent': 'The recovered changes reached the server.',
+  'editor.outbox.loadFailed': 'Changes kept on this device could not be read, so any made here before the page closed are not shown. New changes stay in this tab until they are saved.',
+  'editor.outbox.unreadable': { one: '{n} change kept on this device could not be read and was discarded. Check that the trip shows what you expect.', other: '{n} changes kept on this device could not be read and were discarded. Check that the trip shows what you expect.' },
+  'editor.outbox.loadOffline': { one: 'You are offline and the trip could not open. {n} change stays saved on this device and goes out the next time you open the trip with a connection.', other: 'You are offline and the trip could not open. {n} changes stay saved on this device and go out the next time you open the trip with a connection.' },
 } as const satisfies Record<string, CatalogValue>;

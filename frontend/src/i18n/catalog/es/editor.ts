@@ -560,4 +560,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.outbox.conflictTitle': 'Alguien más cambió esto mientras tanto',
   'editor.outbox.recovered': { one: 'Recuperamos {n} cambio hecho en este dispositivo antes de que se cerrara la página. Se está enviando.', other: 'Recuperamos {n} cambios hechos en este dispositivo antes de que se cerrara la página. Se están enviando.' },
   'editor.outbox.recoveredSent': 'Los cambios recuperados ya llegaron al servidor.',
+  'editor.outbox.loadFailed': 'No se pudieron leer los cambios guardados en este dispositivo: si hiciste alguno antes de que se cerrara la página, no aparece. Los cambios nuevos quedan en esta pestaña hasta que se guarden.',
+  'editor.outbox.unreadable': { one: '{n} cambio guardado en este dispositivo no se pudo leer y se descartó. Revisá que el viaje muestre lo que esperás.', other: '{n} cambios guardados en este dispositivo no se pudieron leer y se descartaron. Revisá que el viaje muestre lo que esperás.' },
+  'editor.outbox.loadOffline': { one: 'Estás sin conexión y el viaje no se pudo abrir. {n} cambio sigue guardado en este dispositivo y se envía la próxima vez que abras el viaje con conexión.', other: 'Estás sin conexión y el viaje no se pudo abrir. {n} cambios siguen guardados en este dispositivo y se envían la próxima vez que abras el viaje con conexión.' },
 };
