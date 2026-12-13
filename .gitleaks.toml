@@ -18,4 +18,9 @@ paths = [
   '''frontend/tests/ai-(models|providers|planner|planner-models)\.test\.ts''',
   # A made-up 43-character calendar feed token that the test hands to the access-log handler to prove it is never written (EXPORT-02).
   '''backend/src/node/runtime\.test\.ts''',
+  # Made-up Idempotency-Key values ('key-12345678', a hand-typed UUID) in tests of the first-stop retry and the Location header.
+  # Flagged as generic-api-key by entropy; they are request ids, never credentials.
+  '''frontend/tests/first-stop-notice\.test\.ts''',
+  '''frontend/tests/create-trip-destination-editor\.test\.ts''',
+  '''backend/src/routes/location\.test\.ts''',
 ]
