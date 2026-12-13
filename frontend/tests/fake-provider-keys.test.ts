@@ -3,7 +3,7 @@
 // history) flags a string that matches Google's key format, AIza plus 35 characters, as gcp-api-key whatever it says, and a
 // hit blocks the GitHub Pages deploy. Commit b5d7d9c did exactly that; its fingerprint is in .gitleaksignore and the value
 // was shortened. This test keeps the next fixture from doing it again.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +13,8 @@ const GCP_KEY_SHAPE = /AIza[\w-]{35}(?![\w-])/;
 
 function files(dir: string): string[] {
   const out: string[] = [];
+  // A directory a PR package does not have yet (tools/ arrives with the planner agent) has nothing to scan.
+  if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const path = join(dir, name);
