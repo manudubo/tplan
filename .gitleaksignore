@@ -46,3 +46,11 @@ b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-chan
 9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/recovery.test.ts:generic-api-key:893
 # WP-11: a made-up UUID used as the Idempotency-Key in the replay tests (never a real credential). Merge commits keep this hash stable.
 f138dfe8c0d4db96e4e24656d33ae3662b02310b:backend/src/routes/idempotency.test.ts:generic-api-key:33
+# Test fixtures in earlier commits of the command-palette branch, seen again once main was merged into it (2026-12-13): made-up Idempotency-Key UUID (location.test.ts), a fake AIza-shaped key in ai-planner-resume-stages.test.ts, and the literal 'key-12345678' stash key in two first-stop tests. None is a credential.
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:205
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:215
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:225
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/first-stop-notice.test.ts:generic-api-key:10
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/first-stop-notice.test.ts:generic-api-key:21
+b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
+c808785e6a178e77c826c79782ca620096615098:backend/src/routes/location.test.ts:generic-api-key:21
