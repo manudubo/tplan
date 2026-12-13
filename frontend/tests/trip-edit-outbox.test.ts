@@ -223,6 +223,42 @@ describe('offline edits survive a reload (FP-01)', () => {
     expect(next.store.trip.destinations[0]!.days[0]!.activities.map((a) => a.id)).toEqual(['9']);
   });
 
+  // Review round 3, item 3: the server requires If-Match on a delete from an editor. A place added and removed while
+  // offline is stored with no version (it had none yet); after the reload the delete runs behind the replayed create and
+  // says the version that create answered.
+  it('a place added and removed offline is created and then deleted with the version the create answered', async () => {
+    const port = createMemoryOutboxPort();
+    const tab = open(port, serverTrip(), false);
+    const kyoto = tab.store.trip.destinations[0]!;
+    const added = tab.store.addActivity(kyoto._key, kyoto.days[0]!.date, { name: 'Market' })!;
+    tab.store.removeActivity(added._key);
+    await new Promise((r) => setTimeout(r, 20)); // the undo window (1 ms here) closes
+    await settle();
+    expect(entries(port).map((e) => e.intent.kind)).toEqual(['act.create', 'act.delete']);
+    expect((entries(port)[1]!.intent as { version?: number }).version).toBeUndefined();
+
+    const next = await reload(port, serverTrip());
+    expect(next.api.createActivity).toHaveBeenCalledTimes(1);
+    expect(next.api.deleteActivity).toHaveBeenCalledTimes(1);
+    const del = next.api.deleteActivity.mock.calls[0] as unknown[];
+    expect(del[3]).toBe('100');
+    expect(del[4]).toBe(1);
+    expect(entries(port)).toHaveLength(0);
+  });
+
+  it('a stored delete of a place whose create had reached the server says the version the create\'s key answers', async () => {
+    const port = createMemoryOutboxPort();
+    const box = createOutbox(port, SCOPE);
+    await box.add('e1', 'Add Kinkaku-ji', { kind: 'act.create', ref: 'n:k1', dayRef: 'd#7', idem: 'k1', body: { name: 'Kinkaku-ji', order_index: 1 } });
+    await box.add('e2', 'Remove Kinkaku-ji', { kind: 'act.delete', ref: 'n:k1' });
+    const api = fakeApi();
+    api.createActivity.mockResolvedValueOnce({ id: 9, version: 3 }); // the key's first answer: the place already exists
+    await reload(port, serverTrip(), api);
+    const del = api.deleteActivity.mock.calls[0] as unknown[];
+    expect(del[3]).toBe('9');
+    expect(del[4]).toBe(3);
+  });
+
   it('a move and a reorder made offline are sent again with the order version they were made on', async () => {
     const port = createMemoryOutboxPort();
     const tab = open(port, serverTrip(), false);

@@ -1270,8 +1270,9 @@ export class EditorStore {
         };
       }
       case 'act.create': {
-        const day = this.findRef(i.dayRef)?.day;
-        if (!day) return 'gone';
+        const origin = this.findRef(i.dayRef);
+        const day = origin?.day;
+        if (!origin || !day) return 'gone';
         let act = this.byNewRef.get(i.ref) as EActivity | undefined;
         if (!act) {
           const b = i.body as Partial<EActivity>;
@@ -1286,8 +1287,13 @@ export class EditorStore {
         const a = act;
         return {
           run: async () => {
-            const at = this.home.get(a._key) ?? this.locate(a._key);
-            if (!at?.day) throw new SkipOp('deleted');
+            // Review round 3, item 3: a stored add may have reached the server before the tab went away (its answer was
+            // lost), so it is sent again with its Idempotency-Key even when the place was removed since (a stored delete
+            // replayed after it, or a removal on this page): the delete queued behind it then has the server's id and
+            // the version the create answers for its If-Match. Skipping it left that place on the server, and the delete
+            // was skipped too, for want of an id.
+            const found = this.home.get(a._key) ?? this.locate(a._key);
+            const at = found?.day ? { dest: found.dest, day: found.day } : { dest: origin.dest, day };
             const created = await api.createActivity(this.tripId(), this.liveId(at.dest.id), this.liveId(at.day.id), i.body as Parameters<EditorApi['createActivity']>[3], { idempotencyKey: i.idem });
             a.id = String(created.id);
             keepVersion(a, created);
