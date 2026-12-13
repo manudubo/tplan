@@ -6,7 +6,7 @@
 
 import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover, runPlannerAgent, acceptAgentProposal } from '@/api/client';
 import type { CoverApi } from './ui/coverField';
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
@@ -45,6 +45,7 @@ import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
+import { agentAvailable, markAgentUnavailable } from './agent/availability';
 
 export const realApi: EditorApi = {
   updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
@@ -64,6 +65,8 @@ export interface EditorDeps {
   outboxPort?: () => OutboxPort | null;
   /** FP-01: the signed-in account (the outbox is per account and trip). */
   account?: () => string | undefined;
+  /** Round 3 item 2: whether the server runs the planner agent ("Ask AI" in the tools). Absent: never offered. */
+  agentAvailable?: (account: string | undefined) => Promise<boolean>;
 }
 
 export const realDeps: EditorDeps = {
@@ -74,6 +77,7 @@ export const realDeps: EditorDeps = {
   createSearch: (scope) => scopedPlaceSearch(scope),
   outboxPort: () => createIdbOutboxPort(),
   account: () => getUserInfo()?.id,
+  agentAvailable,
 };
 
 const BLANK_TRIP: ApiTrip = {
@@ -178,6 +182,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const sheetOptIn = isMapSheetEnabled() && sheetLayoutRequested(location.search, sessionStore());
   let sheet: MapSheet | null = null;
   let sheetLoading = false;
+  /** Round 3 item 2: "Ask AI" shows once the server said the planner agent is on (agent/availability.ts). */
+  let agentOn = false;
 
   // ---- navigation -------------------------------------------------------------------
   function viewFromHash(hash: string): View {
@@ -464,6 +470,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (btn.dataset['tool'] === 'budget') btn.hidden = !ctx.access.can('owner_data');
       // V4-01: a Viewer can neither share nor save anything, so Share is not offered (an Editor still gets the page that says who can).
       if (btn.dataset['tool'] === 'share') btn.hidden = ctx.access.readOnly;
+      // Ask AI: only while the server runs the agent, and only for someone who may apply what it proposes.
+      if (btn.dataset['tool'] === 'agent') btn.hidden = !agentOn || ctx.access.readOnly;
     });
     // Nothing a Viewer does is saved: "Changes save automatically" would be false.
     statusEl.hidden = ctx.access.readOnly;
@@ -697,7 +705,36 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tool]');
     const s = btn?.dataset['tool'];
     if (s === 'share' || s === 'budget') go({ step: s });
+    if (s === 'agent' && btn) openAgent(btn);
   });
+
+  // ---- Ask AI (the planner agent's review sheet, round 3 item 2) -------------------------------------------------
+  // Its code is fetched on first use. Applying a proposal goes through the server's own writes; the editor then loads
+  // the trip again, so what is on screen is what the server applied.
+  function openAgent(opener: HTMLElement): void {
+    if (isNew || !agentOn) return;
+    void import('./agent/panel').then((m) => {
+      if (disposed) return;
+      m.openAgentSheet({
+        tripId: String(store.trip.id),
+        trip: () => store.trip,
+        account: () => deps.account?.(),
+        run: runPlannerAgent,
+        accept: acceptAgentProposal,
+        settle: async () => { store.flush(); await queue.idle(); },
+        reload: () => reloadFromServer(),
+        onOff: () => { markAgentUnavailable(deps.account?.()); agentOn = false; renderChrome(); },
+        opener,
+      });
+    }, () => announce(tr('editor.agent.errGeneric')));
+  }
+  if (deps.agentAvailable) {
+    void deps.agentAvailable(deps.account?.()).then((on) => {
+      if (disposed) return;
+      agentOn = on;
+      renderChrome();
+    });
+  }
 
   // ---- page lifecycle ------------------------------------------------------------------------------------
   window.addEventListener('popstate', onPopState, lifeOpt);
