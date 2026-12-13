@@ -17,6 +17,11 @@
 #     (no silent downgrade; --rollback is the owner's explicit way back);
 #   - with FRONTEND_MODE=selfhost, the proxy was built with the same frontend settings this .env
 #     gives (scripts/frontend-build-args.sh on both sides).
+# With RELEASE_VERIFY_ATTESTATION=true (off by default; runbook step 7) each image's GitHub build
+# provenance attestation is checked with `gh attestation verify` BEFORE anything is pulled: signed by
+# .github/workflows/release-images.yml of RELEASE_ATTESTATION_REPO (owner/repo) on a GitHub-hosted
+# runner. Any failure stops the release. RELEASE_ATTESTATION_SOURCE=oci (default) reads the
+# attestation from GHCR next to the image; =api reads it from GitHub's attestation API instead.
 # Then: backup -> checkout fast-forwarded to the release commit (compose, Caddy and scripts match the
 # images) -> docker compose pull by digest -> each image's RepoDigest and revision label checked ->
 # deploy.sh --no-build (migrations, restart) -> smoke test (fatal, like update.sh).
@@ -33,7 +38,7 @@ while [ $# -gt 0 ]; do
     --validate) MODE=validate; MANIFEST="${2:-}"; shift 2 || die "--validate needs a manifest" ;;
     --rollback) MODE=rollback; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown argument '$1' (see --help)" ;;
     *) MANIFEST="$1"; shift ;;
   esac
@@ -48,6 +53,19 @@ MAIN_REF="${RELEASE_MAIN_REF:-origin/main}"
 PREFIX="${RELEASE_IMAGE_PREFIX:-}"
 [ -n "$PREFIX" ] || die "RELEASE_IMAGE_PREFIX is not set in .env (e.g. ghcr.io/<owner>/travelmap-). Releases are off until it is."
 [[ "$PREFIX" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+-$ ]] || die "RELEASE_IMAGE_PREFIX '$PREFIX' is not ghcr.io/<owner>/<name>-"
+
+VERIFY_ATT="${RELEASE_VERIFY_ATTESTATION:-false}"
+case "$VERIFY_ATT" in true|false) ;; *) die "RELEASE_VERIFY_ATTESTATION must be true or false (got '$VERIFY_ATT')" ;; esac
+ATT_REPO="${RELEASE_ATTESTATION_REPO:-}" ATT_SOURCE="${RELEASE_ATTESTATION_SOURCE:-oci}"
+if [ "$VERIFY_ATT" = true ]; then
+  [[ "$ATT_REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] \
+    || die "RELEASE_VERIFY_ATTESTATION=true needs RELEASE_ATTESTATION_REPO=<owner>/<repo> (got '$ATT_REPO')"
+  # The images and the attestation must belong to the same GitHub owner (GHCR lower-cases it).
+  att_owner="$(lc "${ATT_REPO%%/*}")" prefix_owner="${PREFIX#ghcr.io/}"; prefix_owner="${prefix_owner%%/*}"
+  [ "$att_owner" = "$prefix_owner" ] || die "RELEASE_ATTESTATION_REPO owner '$att_owner' is not the owner of RELEASE_IMAGE_PREFIX '$prefix_owner'"
+  case "$ATT_SOURCE" in oci|api) ;; *) die "RELEASE_ATTESTATION_SOURCE must be oci or api (got '$ATT_SOURCE')" ;; esac
+  command -v gh >/dev/null 2>&1 || die "RELEASE_VERIFY_ATTESTATION=true needs the GitHub CLI (gh) on this host (runbook step 7)"
+fi
 
 declare -A M=()
 # Strict reader: KEY=VALUE lines, known keys only, each once, values without spaces or quotes.
@@ -102,10 +120,30 @@ verify_image() { # <ref> <commit>: RepoDigest and revision label
   [ "$label" = "$commit" ] || die "$ref: revision label '$label' is not the release commit $commit"
 }
 
+verify_attestation() { # <ref>: build provenance signed by release-images.yml of ATT_REPO, GitHub-hosted
+  local ref="$1" args
+  args=(attestation verify "oci://$ref" --repo "$ATT_REPO"
+    --signer-workflow "$ATT_REPO/.github/workflows/release-images.yml"
+    --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners)
+  [ "$ATT_SOURCE" = api ] || args+=(--bundle-from-oci)
+  if [ "$DRY_RUN" = 1 ]; then run gh "${args[@]}"; return 0; fi
+  gh "${args[@]}" >/dev/null 2>&1 || {
+    fail "gh ${args[*]}"
+    die "$ref: no valid build provenance attestation from $ATT_REPO release-images.yml; nothing was pulled"
+  }
+}
+
 deploy_manifest() { # <file>
   local file="$1" commit services=(backend migrate keycloak)
   read_manifest "$file"
   validate
+  if [ "$VERIFY_ATT" = true ]; then
+    step "Verifying the build provenance attestations (before anything is pulled or changed)"
+    verify_attestation "${M[BACKEND_IMAGE]}"; verify_attestation "${M[BACKEND_TOOLS_IMAGE]}"; verify_attestation "${M[KEYCLOAK_IMAGE]}"
+    [ "$FRONTEND_MODE" != selfhost ] || verify_attestation "${M[PROXY_IMAGE]}"
+    [ "$DRY_RUN" = 1 ] || ok "Each image has build provenance from $ATT_REPO release-images.yml on a GitHub-hosted runner"
+  fi
+
   [ "$MODE" != validate ] || exit 0
   commit="${M[RELEASE_COMMIT]}"
 

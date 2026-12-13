@@ -17,6 +17,7 @@ del repositorio ni el DNS. Hasta que hagas los pasos de abajo, el comportamiento
 | Limpieza entre jobs | `deploy/selfhost/runner/job-cleanup.sh`, `job-cleanup.conf.example` | Vacía `_work`, `_diag` y `~/.cache`, poda Docker con retención y avisa de unidades de usuario raras | Paso 2 |
 | Red cortada por usuario de runner | `deploy/selfhost/runner/nftables-runner.sh` | Tabla nftables por UID: sin puertos de producción en loopback, sin tailnet, LAN ni metadata | Paso 3 |
 | Build en GitHub y deploy por digest | `.github/workflows/release-images.yml`, `deploy/selfhost/scripts/deploy-release.sh`, `frontend-build-args.sh`, `systemd/examples/travelmap-release.*.example` | Con `MAIN_BUILD_ON_GITHUB=true`, todo el CI de `main` corre en GitHub, las imágenes se construyen allá y el host sólo recibe un manifiesto y despliega por digest | Pasos 4 y 5 |
+| Provenance firmada por imagen | `release-images.yml` (`actions/attest-build-provenance`), `deploy-release.sh` (`RELEASE_VERIFY_ATTESTATION`) | Attestation SLSA por imagen en GHCR; el host la verifica con `gh attestation verify` antes del pull | Paso 7 (el host); la firma sale sola con el paso 5 |
 | Runner efímero | `deploy/selfhost/runner/jit-runner.sh`, `travelmap-runner-jit.service.example` | Un registro JIT por job, limpieza antes y después | Paso 6 |
 
 ## Orden recomendado
@@ -204,13 +205,48 @@ terminar; `journalctl -u travelmap-runner-jit.service` muestra la limpieza antes
 `sudo systemctl disable --now travelmap-runner-jit.service` y reinstalar el persistente con `install.sh`
 y un token de registro.
 
-### 7. Lo que falta (no preparado acá)
+### 7. Verificar la provenance de cada imagen antes del pull (opcional, recomendado)
 
-- **Attestations de GitHub y cosign.** El workflow sube provenance y SBOM de BuildKit dentro de la imagen,
-  pero no firma. Para firmar: agregar `actions/attest-build-provenance` fijado por SHA de su release (con
-  `id-token: write` y `attestations: write` sólo en `build`) y, en el host, `gh attestation verify
-  oci://<imagen>@<digest> --repo <dueño>/<repo>` dentro de `deploy-release.sh` antes del pull. No hay pin de
-  esa acción en el repo y agregarlo es un cambio revisado.
+Desde este cambio, `release-images.yml` (job `build`, el único con `id-token: write` y `attestations: write`)
+firma una attestation de provenance SLSA por imagen con `actions/attest-build-provenance` (fijada por SHA,
+v3.2.0) y la sube a GHCR al lado de la imagen (`push-to-registry: true`). No hace falta prender nada en
+GitHub: sale sola con el paso 5.
+
+Decisión tomada: la versión fijada es v3.2.0 (`96278af6caaf10aea03fd8d33a09a777ca52d62f`, el commit al que
+apunta el tag, leído con `git ls-remote` sin tocar nada). Hay una v4, pero desde acá no se pudieron leer sus
+entradas; la v3 conserva las de la v2 (`subject-name`, `subject-digest`, `push-to-registry`) y corre en
+Node 24. Subir a v4 es un PR de Dependabot revisado como cualquier otro. Para ver el SHA de un tag:
+
+```bash
+git ls-remote https://github.com/actions/attest-build-provenance 'refs/tags/v3.2.0' 'refs/tags/v3.2.0^{}'
+# si aparece una línea ^{} (tag anotado), el SHA a fijar es el de esa línea
+```
+
+En el host, como usuario de deploy:
+
+1. Instalá `gh` (paquete oficial de GitHub CLI). Probalo a mano con el primer release:
+
+   ```bash
+   gh attestation verify oci://ghcr.io/<dueño>/travelmap-backend@sha256:<digest> \
+     --repo <dueño>/<repo> --signer-workflow <dueño>/<repo>/.github/workflows/release-images.yml \
+     --deny-self-hosted-runners --bundle-from-oci
+   ```
+
+   El digest sale de `state/release/current.env`. Si `gh` pide `gh auth login` aun leyendo de GHCR, usá un
+   token fino **sin ningún permiso** (sólo lectura pública); no le des acceso a paquetes ni a código.
+2. En `.env`: `RELEASE_VERIFY_ATTESTATION=true` y `RELEASE_ATTESTATION_REPO=<dueño>/<repo>`.
+   `RELEASE_ATTESTATION_SOURCE=api` sólo si preferís leer la attestation desde la API de GitHub en vez de GHCR.
+3. `./scripts/deploy-release.sh --validate state/release/current.env` tiene que terminar con
+   "Each image has build provenance ...".
+
+Qué chequea: cada imagen del release, por digest, firmada por `release-images.yml` de ese repositorio en un
+runner de GitHub (no self-hosted). Si una falla, el release se corta antes del backup, del checkout y del
+pull, y el manifiesto queda en `state/release/failed/`. Vuelta atrás: `RELEASE_VERIFY_ATTESTATION=false`.
+
+### 8. Lo que falta (no preparado acá)
+
+- **cosign.** Las attestations de GitHub ya cubren la provenance; cosign sólo sumaría una firma con clave
+  propia, que no hace falta mientras la identidad sea el workflow de este repositorio.
 - **El builder de BuildKit** (`docker buildx create --driver docker-container`) baja `moby/buildkit` por tag
   en el runner de GitHub. Se puede fijar con `--driver-opt image=moby/buildkit:<versión>@sha256:<digest>`.
 - **Imágenes de CI** (`scripts/ci/keycloak-flow.sh`, `registration-stack.sh`) siguen por tag:
@@ -226,6 +262,7 @@ y un token de registro.
 | Ninguna imagen de terceros nueva sin digest; escritura todo o nada; sólo cambian líneas de imagen | `deploy/selfhost/tests/scripts.test.sh` (pin) |
 | Manifiesto: claves, prefijo, digest, commit de main sin downgrade, args del frontend; override de imágenes en compose | `deploy/selfhost/tests/scripts.test.sh` (deploy-release) |
 | Con `MAIN_BUILD_ON_GITHUB=true` ningún job de `main` cae en el host salvo la entrega; ningún PR llega al host | `frontend/tests/workflows-runner-trust.test.ts` |
-| Permisos, secretos, provenance, SBOM y el job del host sin token ni instalación | `frontend/tests/workflows-release-images.test.ts` |
+| Permisos, secretos, provenance, SBOM, attestation por imagen y el job del host sin token ni instalación | `frontend/tests/workflows-release-images.test.ts` |
+| `gh attestation verify` opcional antes de cualquier pull, con repo, workflow firmante y runner de GitHub | `deploy/selfhost/tests/scripts.test.sh` (deploy-release attestation) |
 | Reuso de imagen fijada sólo con RepoDigest igual | `scripts/ci/docker-pull-retry.test.sh` |
 | Limpieza, JIT (token fuera de argv y de la salida) y reglas nftables | `deploy/selfhost/tests/runner.test.sh` |

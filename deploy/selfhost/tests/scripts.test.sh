@@ -2515,6 +2515,57 @@ expect_eq "  and is kept in state/failed, out of the spool" "1 0" "$(find "$WORK
 dr "$DR" --rollback
 expect_eq "deploy-release --rollback without a previous release fails" 1 "$rc"
 expect_has "  and says so" "no previous release recorded" "$out"
+# OPS-03 provenance: gh attestation verify before anything is pulled, opt-in (RELEASE_VERIFY_ATTESTATION).
+mkdir -p "$WORK/attbin"
+cat > "$WORK/attbin/gh" <<'EOF'
+#!/usr/bin/env bash
+# Fake gh: records each call; fails for the image named in GH_FAIL_ON.
+printf '%s\n' "$*" >> "$GH_LOG"
+case "$*" in *"${GH_FAIL_ON:-@@none@@}"*) echo "verification failed" >&2; exit 1 ;; esac
+exit 0
+EOF
+cat > "$WORK/attbin/docker" <<'EOF'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "$GH_LOG"
+exit 0
+EOF
+chmod +x "$WORK/attbin/gh" "$WORK/attbin/docker"
+export GH_LOG="$WORK/gh.log"
+att() { : > "$GH_LOG"; PATH="$WORK/attbin:$PATH" dr "$@"; }
+att "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: off by default, gh is never called" "0 0" "$rc $(wc -l < "$GH_LOG" | tr -d ' ')"
+att env RELEASE_VERIFY_ATTESTATION=yes "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: RELEASE_VERIFY_ATTESTATION=yes is refused" 1 "$rc"
+expect_has "  and says why" "RELEASE_VERIFY_ATTESTATION must be true or false" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: on without RELEASE_ATTESTATION_REPO is refused" 1 "$rc"
+expect_has "  and says what is missing" "needs RELEASE_ATTESTATION_REPO=<owner>/<repo>" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=someone-else/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: a repo of another owner than the image prefix is refused" 1 "$rc"
+expect_has "  and names both owners" "owner 'someone-else' is not the owner of RELEASE_IMAGE_PREFIX 'owner'" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan RELEASE_ATTESTATION_SOURCE=web "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: an unknown RELEASE_ATTESTATION_SOURCE is refused" 1 "$rc"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: on, every image verified (owner compared in lower case)" 0 "$rc"
+expect_eq "  one gh call per image of this mode (backend, tools, Keycloak)" 3 "$(grep -c '^attestation verify oci://ghcr.io/owner/travelmap-' "$GH_LOG")"
+expect_has "  by digest, signed by release-images.yml of the repo, GitHub-hosted only, read from GHCR" \
+  "attestation verify oci://ghcr.io/owner/travelmap-keycloak@sha256:$(printf '%064d' 3) --repo Owner/tplan --signer-workflow Owner/tplan/.github/workflows/release-images.yml --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --bundle-from-oci" "$(cat "$GH_LOG")"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan RELEASE_ATTESTATION_SOURCE=api "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: source api reads GitHub's attestation API (no --bundle-from-oci)" "0 0" "$rc $(grep -c -- '--bundle-from-oci' "$GH_LOG")"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan GH_FAIL_ON=travelmap-keycloak "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: an image without a valid attestation is refused" 1 "$rc"
+expect_has "  naming the image" "travelmap-keycloak@sha256:$(printf '%064d' 3): no valid build provenance attestation" "$out"
+manifest "$WORK/rel/spool/release-$HEAD_SHA.env" "$HEAD_SHA"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan GH_FAIL_ON=travelmap-backend-tools "$DR" --spool
+expect_eq "deploy-release attestation (--spool): a failed verification fails the unit" 1 "$rc"
+expect_eq "  before anything is pulled, backed up or restarted (docker never called)" 0 "$(grep -c '^docker ' "$GH_LOG")"
+expect_eq "  and the manifest goes to state/failed" 1 "$(find "$WORK/rel/state/failed" -name "release-$HEAD_SHA.env" | wc -l | tr -d ' ')"
+printf 'FRONTEND_MODE=selfhost\n' >> "$WORK/.env"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=owner/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation (selfhost): the proxy image is verified too" "0 4" "$rc $(grep -c '^attestation verify' "$GH_LOG")"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+expect_has ".env.example documents RELEASE_VERIFY_ATTESTATION (off)" "# RELEASE_VERIFY_ATTESTATION=false" "$(cat "$HERE/../.env.example")"
+
 for f in travelmap-release.path travelmap-release.service; do
   expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
 done
