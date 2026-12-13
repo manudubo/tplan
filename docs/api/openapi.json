@@ -10804,7 +10804,7 @@
             "$ref": "#/components/responses/NotSignedIn"
           },
           "403": {
-            "description": "Forbidden: insufficient_scope, reauth_required.",
+            "description": "Forbidden: insufficient_scope, reauth_required, step_up_required.",
             "content": {
               "application/problem+json": {
                 "schema": {

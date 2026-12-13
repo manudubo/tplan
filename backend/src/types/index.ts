@@ -43,6 +43,11 @@ export interface Env {
    * the route answers 404 and the SPA reads the Account REST API as before.
    */
   PASSKEYS_FROM_BACKEND?: string;
+  /**
+   * Step-up for the account deletion (account/stepup.ts, docs/design/roadmap/03-step-up-acr-borrado.md): "true" or "1"
+   * also asks for `acr` of level 2 (passkey) in the token. Off by default; only with the realm's LoA flow in place.
+   */
+  STEPUP_REQUIRE_ACR?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"
@@ -175,6 +180,11 @@ export interface KeycloakJwtPayload {
    * it, so it is older than `iat` after one. ACC-01 asks for a recent one before deleting an account.
    */
   auth_time?: number;
+  /**
+   * Authentication Context Class Reference: with the realm's `acr.loa.map` it is the Level of Authentication of the
+   * sign-in ("1" password, "2" passkey). Read only when STEPUP_REQUIRE_ACR is on (account/stepup.ts).
+   */
+  acr?: string;
 }
 
 // ---------------------------------------------------------------------------

@@ -109,6 +109,50 @@ describe('DELETE /api/users/me: who may', () => {
     expect(cookies).not.toContain(u.email);
   });
 
+  describe('step-up with ACR (STEPUP_REQUIRE_ACR, docs/design/roadmap/03-step-up-acr-borrado.md)', () => {
+    const on = () => ({ ...kc.env, STEPUP_REQUIRE_ACR: 'true' });
+
+    it('off (the default): a fresh password sign-in (acr 1) still deletes, as before', async () => {
+      const u = await signUp();
+      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '1' })).status).toBe(200);
+    });
+
+    it.each([
+      ['no acr', {}],
+      ['acr 1 (password)', { 'x-test-acr': '1' }],
+      ['acr 0 (SSO cookie)', { 'x-test-acr': '0' }],
+      ['a name instead of a level', { 'x-test-acr': 'passkey' }],
+    ])('on: 403 step_up_required with %s, with acr_values and max_age, and nothing is touched', async (_label, extra) => {
+      const u = await signUp();
+      const before = await snapshotDb();
+      const res = await del(u.sub, { confirm: u.email }, { ...fresh(), ...extra }, on());
+      expect(res.status).toBe(403); // not 401, like reauth_required: the SPA reads every 401 as a dead session
+      expect(res.body).toMatchObject({ code: 'step_up_required', success: false, acr_values: '2', max_age: 300 });
+      expect(await snapshotDb()).toBe(before);
+      expect(kc.calls).toEqual([]);
+      expect(ledger).toEqual([]);
+    });
+
+    it('on: step-up comes before the freshness check (one sign-in renews both)', async () => {
+      const u = await signUp();
+      const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, 'x-test-auth-age': '3600', 'x-test-acr': '1' }, on());
+      expect(res.body['code']).toBe('step_up_required');
+    });
+
+    it('on: acr 2 with an old sign-in is still reauth_required', async () => {
+      const u = await signUp();
+      const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, 'x-test-auth-age': '3600', 'x-test-acr': '2' }, on());
+      expect(res.status).toBe(403);
+      expect(res.body['code']).toBe('reauth_required');
+    });
+
+    it('on: acr 2 and a fresh sign-in delete', async () => {
+      const u = await signUp();
+      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '2' }, on())).status).toBe(200);
+      expect((await rowOf(u.sub))?.deletion_state).not.toBeNull();
+    });
+  });
+
   it('a sign-in 299 seconds old is still fresh', async () => {
     const u = await signUp();
     expect((await del(u.sub, { confirm: u.email }, fresh(299))).status).toBe(200);

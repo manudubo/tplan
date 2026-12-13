@@ -162,7 +162,8 @@ export const ROUTES: readonly RouteDoc[] = [
     anyEmail: true,
     body: AccountDeleteSchema,
     ok: [json('Everything finished.'), json('Accepted; the sweeper finishes it.', 202)],
-    problems: { 403: ['reauth_required'], 422: ['confirmation_mismatch'], 503: ['try_again_later'] },
+    // step_up_required only with STEPUP_REQUIRE_ACR on (account/stepup.ts); off by default.
+    problems: { 403: ['reauth_required', 'step_up_required'], 422: ['confirmation_mismatch'], 503: ['try_again_later'] },
   },
   {
     method: 'get',
