@@ -99,7 +99,7 @@ import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues'
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
-import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { checkPrecondition, optionalIfMatch, setEtag, staleOrGone, staleTripResponse } from './preconditions';
 import { apiStatusV2 } from '../http/status-v2';
 import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
 import { claimDayOrder, releaseDayOrder } from '../db/queries/activities';
@@ -1191,16 +1191,19 @@ tripsRoute.delete(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    // No hotel and no If-Match: nothing to delete, answered as before. A version for a hotel that is gone is stale.
+    // No hotel: nothing to delete, answered 200 as before (this DELETE is idempotent). Review round 3, item 2: that holds
+    // with an If-Match too, for a hotel deleted meanwhile; a version can only be stale for a hotel that is still there.
+    const deleted = () => c.json({ success: true, message: 'Hotel deleted' } satisfies ApiResponse<never>);
     const existing = await getHotelByDestination(db, destId);
-    const pre = await checkPrecondition(c, db, tripId, result.role, existing?.version ?? null);
-    if (pre instanceof Response) return pre;
-    if (existing) {
-      const gone = await deleteHotel(db, destId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
-      if (!gone && pre.expected !== null) return staleTripResponse(c);
+    if (!existing) {
+      const format = optionalIfMatch(c);
+      return format instanceof Response ? format : deleted();
     }
-    const response: ApiResponse<never> = { success: true, message: 'Hotel deleted' };
-    return c.json(response);
+    const pre = await checkPrecondition(c, db, tripId, result.role, existing.version);
+    if (pre instanceof Response) return pre;
+    const gone = await deleteHotel(db, destId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+    if (!gone && pre.expected !== null) return staleOrGone(c, db, { kind: 'hotel', id: destId }, deleted);
+    return deleted();
   },
 );
 
