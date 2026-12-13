@@ -7,7 +7,9 @@
 #
 # What it pins: no query string in the log line (the OIDC code/state and the share public_slug travel
 # there), no Referer (a full URL with its query), no X-Forwarded-For, no Tailscale identity header,
-# no source port, client addresses truncated to /24 (IPv4), and Authorization/Cookie still redacted.
+# no source port, client addresses truncated to /24 (IPv4), Authorization/Cookie still redacted, no
+# X-AI-Key (the person's own model key on a planner agent run) and no query or fragment in a Location
+# response header (Keycloak's redirect back to the app carries the OIDC code there).
 # Not proven here: the line Docker stores and the retention of the json-file driver (a real deploy).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -48,6 +50,9 @@ import $WORK/snippets.caddy
 :$PORT {
 	bind 127.0.0.1
 	import access_log
+	handle /redirect {
+		redir "http://app.example/tplan/dashboard.html?code=LOCQUERYCODE#state=LOCFRAGSTATE&code=LOCFRAGCODE" 302
+	}
 	respond "ok"
 }
 EOF
@@ -63,7 +68,8 @@ curl -s -o /dev/null "http://127.0.0.1:$PORT/auth/realms/x/cb?code=SECRETCODE&st
   -H "Referer: http://h.example/p?public_slug=REFSLUG" \
   -H "X-Forwarded-For: 198.51.100.77" \
   -H "Tailscale-User-Login: owner@example.test" \
-  -H "Cookie: session=COOKIEVALUE" -H "$auth_header"
+  -H "Cookie: session=COOKIEVALUE" -H "$auth_header" \
+  -H "X-AI-Key: AIKEYVALUE-sk-0123456789"
 for _ in $(seq 30); do grep -aq 'handled request' "$WORK/log" && break; sleep 0.1; done
 line="$(grep -a 'handled request' "$WORK/log" | tail -n 1)"
 
@@ -80,13 +86,25 @@ expect_not "no Tailscale identity header (the owner's login)" "owner@example.tes
 expect_not "no source port" "remote_port" "$line"
 expect_not "cookie value redacted" "COOKIEVALUE" "$line"
 expect_not "authorization value redacted" "TOKENVALUE" "$line"
+# The agent's key header: Caddy logs it under its canonical name (X-Ai-Key), which is what the filter names.
+expect_not "no X-AI-Key value (the person's own model key)" "AIKEYVALUE" "$line"
+expect_not "  and no X-Ai-Key field at all" '"X-Ai-Key"' "$line"
+
+# Keycloak's redirect back to the app: the OIDC code travels in the Location query or fragment.
+curl -s -o /dev/null "http://127.0.0.1:$PORT/redirect"
+for _ in $(seq 30); do grep -a 'handled request' "$WORK/log" | grep -aq '"/redirect"' && break; sleep 0.1; done
+redir_line="$(grep -a 'handled request' "$WORK/log" | grep -a '"/redirect"' | tail -n 1)"
+expect_has "a redirect is logged with its Location path" '"Location":["http://app.example/tplan/dashboard.html"]' "$redir_line"
+expect_not "  no code from the Location query" "LOCQUERYCODE" "$redir_line"
+expect_not "  no state from the Location fragment" "LOCFRAGSTATE" "$redir_line"
+expect_not "  no code from the Location fragment" "LOCFRAGCODE" "$redir_line"
 
 # EXPORT-02: the calendar feed token is the path itself, so the path is cut after /api/calendar/ (with or
 # without a query), while every other path keeps its full text.
 curl -s -o /dev/null "http://127.0.0.1:$PORT/api/calendar/TOKENabcdefghijklmnopqrstuvwxyz0123456789ABCDE.ics"
 curl -s -o /dev/null "http://127.0.0.1:$PORT/api/calendar/TOKENwithquery0123456789abcdefghijklmnopqrst.ics?x=SECRETQ"
 curl -s -o /dev/null "http://127.0.0.1:$PORT/api/trips/5/calendar?y=1"
-for _ in $(seq 30); do [ "$(grep -ac 'handled request' "$WORK/log")" -ge 4 ] && break; sleep 0.1; done
+for _ in $(seq 30); do [ "$(grep -ac 'handled request' "$WORK/log")" -ge 5 ] && break; sleep 0.1; done
 cal_lines="$(grep -a 'handled request' "$WORK/log" | grep -a '/api/calendar/' || true)"
 expect_has "a calendar feed request is logged without its token" '"uri":"/api/calendar/"' "$cal_lines"
 expect_not "  the token is not in the log" "TOKENabcdef" "$cal_lines"
