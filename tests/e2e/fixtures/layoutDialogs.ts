@@ -6,6 +6,7 @@ import { stubMapThirdParty, stubWidgetApis } from './mockThirdParty';
 import { mockOpenMeteo } from './mockOpenMeteo';
 import { city, day, routeTripList, trip } from './mockTripView';
 import { openPlanner } from './aiPlannerHelpers';
+import { askForChanges, openWithAgent } from './agentFake';
 import type { LayoutTheme } from './layoutAssertions';
 
 /**
@@ -232,6 +233,15 @@ export const DIALOGS: DialogCase[] = [
       await page.getByLabel('Confirm new password').fill('correct horse battery staple');
       await page.getByRole('button', { name: 'Change password' }).last().click();
       await expect(page.locator('#toast-container .toast')).toBeVisible();
+    },
+  },
+  {
+    // Round 3 item 2 (escrito, sin correr): the planner agent's review sheet with a proposal of two changes.
+    name: 'ask AI (proposal)',
+    panel: '.te-agent-sheet',
+    open: async (page) => {
+      await openWithAgent(page, true);
+      await askForChanges(page);
     },
   },
   {

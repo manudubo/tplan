@@ -158,6 +158,12 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill({ status: 204 });
     }
+    // The planner agent (backend routes/agent.ts) is off on the real server unless AI_AGENT_ENABLED: the trip editor asks
+    // GET /agent/status once and gets the plain 404 of a missing route. Answered here the same way and not recorded (it is
+    // not what a spec asserts on); a spec that turns the agent on routes /api/agent/** itself (trip-edit-agent.spec.ts).
+    if (path.startsWith('/agent/')) {
+      return route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ success: false, error: 'Not found', code: 'not_found', status: 404, title: 'Not Found' }) });
+    }
     const raw = request.postData();
     let body: unknown = null;
     if (raw) {
