@@ -13,6 +13,9 @@ export NO_COLOR=1
 # Hermetic: a user that exists on no host. With the default gh-runner, a machine that already runs the
 # runner (the self-hosted CI itself) takes the "already installed" branch and skips what is asserted below.
 export RUNNER_USER=kit-test-user
+# GitHub-hosted runners export their own RUNNER_NAME ("GitHub Actions 1000002690", with spaces), which install.sh's
+# validator rejects: unset it so the default (from the hostname) is what the tests exercise on any host.
+unset RUNNER_NAME
 pass=0; failn=0
 t_ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
 t_fail() { printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; failn=$((failn + 1)); }
