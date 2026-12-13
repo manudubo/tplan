@@ -61,6 +61,40 @@ que se construyó, las decisiones tomadas y lo que queda fuera.
 - En esos casos el estado sigue siendo honesto: si hay pendientes que no están en el dispositivo, el aviso sigue
   diciendo "no cierres la pestaña" y salir de la página pregunta.
 
+### Decisión de la ronda 3 (2026-12-13): traslados y publicar siguen fuera, con plan
+
+Revisado contra el código. **No** se pasan a la cola persistida en este paso, por dos motivos que no son de tamaño de
+texto sino de seguridad del reenvío:
+
+1. **Publicar no se repite solo, por diseño.** Hacer público un viaje después de una recarga, horas más tarde y sin que
+   la persona lo vea, es un cambio de visibilidad que no pidió en ese momento. Despublicar sí sería seguro de repetir,
+   pero tener solo una de las dos mitades confunde ("¿por qué se despublicó y no se publicó?"). Queda en memoria y el
+   aviso sigue diciendo "no cierres la pestaña". No hay plan de moverlo: es una decisión, no una deuda.
+2. **Traslados: el alta no es idempotente.** `POST /api/trips/:tripId/transits` (`backend/src/routes/trips.ts`) no
+   lee `Idempotency-Key`, a diferencia de destinos, días y lugares (FP-03). Reenviar un alta guardada cuya respuesta se
+   perdió crearía el tramo dos veces. Además `TransitEditor` (`pages/trip-edit/transitEditor.ts`) lleva su propio
+   estado pendiente (borradores, ediciones en espera del alta, timers por tramo) fuera de las entradas del store, así
+   que el reenvío necesita su propio `replay`, no una línea más en `replayOutbox`. Y el intent guardaría la referencia
+   de reserva y el precio (datos del dueño) en el dispositivo, algo que hoy solo pasa en memoria.
+
+Plan concreto, en este orden (cada paso es un commit con su prueba):
+
+1. Backend: el POST de traslados acepta `Idempotency-Key` con `readIdempotencyKey` y `respondIdempotent`, igual que
+   el de destinos (aditivo, sin migración: la tabla `idempotency_keys` ya existe). Prueba en `transits.test.ts`: dos
+   POST con la misma clave crean un tramo y responden lo mismo.
+2. Frontend: `createTransit(tripId, body, { idempotencyKey })` y `TransitEditor.commit` manda `leg._key` como clave.
+   Esto solo ya arregla el duplicado al reintentar un alta cuya respuesta se perdió, con o sin cola persistida.
+3. Intents `transit.create` (`ref` `n:<clave>`, `fromRef`/`toRef` de destino, `idem`, `body`), `transit.patch`
+   (`ref` `t#id`, `fields`, `version`) y `transit.delete`. `rebindIntent` cambia también `fromRef`/`toRef`;
+   `versionRow` devuelve el `ref` del tramo; la fila de un destino borrado deja el tramo en `issues` como hoy.
+4. `TransitEditor` usa `store.entry(...)` al encolar y gana `replay(entries)` para reponer los tramos en
+   `trip.transits` antes de soltar la cola (`hold`/`release` ya existen).
+5. Datos del dueño en el dispositivo: el intent guarda referencia y precio tal como se mandan; la base ya es por cuenta
+   y se borra al cerrar sesión (`auth/clientState.ts`). El servidor descarta la referencia de un colaborador que
+   no es dueño (`withoutReference`), así que el intent la omite en ese caso.
+6. Pruebas: las de `trip-edit-outbox.test.ts` para el alta reenviada con la misma clave, el If-Match del PATCH y el
+   conflicto; E2E de `editor-offline-outbox.spec.ts` con un tramo (escrito, sin correr hasta tener navegador).
+
 ## Pendiente
 
 - E2E `tests/e2e/editor-offline-outbox.spec.ts`: **escrito, sin correr** (no hay navegador en el entorno donde se
