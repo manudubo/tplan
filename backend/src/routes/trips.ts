@@ -481,7 +481,9 @@ tripsRoute.patch(
     const updated =
       pre.expected === null ? await updateTrip(db, tripId, userId, body) : await updateTrip(db, tripId, userId, body, pre.expected);
     if (!updated) {
-      return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
+      // Review round 3, item 2: deleted between the check and the write is the 404, not a stale version.
+      const gone = () => problem(c, 404, 'not_found', { error: 'Trip not found' });
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'trip', id: tripId }, gone) : gone();
     }
     if (wasPublic === false) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
     setEtag(c, updated.version);
@@ -538,7 +540,8 @@ tripsRoute.delete('/:tripId', async (c) => {
   const pre = optionalIfMatch(c);
   if (pre instanceof Response) return pre;
   if (!(await deleteTrip(db, tripId, userId, pre.expected ?? undefined))) {
-    return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
+    const gone = () => problem(c, 404, 'not_found', { error: 'Trip not found' });
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'trip', id: tripId }, gone) : gone();
   }
   recordEvent(c, 'trip_deleted', { sub: c.get('user').sub });
   const response: ApiResponse<never> = { success: true, message: 'Trip deleted' };
@@ -636,10 +639,10 @@ tripsRoute.patch(
     if (pre instanceof Response) return pre;
     const updated = await updateDestination(db, destId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
-      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
-      if (pre.expected !== null) return staleTripResponse(c);
-      // Deleted (e.g. with its trip) between the ownership check and the write.
-      return problem(c, 404, 'not_found', { error: 'Destination not found' });
+      // Deleted (e.g. with its trip) between the ownership check and the write: the 404, also with If-Match (review
+      // round 3, item 2). Still there: the stored version moved after the check, a stale save.
+      const gone = () => problem(c, 404, 'not_found', { error: 'Destination not found' });
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'destination', id: destId }, gone) : gone();
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -670,7 +673,10 @@ tripsRoute.delete(
     const pre = await checkPrecondition(c, db, tripId, result.role, result.dest.version);
     if (pre instanceof Response) return pre;
     const gone = await deleteDestination(db, destId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
-    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Destination not found');
+    if (!gone) {
+      const notFound = () => denied(c, { error: 'not_found' }, 'Destination not found');
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'destination', id: destId }, notFound) : notFound();
+    }
     const response: ApiResponse<never> = { success: true, message: 'Destination deleted' };
     return c.json(response);
   },
@@ -772,10 +778,10 @@ tripsRoute.patch(
     if (pre instanceof Response) return pre;
     const updated = await updateDay(db, dayId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
-      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
-      if (pre.expected !== null) return staleTripResponse(c);
-      // Deleted (e.g. with its trip) between the ownership check and the write.
-      return problem(c, 404, 'not_found', { error: 'Day not found' });
+      // Deleted (e.g. with its trip) between the ownership check and the write: the 404, also with If-Match (review
+      // round 3, item 2). Still there: the stored version moved after the check, a stale save.
+      const gone = () => problem(c, 404, 'not_found', { error: 'Day not found' });
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'day', id: dayId }, gone) : gone();
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -806,7 +812,10 @@ tripsRoute.delete(
     const pre = await checkPrecondition(c, db, tripId, result.role, result.day.version);
     if (pre instanceof Response) return pre;
     const gone = await deleteDay(db, dayId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
-    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Day not found');
+    if (!gone) {
+      const notFound = () => denied(c, { error: 'not_found' }, 'Day not found');
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'day', id: dayId }, notFound) : notFound();
+    }
     const response: ApiResponse<never> = { success: true, message: 'Day deleted' };
     return c.json(response);
   },
@@ -915,10 +924,10 @@ tripsRoute.patch(
     if (pre instanceof Response) return pre;
     const updated = await updateActivity(db, actId, body, pre.expected ?? undefined, { tripId, userId });
     if (!updated) {
-      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
-      if (pre.expected !== null) return staleTripResponse(c);
-      // Deleted (e.g. with its trip) between the ownership check and the write.
-      return problem(c, 404, 'not_found', { error: 'Activity not found' });
+      // Deleted (e.g. with its trip) between the ownership check and the write: the 404, also with If-Match (review
+      // round 3, item 2). Still there: the stored version moved after the check, a stale save.
+      const gone = () => problem(c, 404, 'not_found', { error: 'Activity not found' });
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'activity', id: actId }, gone) : gone();
     }
     setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
@@ -950,7 +959,10 @@ tripsRoute.delete(
     const pre = await checkPrecondition(c, db, tripId, result.role, result.act.version);
     if (pre instanceof Response) return pre;
     const gone = await deleteActivity(db, actId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
-    if (!gone) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Activity not found');
+    if (!gone) {
+      const notFound = () => denied(c, { error: 'not_found' }, 'Activity not found');
+      return pre.expected !== null ? staleOrGone(c, db, { kind: 'activity', id: actId }, notFound) : notFound();
+    }
     const response: ApiResponse<never> = { success: true, message: 'Activity deleted' };
     return c.json(response);
   },
@@ -1012,7 +1024,10 @@ tripsRoute.post(
         return { version, reordered };
       });
       if (out.kind !== 'ok') return sendCreated(c, lostAccess(out.kind, 'Day not found'));
-      if (out.value === null) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Day not found');
+      if (out.value === null) {
+        const notFound = () => denied(c, { error: 'not_found' }, 'Day not found');
+        return pre.expected !== null ? staleOrGone(c, db, { kind: 'day', id: dayId }, notFound) : notFound();
+      }
       const { version, reordered } = out.value;
       if (reordered.length === 0 && body.ordered_ids.length > 0) {
         // The caller lost the right to edit between the role check and the write (DB-03): nothing was reordered.
@@ -1078,7 +1093,9 @@ tripsRoute.post(
       targetDayId: body.target_day_id,
       index: body.index,
     }, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
-    if (!moved && pre.expected !== null) return staleTripResponse(c);
+    if (!moved && pre.expected !== null) {
+      return staleOrGone(c, db, { kind: 'activity', id: actId }, () => problem(c, 404, 'not_found', { error: 'Activity not found' }));
+    }
     if (!moved) {
       // Deleted or moved by a concurrent request between the check and the write.
       return problem(c, 404, 'not_found', { error: 'Activity not found' });
@@ -1327,9 +1344,9 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
   const owner = can(access.role, 'owner_data');
   const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body), pre.expected ?? undefined, { tripId, userId });
   if (!updated) {
-    if (pre.expected !== null) return staleTripResponse(c);
-    // Deleted (e.g. with its trip or stop) between the check and the write.
-    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
+    // Deleted (e.g. with its trip or stop) between the check and the write: the 404, also with If-Match (round 3, item 2).
+    const gone = () => problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'transit', id: transitId, tripId }, gone) : gone();
   }
   setEtag(c, updated.version);
   const out = owner ? updated : withoutReference(updated);
@@ -1358,8 +1375,8 @@ tripsRoute.delete('/:tripId/transits/:transitId', async (c) => {
   const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
   if (pre instanceof Response) return pre;
   if (!(await deleteTransit(db, tripId, transitId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } }))) {
-    if (pre.expected !== null) return staleTripResponse(c);
-    return problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
+    const gone = () => problem(c, 404, 'not_found', { error: TRANSIT_NOT_FOUND });
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'transit', id: transitId, tripId }, gone) : gone();
   }
 
   const response: ApiResponse<never> = { success: true, message: 'Transit deleted' };
