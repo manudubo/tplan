@@ -4,6 +4,8 @@ Auditoría 2026-12-12 (anexos 01, 02, 04, 09 y 13 de `docs/audits/2026-12-12-aud
 corta por experimento: hipótesis, primer experimento, métrica, riesgo y dependencias. Donde ya había un diseño en
 `docs/design/`, la ficha lo enlaza y no lo repite.
 
+Continúa en [../roadmap/](../roadmap/README.md) (ronda 3: fichas de roadmap y experimentos detrás de flags).
+
 Estados: **ya hecho** (está en el repo; la ficha dice dónde), **prueba local** (código o test en el repo que no
 cambia nada desplegado) y **solo ficha** (nada implementado).
 
