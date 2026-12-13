@@ -357,6 +357,14 @@ describe('quick expense', () => {
     expect(q('.cq-about').textContent).toContain('9.30');
   });
 
+  it('names the currencies in the page\'s language (FM1-19)', () => {
+    setLocale('es');
+    openQuickExpense(env());
+    const jpy = Array.from(q<HTMLSelectElement>('#cq-exp-currency').options).find((o) => o.value === 'JPY')!;
+    expect(jpy.textContent).toBe(`JPY - ${new Intl.DisplayNames(['es'], { type: 'currency' }).of('JPY')}`);
+    expect(jpy.textContent).not.toMatch(/Japanese/);
+  });
+
   it('refuses a bad amount without queueing, and keeps the person where they were', () => {
     const e = env();
     openQuickExpense(e);

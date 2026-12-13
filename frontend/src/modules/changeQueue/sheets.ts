@@ -10,7 +10,7 @@
  */
 import '@/i18n/areas/queue';
 import '@/styles/change-queue.css';
-import { t } from '@/i18n';
+import { locale as activeLocale, t } from '@/i18n';
 import { openSheet } from '@/modules/sheet';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { convertMinor, formatMoney, listCurrencies, moneyLocale, parseAmount, type ParseFailure } from '@/modules/money';
@@ -214,7 +214,8 @@ export function conversionLine(minor: number, currency: string, base: string | n
 export function openQuickExpense(env: SheetEnv): void {
   const locale = moneyLocale();
   let busy = false;
-  const currencies = listCurrencies('en');
+  // FM1-19: currency names in the page's language ("JPY - yen japonés"), like the budget and the transit editor.
+  const currencies = listCurrencies(activeLocale());
   const first = remembered(CURRENCY_KEY);
   const preferred = [first, env.baseCurrency, 'JPY'].find((c): c is string => typeof c === 'string' && currencies.some((x) => x.code === c)) ?? 'JPY';
 
