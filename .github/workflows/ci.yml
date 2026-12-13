@@ -48,6 +48,17 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The scripts are linted with shellcheck 0.11.0 (the self-hosted runner's). GitHub images ship 0.9/0.10, which
+      # report 17 false SC2218 errors on deploy/selfhost/tests/scripts.test.sh. Pin the release, unprivileged, hash-checked.
+      - name: Use shellcheck 0.11.0
+        run: |
+          set -euo pipefail
+          if shellcheck --version 2>/dev/null | grep -qx 'version: 0.11.0'; then exit 0; fi
+          curl -sSfL -o "$RUNNER_TEMP/shellcheck.tar.xz" https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/shellcheck-bin"
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/shellcheck-bin" shellcheck-v0.11.0/shellcheck
+          echo "$RUNNER_TEMP/shellcheck-bin" >> "$GITHUB_PATH"
       - name: Require shellcheck and docker on the runner
         run: |
           for tool in shellcheck docker; do
