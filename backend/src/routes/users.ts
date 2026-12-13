@@ -11,6 +11,7 @@ import { accountDeletingResponse, isTokenRevoked, provisionUser, tokenRevokedRes
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { deleteAccount, deletionAvailable, hasRecentSignIn } from '../account/deletion';
+import { hasStepUpAcr, stepUpAcrRequired, stepUpChallenge } from '../account/stepup';
 import { buildAccountExport, MAX_EXPORT_BYTES } from '../account/export';
 import { expireLoginHintCookies } from '../account/login-hint-cookie';
 import { acquireCredentialLease, releaseCredentialLease } from '../db/queries/credential-lease';
@@ -172,6 +173,8 @@ usersRoute.get('/me/export', rateLimit(POLICIES.accountExportPerIp, POLICIES.acc
  * The target is always the token's own subject: there is no id in the request and no admin variant.
  *
  *   body { confirm }  the account's e-mail, typed (a guard against a mis-click)
+ *   403 step_up_required  only with STEPUP_REQUIRE_ACR on: the token's `acr` is below 2 (passkey). Extensions
+ *                         `acr_values` and `max_age` say what the sign-in must ask for (account/stepup.ts).
  *   403 reauth_required   the token has no `auth_time` or the last interactive sign-in is older than
  *                         REAUTH_MAX_AGE_S: the page sends the person through prompt=login and retries.
  *                         Not 401 on purpose: the SPA treats every 401 as a dead session (revalidate, then
@@ -202,6 +205,11 @@ usersRoute.delete(
     if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
     if (!user.deletion_state) {
+      // Step-up first: one sign-in with acr_values also renews auth_time, so the page needs one round trip, not two.
+      if (stepUpAcrRequired(c.env) && !hasStepUpAcr(token.acr)) {
+        log.warn('account_deletion.step_up_required', { request_id: c.get('requestId'), has_acr: token.acr !== undefined });
+        return problem(c, 403, 'step_up_required', { extensions: stepUpChallenge() });
+      }
       const authTime = token.auth_time;
       if (!hasRecentSignIn(authTime)) {
         log.warn('account_deletion.reauth_required', { request_id: c.get('requestId'), has_auth_time: typeof authTime === 'number' });
