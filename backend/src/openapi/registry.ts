@@ -37,12 +37,14 @@ import {
 import { CreateExpenseSchema, SetBaseCurrencySchema, SetRateSchema, UpdateExpenseSchema } from '../validation/budget';
 import { ImportTripSchema } from '../validation/import';
 import { ClientErrorSchema } from '../routes/client-errors';
+import { AgentRunRequestSchema } from '../agent/http-schemas';
 
 /**
  * required: a lone owner may write without it, anyone else gets 428 (routes/preconditions.ts). optional: checked when
- * sent. refused: the row has no version, so a sent If-Match is a 400.
+ * sent, the version does not move (a move). honoured: checked when sent, never required, the write bumps the version
+ * (rows only the owner writes: the trip, the budget, an expense; SV-04).
  */
-export type IfMatchPolicy = 'required' | 'optional' | 'refused';
+export type IfMatchPolicy = 'required' | 'optional' | 'honoured';
 
 export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -77,6 +79,10 @@ export interface RouteDoc {
   /** The JSON body the route validates, or `image` for a raw picture. */
   body?: ZodTypeAny | 'image';
   query?: readonly QueryParam[];
+  /** Request headers the route reads besides the shared ones (Authorization, If-Match, Idempotency-Key). */
+  headers?: readonly QueryParam[];
+  /** A sentence for the operation's description, when the summary is not enough. */
+  description?: string;
   /** Default: one 200 with the JSON envelope. */
   ok?: readonly SuccessDoc[];
   /** Accepts Idempotency-Key (routes/idempotency.ts). */
@@ -87,6 +93,16 @@ export interface RouteDoc {
   etag?: true;
   /** The codes this route answers on top of the shared ones, by status. */
   problems?: Readonly<Record<number, readonly string[]>>;
+  /**
+   * BE-08 (docs/api/status-codes-transition.md): what changes for this route when the backend runs with API_STATUS_V2.
+   * The document describes the flag-off answers; this sentence goes into the operation's description.
+   */
+  statusV2?: string;
+  /**
+   * BE-08 point 5: every 201 carries `Location` with the created row, except a route that names here why it has none
+   * (it creates nothing a client can address; RFC 9110 section 15.3.2 then takes the target URI as the resource).
+   */
+  noLocation?: string;
 }
 
 /** Mounted, but not part of the public API document. Each one says why. */
@@ -113,15 +129,30 @@ const ACCOUNT = 'Account';
 const AUTH = 'Sign-in codes';
 const PLACES = 'Places';
 const FEEDS = 'Feeds';
+const AGENT = 'Planner agent';
+const AGENT_OFF = 'Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist.';
 
 const DEST = '/api/trips/{tripId}/destinations/{destId}';
 const DAY = `${DEST}/days/{dayId}`;
+
+/** BE-08 point 8: the lists that can grow, paged on request with API_STATUS_V2 (http/pagination.ts). */
+const PAGINATED =
+  'Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the ' +
+  'envelope and `Link: rel="next"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).';
 
 const OTP_FAILURES = { 400: ['invalid_code', 'otp_not_found'], 429: ['max_attempts'] } as const;
 
 export const ROUTES: readonly RouteDoc[] = [
   // Account
-  { method: 'get', path: '/api/users/me', summary: 'The signed-in user (provisioned on first call).', tag: ACCOUNT, anyEmail: true },
+  {
+    method: 'get',
+    path: '/api/users/me',
+    summary: 'The signed-in user (provisioned on first call).',
+    tag: ACCOUNT,
+    anyEmail: true,
+    ok: [json('The user.'), json('The user, whose row this call provisioned.', 201)],
+    statusV2: 'Always 200; that the row was just provisioned is `onboarding.is_new` (point 4).',
+  },
   { method: 'patch', path: '/api/users/me', summary: 'Change the name, avatar or preferences.', tag: ACCOUNT, anyEmail: true, body: UpdateUserSchema },
   {
     method: 'delete',
@@ -157,6 +188,7 @@ export const ROUTES: readonly RouteDoc[] = [
     path: '/api/auth/otp-request',
     summary: 'Mail a sign-in code to the verified address.',
     tag: AUTH,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.')],
     problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'] },
   },
@@ -167,6 +199,7 @@ export const ROUTES: readonly RouteDoc[] = [
     summary: 'Mail a code that verifies the address.',
     tag: AUTH,
     anyEmail: true,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.'), json('The address was already verified.')],
     problems: { 422: ['no_email'], 429: ['otp_pending', 'otp_rate_limited'] },
   },
@@ -203,6 +236,7 @@ export const ROUTES: readonly RouteDoc[] = [
     path: '/api/auth/password-change/request',
     summary: 'Mail a code that allows a password change.',
     tag: AUTH,
+    noLocation: 'A mailed code is not a resource of the API: nothing to point Location at.',
     ok: [created('The code was sent.')],
     problems: { 422: ['no_email', 'email_not_verified'], 429: ['otp_pending', 'otp_rate_limited'], 503: ['service_unavailable'] },
   },
@@ -221,7 +255,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
 
   // Trips
-  { method: 'get', path: '/api/trips', summary: 'The trips the user owns.', tag: TRIP },
+  { method: 'get', path: '/api/trips', summary: 'The trips the user owns.', tag: TRIP, statusV2: PAGINATED },
   { method: 'post', path: '/api/trips', summary: 'Create a trip.', tag: TRIP, body: CreateTripSchema, ok: [created('The new trip.')] },
   {
     method: 'post',
@@ -231,10 +265,10 @@ export const ROUTES: readonly RouteDoc[] = [
     body: ImportTripSchema,
     ok: [created('The new trip.')],
   },
-  { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING },
+  { method: 'get', path: '/api/trips/shared', summary: 'The trips shared with the user.', tag: SHARING, statusV2: PAGINATED },
   { method: 'get', path: '/api/trips/{tripId}', summary: 'One trip with everything in it.', tag: TRIP },
-  { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
-  { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'refused', summary: 'Delete a trip.', tag: TRIP },
+  { method: 'patch', path: '/api/trips/{tripId}', ifMatch: 'honoured', etag: true, summary: 'Change a trip.', tag: TRIP, body: UpdateTripSchema },
+  { method: 'delete', path: '/api/trips/{tripId}', ifMatch: 'honoured', summary: 'Delete a trip.', tag: TRIP },
   { method: 'post', path: '/api/trips/{tripId}/share/revoke', summary: 'Make the trip private and retire its public link.', tag: SHARING },
 
   // Itinerary
@@ -247,6 +281,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateDestinationSchema,
     idempotent: true,
     ok: [created('The new destination.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   { method: 'patch', path: DEST, ifMatch: 'required', etag: true, summary: 'Change a destination.', tag: STRUCTURE, body: UpdateDestinationSchema },
   { method: 'delete', path: DEST, ifMatch: 'required', summary: 'Delete a destination.', tag: STRUCTURE },
@@ -259,6 +294,7 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateDaySchema,
     idempotent: true,
     ok: [created('The new day.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   { method: 'patch', path: DAY, ifMatch: 'required', etag: true, summary: 'Change a day.', tag: STRUCTURE, body: UpdateDaySchema },
   { method: 'delete', path: DAY, ifMatch: 'required', summary: 'Delete a day.', tag: STRUCTURE },
@@ -271,15 +307,19 @@ export const ROUTES: readonly RouteDoc[] = [
     body: CreateActivitySchema,
     idempotent: true,
     ok: [created('The new activity.')],
+    problems: { 422: ['trip_quota_exceeded'] },
   },
   {
     method: 'post',
     path: `${DAY}/activities/reorder`,
-    ifMatch: 'refused',
+    ifMatch: 'required',
+    etag: true,
     summary: 'Put the activities of a day in a new order.',
     tag: STRUCTURE,
     body: ReorderActivitiesSchema,
     problems: { 400: ['invalid_order'] },
+    statusV2:
+      'An ordered_ids that is not the places of the day is 409 ordering_mismatch, and one that names a place twice is 422 invalid_order with an issue, instead of 400 invalid_order (point 6).',
   },
   { method: 'patch', path: `${DAY}/activities/{actId}`, ifMatch: 'required', etag: true, summary: 'Change an activity.', tag: STRUCTURE, body: UpdateActivitySchema },
   { method: 'delete', path: `${DAY}/activities/{actId}`, ifMatch: 'required', summary: 'Delete an activity.', tag: STRUCTURE },
@@ -415,17 +455,25 @@ export const ROUTES: readonly RouteDoc[] = [
     tag: BUDGET,
     problems: { 403: ['insufficient_role'] },
   },
-  { method: 'put', path: '/api/trips/{tripId}/budget', ifMatch: 'refused', summary: 'Set the main currency.', tag: BUDGET, body: SetBaseCurrencySchema },
+  { method: 'put', path: '/api/trips/{tripId}/budget', ifMatch: 'honoured', etag: true, summary: 'Set the main currency.', tag: BUDGET, body: SetBaseCurrencySchema },
   {
     method: 'put',
     path: '/api/trips/{tripId}/budget/rates/{currency}',
-    ifMatch: 'refused',
+    ifMatch: 'honoured',
+    etag: true,
     summary: 'Set the rate of a currency against the main one.',
     tag: BUDGET,
     body: SetRateSchema,
   },
-  { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'refused', summary: 'Remove a rate.', tag: BUDGET },
-  { method: 'get', path: '/api/trips/{tripId}/expenses', summary: 'The expenses of a trip.', tag: BUDGET, problems: { 403: ['insufficient_role'] } },
+  { method: 'delete', path: '/api/trips/{tripId}/budget/rates/{currency}', ifMatch: 'honoured', etag: true, summary: 'Remove a rate.', tag: BUDGET },
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/expenses',
+    summary: 'The expenses of a trip.',
+    tag: BUDGET,
+    problems: { 403: ['insufficient_role'] },
+    statusV2: PAGINATED,
+  },
   {
     method: 'post',
     path: '/api/trips/{tripId}/expenses',
@@ -435,8 +483,8 @@ export const ROUTES: readonly RouteDoc[] = [
     idempotent: true,
     ok: [created('The new expense.')],
   },
-  { method: 'patch', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Change an expense.', tag: BUDGET, body: UpdateExpenseSchema },
-  { method: 'delete', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'refused', summary: 'Delete an expense.', tag: BUDGET },
+  { method: 'patch', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'honoured', etag: true, summary: 'Change an expense.', tag: BUDGET, body: UpdateExpenseSchema },
+  { method: 'delete', path: '/api/trips/{tripId}/expenses/{expenseId}', ifMatch: 'honoured', summary: 'Delete an expense.', tag: BUDGET },
 
   // Public pages
   { method: 'get', path: '/api/public/trips/{slug}', summary: 'A public trip, by its link.', tag: SHARING, auth: 'none', problems: { 400: ['invalid_slug'] } },
@@ -497,6 +545,34 @@ export const ROUTES: readonly RouteDoc[] = [
       { name: 'lang', description: 'The language of the headlines.' },
     ],
     problems: { 400: ['invalid_kind', 'invalid_city', 'invalid_country', 'invalid_lang'], 502: ['upstream_unavailable'] },
+  },
+
+  // Planner agent (item 15, docs/design/agente-planner.md), off by default
+  {
+    method: 'post',
+    path: '/api/agent/trips/{tripId}/runs',
+    summary: 'Run the planner agent on a trip the caller can read, with their own model key. It reads the trip and proposes changes; it writes nothing.',
+    tag: AGENT,
+    body: AgentRunRequestSchema,
+    headers: [{ name: 'X-AI-Key', description: "The caller's own key for the chosen provider. Used for this request only: never stored, logged or echoed.", required: true }],
+    description: AGENT_OFF,
+    ok: [created('The run, its answer and its proposal (null when nothing valid was proposed).')],
+    problems: { 400: ['ai_key_required', 'ai_key_in_model'], 429: ['agent_daily_limit'], 502: ['ai_provider_error'], 504: ['ai_provider_timeout'] },
+  },
+  { method: 'get', path: '/api/agent/runs/{runId}', summary: "One of the caller's planner runs, with its proposal.", tag: AGENT, description: AGENT_OFF },
+  {
+    method: 'post',
+    path: '/api/agent/proposals/{proposalId}/accept',
+    summary: 'Apply one of the caller\'s proposals, all or nothing, if they can still edit the trip. Each change carries the version the agent read.',
+    tag: AGENT,
+    description: AGENT_OFF,
+    statusV2: 'A place changed since the run is 412 instead of 409, with the same code stale_trip.',
+    problems: {
+      403: ['insufficient_role'],
+      409: ['proposal_not_pending', 'proposal_expired', 'stale_trip'],
+      422: ['trip_quota_exceeded'],
+      503: ['agent_accept_unavailable'],
+    },
   },
 
   // Browser error reports

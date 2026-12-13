@@ -170,6 +170,16 @@ action buttons go full width on phones (the demo's own mobile rule).
   as its first stop with the same two calls as before (`POST /trips`, then
   `POST /trips/:id/destinations`), and the editor opens on that city. A name alone
   still creates a trip with no stop.
+* Where an existing trip opens (UX-03, `pages/trip-edit/openingView.ts`). An
+  address that names a place (`#route`, `#city/<id>/<date>`...) is obeyed.
+  Without one (`trip-edit.html?tripId=N`, every Edit link), first match wins:
+  the day last edited in this trip on this device, when it is a day of one of
+  its stops, opens that city on that day; a trip with exactly one stop opens on
+  it; anything else opens on the Route (no stop yet, or several and nothing
+  says which). A day shared by two stops goes to the one with places that day,
+  else the later one. Today's date is not a signal: during the trip the trip
+  page has the Today card, and a calendar rule would make every dated fixture
+  open somewhere else on the days it covers.
 * Deleting then closing the tab within the 7 s undo window relies on a
   best-effort flush at `pagehide`; a `keepalive` fetch would make it exact.
 * No pointer-drag of pins on touch (Leaflet marker dragging works, but there

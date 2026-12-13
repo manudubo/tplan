@@ -39,6 +39,20 @@ export interface StopState {
   released: boolean;
 }
 
+/**
+ * FP-09: what a stop had when the tab went away, to start again from there after a reload: a Done stop stays done (its
+ * paid answer is not asked again), a Skipped one stays skipped, any other keeps the chunks it finished and goes back to
+ * Waiting. Plain data, no key.
+ */
+export interface StopSeed {
+  status: 'done' | 'skipped' | 'waiting';
+  chunkDone: number;
+  days: DraftDay[];
+  hotel: DraftHotel | null;
+  warnings: DraftWarning[];
+  tastes: string[];
+}
+
 export type StagedEvent =
   | { type: 'stop'; index: number; from: StopStatus; to: StopStatus }
   | { type: 'retry'; index: number; info: RetryInfo }
@@ -71,6 +85,8 @@ export interface StagedOptions {
   delay?: DelayFn;
   now?: () => number;
   onChange?: (e: StagedEvent) => void;
+  /** FP-09: the stops as a reloaded tab kept them (same order as the outline); see StopSeed. */
+  resume?: readonly StopSeed[];
 }
 
 export const MAX_CONCURRENCY = 2;
@@ -98,6 +114,19 @@ export class StagedSession {
       tastes: [],
       released: false,
     }));
+    o.resume?.forEach((seed, i) => {
+      const s = this.stops[i];
+      if (!s) return;
+      s.chunkDone = Math.min(Math.max(0, Math.trunc(seed.chunkDone)), s.chunks.length);
+      s.days = [...seed.days];
+      s.hotel = seed.hotel;
+      s.warnings = [...seed.warnings];
+      s.tastes = sanitizeTastes([...seed.tastes]);
+      if (seed.status === 'done' || seed.status === 'skipped') {
+        s.status = seed.status;
+        s.released = true;
+      }
+    });
     this.queue = new TaskQueue({ limit: Math.min(o.concurrency ?? MAX_CONCURRENCY, MAX_CONCURRENCY), delay: o.delay, now: o.now, onIdle: () => this.settleCheck() });
     if (o.signal) {
       if (o.signal.aborted) this.cancel();
@@ -191,6 +220,18 @@ export class StagedSession {
 
   get canUseWhatIHave(): boolean {
     return !this.closed && this.doneCount > 0 && this.stops.some((s) => s.status !== 'done' && s.status !== 'skipped');
+  }
+
+  /** FP-09: the stops as plain data, to keep in the tab (a stop being drafted is kept with the chunks it finished). */
+  seeds(): StopSeed[] {
+    return this.stops.map((s) => ({
+      status: s.status === 'done' || s.status === 'skipped' ? s.status : 'waiting',
+      chunkDone: s.chunkDone,
+      days: s.days,
+      hotel: s.hotel,
+      warnings: s.warnings,
+      tastes: s.tastes,
+    }));
   }
 
   /** Assemble the Done stops and run the final validation. */

@@ -25,7 +25,7 @@ const APP_URL = (process.env.E2E_REGISTRATION_APP_URL ?? 'http://localhost:5173'
 const REQUIRE_BACKEND = process.env.CI_BACKEND === '1';
 
 test.describe.configure({ mode: 'serial' });
-test.use({ baseURL: `${APP_URL}/PruebaMapJapan/`, storageState: { cookies: [], origins: [] } });
+test.use({ baseURL: `${APP_URL}/tplan/`, storageState: { cookies: [], origins: [] } });
 
 const emailOf = (prefix: string) => `${prefix}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}@example.test`;
 
@@ -75,7 +75,7 @@ async function signUp(page: Page, email: string): Promise<void> {
   await page.locator('input[name="email"]').fill(email);
   await page.locator('#kc-register-form [type="submit"]').click();
   await page.locator('#registerWebAuthn').click();
-  await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+  await page.waitForURL(/\/tplan\/dashboard\.html/);
 }
 
 const verifyScreen = (page: Page) => ({
@@ -90,12 +90,12 @@ test.describe('Sign-up code edge cases (real Keycloak, backend, Postgres, Mailpi
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
     // The shared probe (3 tries of 5 s): the one-shot request this used to be failed once with `undefined` on a loaded host.
     const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
-    const app = await probe(request, `${APP_URL}/PruebaMapJapan/dashboard.html`);
+    const app = await probe(request, `${APP_URL}/tplan/dashboard.html`);
     const up = !!health?.ok() && !!app?.ok();
     test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend (E2E_API_URL) and the built frontend (scripts/ci/registration-stack.sh)');
     test.fixme(!process.env.POSTGRES_URL && !REQUIRE_BACKEND, 'needs POSTGRES_URL (written by scripts/ci/registration-stack.sh) to back-date the code');
     expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
-    expect(app?.ok(), `frontend preview: ${probeReport(`${APP_URL}/PruebaMapJapan/dashboard.html`)}`).toBe(true);
+    expect(app?.ok(), `frontend preview: ${probeReport(`${APP_URL}/tplan/dashboard.html`)}`).toBe(true);
     expect(process.env.POSTGRES_URL, 'POSTGRES_URL').toBeTruthy();
   });
 

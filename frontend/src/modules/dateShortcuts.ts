@@ -170,7 +170,10 @@ export function dateShortcuts(opts: {
   wrap.append(text, days);
   const { panel } = opts;
   if (panel) {
-    // Compact: the typed days and the start shortcuts fold away with the date fields.
+    // Compact: the typed days and the start shortcuts fold away with the date fields. The lengths sit on a grid of equal
+    // columns (quickDates.css, UX-03): at 390 px five buttons of different widths wrapped into a ragged second line.
+    root.classList.add('qd--compact');
+    lengths.classList.add('qd-lengths');
     const details = document.createElement('div');
     details.className = 'qd-more';
     details.id = 'qd-more';

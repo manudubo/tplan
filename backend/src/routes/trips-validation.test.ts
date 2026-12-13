@@ -49,6 +49,20 @@ vi.mock('../db', async (importOriginal) => {
   };
 });
 
+// DB-03: creates run under the trip's write lock (a transaction on Postgres); the fake db has none, so the lock is
+// stubbed as granted and the write runs on the fake handle. The lock itself is covered by create-write-lock.test.ts.
+vi.mock('../db/queries/trip-write-lock', () => ({
+  withTripWriteLock: async (db: unknown, _trip: number, _user: number, _who: string, write: (h: unknown) => Promise<unknown>) => ({
+    kind: 'ok',
+    value: await write(db),
+  }),
+}));
+// SV-03: the per-trip quota counts rows the fake db does not hold; stubbed as under quota (trip-quotas.test.ts covers it).
+vi.mock('../db/queries/trip-quotas', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../db/queries/trip-quotas')>()),
+  withinTripQuota: async (_db: unknown, _trip: number, _resource: string, write: () => Promise<unknown>) => write(),
+}));
+
 // Ownership is a single-JOIN query since M-02 (db/queries/ownership.ts); the
 // real cascade is covered on Postgres by trips.test.ts, so it is stubbed as
 // "owned" here to keep this file about the HTTP validation contract.

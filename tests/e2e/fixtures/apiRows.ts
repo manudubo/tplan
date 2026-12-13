@@ -12,10 +12,10 @@ type Row = Record<string, unknown>;
 type Coord = number | string | null | undefined;
 
 export interface ActivityRow extends Row { id: number; day_id: number; name: string; lat: string | null; lng: string | null; notes: string | null; is_optional: boolean; is_generic: boolean; maps_url: string | null; order_index: number; time: string | null; version: number }
-export interface DayRow extends Row { id: number; destination_id: number; date: string; label: string | null; color_hex: string | null; order_index: number; version: number }
+export interface DayRow extends Row { id: number; destination_id: number; date: string; label: string | null; color_hex: string | null; order_index: number; version: number; order_version: number }
 export interface HotelRow extends Row { id: number; destination_id: number; name: string; lat: string | null; lng: string | null; check_in_date: string | null; check_out_date: string | null; url: string | null; version: number }
 export interface DestinationRow extends Row { id: number; trip_id: number; city_name: string; country: string; start_date: string | null; end_date: string | null; lat: string | null; lng: string | null; zoom_level: number | null; order_index: number; version: number; created_at: string }
-export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; cover_version: string | null; countries: string[]; is_public: boolean; public_slug: string; created_at: string; updated_at: string }
+export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; cover_version: string | null; countries: string[]; is_public: boolean; public_slug: string; version: number; created_at: string; updated_at: string }
 export interface TripDetail extends TripRow {
   destinations: Array<DestinationRow & { hotel: HotelRow | null; days: Array<DayRow & { activities: ActivityRow[] }> }>;
   /** Legs between stops (none by default). */
@@ -50,7 +50,7 @@ export function activityRow(over: Row = {}): ActivityRow {
 }
 
 export function dayRow(over: Row = {}): DayRow {
-  return { id: 1, destination_id: 1, date: '2026-01-01', label: null, color_hex: null, order_index: 0, version: 1, ...over } as DayRow;
+  return { id: 1, destination_id: 1, date: '2026-01-01', label: null, color_hex: null, order_index: 0, version: 1, order_version: 1, ...over } as DayRow;
 }
 
 export function hotelRow(over: Row = {}): HotelRow {
@@ -87,7 +87,7 @@ export function tripRow(over: Row = {}): TripRow {
   const id = typeof over['id'] === 'number' ? over['id'] : 1;
   return {
     id, user_id: 1, name: 'Test Trip', description: null, start_date: null, end_date: null, cover_image_url: null, cover_version: null, countries: [],
-    is_public: false, public_slug: slugFor(id), created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, ...over,
+    is_public: false, public_slug: slugFor(id), version: 1, created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, ...over,
   } as TripRow;
 }
 
@@ -120,12 +120,12 @@ export function meRow(over: Row = {}): Row {
   };
 }
 
-/** What the public payload leaves out: the row version is an internal counter (backend WITHOUT_VERSION). */
+/** What the public payload leaves out: the row versions are internal counters (backend WITHOUT_VERSION, WITHOUT_DAY_VERSIONS). */
 export function withoutVersions<T>(value: T): T {
   if (Array.isArray(value)) return value.map(withoutVersions) as unknown as T;
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (k !== 'version') out[k] = withoutVersions(v);
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (k !== 'version' && k !== 'order_version') out[k] = withoutVersions(v);
     return out as T;
   }
   return value;

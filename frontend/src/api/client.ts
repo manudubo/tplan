@@ -64,6 +64,19 @@ interface RequestOptions {
   idempotencyKey?: string | undefined;
   /** A file sent as it is (the trip cover): its own type is the Content-Type, and `body` is not used. */
   rawBody?: Blob;
+  /** Called with the row's new version when a successful write answers one in `ETag` (`"<n>"`, SV-04). */
+  onVersion?: (version: number) => void;
+  /**
+   * The person's own model key for the planner agent (item 15), sent as `X-AI-Key` on this one request only. Never
+   * stored, logged or put in a URL or body; only the agent's run endpoint reads it.
+   */
+  aiKey?: string;
+}
+
+/** The version in an `ETag` of `"<n>"` (weak or strong), or null for anything else (a cover's hash, none at all). */
+export function versionFromEtag(etag: string | null | undefined): number | null {
+  const m = /^\s*(?:W\/)?"(\d{1,9})"\s*$/.exec(etag ?? '');
+  return m ? Number(m[1]) : null;
 }
 
 async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string, contentType = 'application/json'): Promise<HeadersInit> {
@@ -105,6 +118,21 @@ export interface ApiValidationIssue {
   params?: Record<string, unknown>;
 }
 
+/** The extension members of a 422 `trip_quota_exceeded` (backend/src/db/queries/trip-quotas.ts). */
+export interface TripQuota {
+  resource: 'destinations' | 'days' | 'activities';
+  maximum: number;
+}
+
+/** The quota of an error body, only when both members are well formed (the body is not trusted). */
+export function tripQuotaOf(body: { code?: unknown; resource?: unknown; maximum?: unknown } | null): TripQuota | null {
+  if (body?.code !== 'trip_quota_exceeded') return null;
+  const { resource, maximum } = body;
+  if (resource !== 'destinations' && resource !== 'days' && resource !== 'activities') return null;
+  if (typeof maximum !== 'number' || !Number.isInteger(maximum) || maximum < 1) return null;
+  return { resource, maximum };
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -114,6 +142,8 @@ export class ApiError extends Error {
     public readonly issues: ApiValidationIssue[] = [],
     /** Seconds the server asked to wait before trying again (the Retry-After header of a 429 or 503), or null. */
     public readonly retryAfterSec: number | null = null,
+    /** A 422 `trip_quota_exceeded` (SV-03): which rows the trip is full of and its maximum, from the problem's own members. */
+    public readonly quota: TripQuota | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -175,6 +205,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
   const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey, options.rawBody?.type || undefined);
+  if (options.aiKey !== undefined) (headers as Record<string, string>)['X-AI-Key'] = options.aiKey;
 
   let response: Response;
   try {
@@ -192,7 +223,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[] }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -224,6 +255,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       failedEnvelope?.error,
       Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
+      tripQuotaOf(failedEnvelope),
     );
   }
 
@@ -231,6 +263,10 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
 
   // A successful write changes what the search index may hold.
   if (method !== 'GET') notifyTripsChanged();
+  if (options.onVersion) {
+    const version = versionFromEtag(response.headers?.get('etag'));
+    if (version !== null) options.onVersion(version);
+  }
 
   if (response.status === 204) {
     return undefined as unknown as T;
@@ -280,9 +316,11 @@ export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
 /** Update an existing trip. */
 export async function updateTrip(
   tripId: string,
-  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
+  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations' | 'version'>>,
+  version?: number
 ): Promise<ApiTrip> {
-  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
+  // SV-04: the trip's own facts are the owner's; If-Match is honoured when sent (409 stale_trip), never required.
+  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -326,8 +364,8 @@ export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
 }
 
 /** Delete a trip. */
-export async function deleteTrip(tripId: string): Promise<void> {
-  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true });
+export async function deleteTrip(tripId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -577,11 +615,15 @@ export async function reorderActivities(
   tripId: string,
   destId: string,
   dayId: string,
-  orderedIds: number[]
+  orderedIds: number[],
+  /** The day's `order_version` the order was based on (SV-04): required by the server once the trip has an editor. */
+  orderVersion?: number,
+  /** Called with the day's new `order_version` (the answer's ETag). */
+  onVersion?: (version: number) => void
 ): Promise<ApiActivity[]> {
   return request<ApiActivity[]>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/reorder`,
-    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true }
+    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true, ifMatch: orderVersion, onVersion }
   );
 }
 
@@ -802,4 +844,66 @@ export async function getCityFeed(
   if (params.country) qs.set('country', params.country);
   if (params.lang) qs.set('lang', params.lang);
   return request<CityFeedResponse>(`/city-feed?${qs}`, { auth: true, signal });
+}
+
+// ---------------------------------------------------------------------------
+// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). No screen calls these yet: the review UI is
+// still to build (docs/design/agente-planner.md).
+// ---------------------------------------------------------------------------
+
+export type AgentProviderId = 'gemini' | 'openai' | 'openrouter';
+
+/** One change of a proposal, as the server validated it (docs/design/agente-planner.md). */
+export type AgentProposedOp =
+  | { op: 'add_place'; dayId: number; name: string; time: string | null; notes: string | null; index?: number }
+  | { op: 'update_place'; placeId: number; ifMatch: number; patch: { name?: string; time?: string | null; notes?: string | null; isOptional?: boolean } }
+  | { op: 'remove_place'; placeId: number; ifMatch: number }
+  | { op: 'move_place'; placeId: number; ifMatch: number; targetDayId: number; index?: number };
+
+export interface AgentProposal {
+  id: number;
+  trip_id: number;
+  /** A pending proposal past expires_at can no longer be accepted (409 proposal_expired). */
+  status: 'pending' | 'accepted' | 'stale';
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  rationales: string[];
+  ops: AgentProposedOp[];
+}
+
+export interface AgentRun {
+  id: number;
+  trip_id: number;
+  provider: AgentProviderId;
+  model: string;
+  status: string;
+  steps: number;
+  final: string | null;
+  calls: { name: string; kind: string; outcome: string }[];
+}
+
+/**
+ * Ask the planner agent for a proposal on a trip, with the person's own key (sent as X-AI-Key on this request only;
+ * never queued for later). The agent only reads the trip and proposes; nothing changes until acceptAgentProposal.
+ * Rejects with ApiError: 404 while the server's flag is off, 400 ai_key_required, 429, 502 ai_provider_error.
+ */
+export async function runPlannerAgent(
+  tripId: string | number,
+  input: { provider: AgentProviderId; model?: string; request: string },
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<{ run: AgentRun; proposal: AgentProposal | null }> {
+  return request(`/agent/trips/${encodeURIComponent(String(tripId))}/runs`, { method: 'POST', body: input, auth: true, aiKey: apiKey, signal });
+}
+
+/**
+ * Apply one of the caller's proposals through the server's ordinary writes, all or nothing. Rejects with ApiError:
+ * 409 stale_trip (or 412 under API_STATUS_V2) when the trip moved since, 409 proposal_not_pending/proposal_expired,
+ * 403 without write access, 422 trip_quota_exceeded.
+ */
+export async function acceptAgentProposal(
+  proposalId: number,
+): Promise<{ proposal: { id: number; status: 'accepted' }; applied: { op: AgentProposedOp['op']; placeId: number }[] }> {
+  return request(`/agent/proposals/${encodeURIComponent(String(proposalId))}/accept`, { method: 'POST', auth: true });
 }

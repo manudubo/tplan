@@ -112,17 +112,21 @@
     "meFirstCall": 201,
     "me": 200
   },
+  "statusesV2": {
+    "_doc": "BE-08 (docs/api/status-codes-transition.md): the statuses that change when the backend runs with API_STATUS_V2=true; every other entry of `statuses` stays as it is. The fakes answer these, and contract-api.spec.ts expects them, when the Playwright run itself has API_STATUS_V2=true (fixtures/contracts.ts apiStatus).",
+    "meFirstCall": 200
+  },
   "_skeletonTokens": "int, string, bool, date (YYYY-MM-DD), datetime (ISO 8601), uuid, numeric (a decimal STRING: Postgres numeric(10,7) comes back as text), json (any object); `|null` allows null; a key ending in ? is optional; [x] is an array whose items all match x; {\"$nullable\": x} is x or null.",
   "shapes": {
     "trip": {
       "id": "int", "user_id": "int", "name": "string", "description": "string|null",
       "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null", "cover_version": "string|null", "countries": ["string"],
-      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime"
+      "is_public": "bool", "public_slug": "uuid", "version": "int", "created_at": "datetime", "updated_at": "datetime"
     },
     "tripListItem": {
       "id": "int", "user_id": "int", "name": "string", "description": "string|null",
       "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null", "cover_version": "string|null", "countries": ["string"],
-      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime",
+      "is_public": "bool", "public_slug": "uuid", "version": "int", "created_at": "datetime", "updated_at": "datetime",
       "destination_count": "int", "day_count": "int", "activity_count": "int",
       "route": [{
         "city_name": "string", "lat": "numeric|null", "lng": "numeric|null", "order_index": "int",
@@ -140,7 +144,7 @@
     },
     "day": {
       "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
-      "color_hex": "string|null", "order_index": "int", "version": "int"
+      "color_hex": "string|null", "order_index": "int", "version": "int", "order_version": "int"
     },
     "activity": {
       "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
@@ -150,7 +154,7 @@
     "tripDetail": {
       "id": "int", "user_id": "int", "name": "string", "description": "string|null",
       "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null", "cover_version": "string|null", "countries": ["string"],
-      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime",
+      "is_public": "bool", "public_slug": "uuid", "version": "int", "created_at": "datetime", "updated_at": "datetime",
       "destinations": [{
         "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
         "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",
@@ -161,7 +165,7 @@
         } },
         "days": [{
           "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
-          "color_hex": "string|null", "order_index": "int", "version": "int",
+          "color_hex": "string|null", "order_index": "int", "version": "int", "order_version": "int",
           "activities": [{
             "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
             "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",

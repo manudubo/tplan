@@ -3,7 +3,7 @@
   "info": {
     "title": "TPlan API",
     "version": "0",
-    "description": "Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). Do not edit by hand: docs/api/README.md."
+    "description": "Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). Do not edit by hand: docs/api/README.md. The statuses are those of the default deployment. A backend with API_STATUS_V2=true answers the new ones of docs/api/status-codes-transition.md, given in the description of each operation they change."
   },
   "servers": [
     {
@@ -27,6 +27,9 @@
       "name": "Places"
     },
     {
+      "name": "Planner agent"
+    },
+    {
       "name": "Sharing"
     },
     {
@@ -37,6 +40,402 @@
     }
   ],
   "paths": {
+    "/api/agent/proposals/{proposalId}/accept": {
+      "post": {
+        "operationId": "postAgentProposalsProposalIdAccept",
+        "summary": "Apply one of the caller's proposals, all or nothing, if they can still edit the trip. Each change carries the version the agent read.",
+        "tags": [
+          "Planner agent"
+        ],
+        "description": "Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist. With API_STATUS_V2: A place changed since the run is 412 instead of 409, with the same code stale_trip.",
+        "parameters": [
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request: constraint_violation, invalid_id, invalid_input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: email_not_verified, insufficient_role, insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting, concurrent_update, conflict, proposal_expired, proposal_not_pending, stale_trip.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable: trip_quota_exceeded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Unavailable: agent_accept_unavailable, schema_not_migrated, service_unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/agent/runs/{runId}": {
+      "get": {
+        "operationId": "getAgentRunsRunId",
+        "summary": "One of the caller's planner runs, with its proposal.",
+        "tags": [
+          "Planner agent"
+        ],
+        "description": "Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist.",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request: invalid_id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: email_not_verified, insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/agent/trips/{tripId}/runs": {
+      "post": {
+        "operationId": "postAgentTripsTripIdRuns",
+        "summary": "Run the planner agent on a trip the caller can read, with their own model key. It reads the trip and proposes changes; it writes nothing.",
+        "tags": [
+          "Planner agent"
+        ],
+        "description": "Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist.",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-AI-Key",
+            "in": "header",
+            "required": true,
+            "description": "The caller's own key for the chosen provider. Used for this request only: never stored, logged or echoed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "gemini",
+                      "openai",
+                      "openrouter"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "request": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1500
+                  }
+                },
+                "required": [
+                  "provider",
+                  "request"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The run, its answer and its proposal (null when nothing valid was proposed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request: ai_key_in_model, ai_key_required, bad_request, constraint_violation, invalid_id, invalid_input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: email_not_verified, insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large: payload_too_large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable: validation_error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: agent_daily_limit, rate_limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "502": {
+            "description": "Upstream unavailable: ai_provider_error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "description": "Error: ai_provider_timeout.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/auth/email-verify/confirm": {
       "post": {
         "operationId": "postAuthEmailVerifyConfirm",
@@ -1569,6 +1968,7 @@
         "tags": [
           "Trips"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "security": [
           {
             "bearer": []
@@ -1729,6 +2129,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -2151,6 +2556,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -2837,6 +3247,7 @@
         "tags": [
           "Sharing"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "security": [
           {
             "bearer": []
@@ -3243,7 +3654,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3253,6 +3664,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3354,10 +3768,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3390,7 +3809,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3439,7 +3858,7 @@
         "tags": [
           "Trips"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3449,6 +3868,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3468,7 +3890,7 @@
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3501,7 +3923,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3632,7 +4054,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3642,6 +4064,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3685,10 +4110,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3721,7 +4151,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3772,7 +4202,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3791,6 +4221,9 @@
               "type": "string",
               "pattern": "^[A-Z]{3}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3833,10 +4266,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3869,7 +4307,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3918,7 +4356,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -3937,6 +4375,9 @@
               "type": "string",
               "pattern": "^[A-Z]{3}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -3953,10 +4394,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3989,7 +4435,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4154,6 +4600,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -5598,6 +6049,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -5659,7 +6115,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5690,6 +6146,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -5917,6 +6374,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -6225,6 +6683,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -6286,7 +6749,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6317,6 +6780,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -6508,6 +6972,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -6890,6 +7355,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -6951,7 +7421,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable: date_conflict, idempotency_key_reused, validation_error.",
+            "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded, validation_error.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6982,7 +7452,7 @@
         "tags": [
           "Itinerary"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7). An ordered_ids that is not the places of the day is 409 ordering_mismatch, and one that names a place twice is 422 invalid_order with an issue, instead of 400 invalid_order (point 6).",
         "parameters": [
           {
             "name": "tripId",
@@ -7010,6 +7480,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchRequired"
           }
         ],
         "security": [
@@ -7049,10 +7522,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input, invalid_order.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input, invalid_order.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7085,7 +7563,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7114,6 +7592,16 @@
               }
             }
           },
+          "428": {
+            "description": "Precondition required: precondition_required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -7136,6 +7624,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7383,6 +7872,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7525,6 +8015,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -7790,6 +8281,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8010,6 +8502,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8134,6 +8627,7 @@
         "tags": [
           "Budget"
         ],
+        "description": "With API_STATUS_V2: Optional `limit` (1 to 100) and `cursor` query parameters answer one page in the same order, with `next_cursor` in the envelope and `Link: rel=\"next\"`; a bad one is 422 validation_error. Without them the whole list, as without the flag (point 8).",
         "parameters": [
           {
             "name": "tripId",
@@ -8334,6 +8828,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -8426,7 +8925,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8445,6 +8944,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -8536,10 +9038,15 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
             }
           },
           "400": {
-            "description": "Bad request: bad_request, constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: bad_request, constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8572,7 +9079,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8621,7 +9128,7 @@
         "tags": [
           "Budget"
         ],
-        "description": "This row has no version: a request that sends If-Match is refused with 400 if_match_not_supported.",
+        "description": "Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on. With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -8640,6 +9147,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchOptional"
           }
         ],
         "security": [
@@ -8659,7 +9169,7 @@
             }
           },
           "400": {
-            "description": "Bad request: constraint_violation, if_match_not_supported, invalid_id, invalid_input.",
+            "description": "Bad request: constraint_violation, invalid_id, invalid_if_match, invalid_input.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8692,7 +9202,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8981,6 +9491,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -9452,6 +9967,11 @@
                   "$ref": "#/components/schemas/Envelope"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
             }
           },
           "400": {
@@ -9539,6 +10059,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -9839,6 +10360,7 @@
         "tags": [
           "Itinerary"
         ],
+        "description": "With API_STATUS_V2: A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).",
         "parameters": [
           {
             "name": "tripId",
@@ -9963,6 +10485,7 @@
         "tags": [
           "Account"
         ],
+        "description": "With API_STATUS_V2: Always 200; that the row was just provisioned is `onboarding.is_new` (point 4).",
         "security": [
           {
             "bearer": []
@@ -9970,12 +10493,27 @@
         ],
         "responses": {
           "200": {
-            "description": "Done.",
+            "description": "The user.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Envelope"
                 }
+              }
+            }
+          },
+          "201": {
+            "description": "The user, whose row this call provisioned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -10666,6 +11204,12 @@
         "schema": {
           "type": "integer",
           "minimum": 0
+        }
+      },
+      "Location": {
+        "description": "The path of the created row (BE-08 point 5). A replay with the same Idempotency-Key sends it again.",
+        "schema": {
+          "type": "string"
         }
       }
     },

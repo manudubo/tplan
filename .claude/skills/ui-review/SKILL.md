@@ -19,7 +19,7 @@ reads gross defects (overlap, clipping, missing content) well and 1 to 3 px diff
    `VITE_SPANISH_UI=true VITE_API_URL=http://localhost:8787/api VITE_KEYCLOAK_URL=http://localhost:8080 VITE_KEYCLOAK_REALM=japan-trip VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend npx vite build`.
    Never review a stale `dist/`. A build without `VITE_SPANISH_UI=true` skips the Spanish copy checks.
 2. **Serve it.** `npx vite preview --port 5173 --strictPort` (from `frontend/`; Playwright's default base URL is
-   `http://localhost:5173/PruebaMapJapan/`; use another port with a local config that sets `baseURL`). Start it in the same shell
+   `http://localhost:5173/tplan/`; use another port with a local config that sets `baseURL`). Start it in the same shell
    command as the tests, or with `setsid nohup`: background servers die between commands.
 3. **Run the lint.** `cd tests && SKIP_REAL_AUTH=1 npx playwright test ui-layout-lint controls-consistency trip-page-edges --project=chromium`
    (needs `npm ci` in `tests/`; axe is not needed). About 15 s. It loads landing, dashboard (a banner trip and card trips), trip page
@@ -28,7 +28,7 @@ reads gross defects (overlap, clipping, missing content) well and 1 to 3 px diff
    allow-list, unless the word is truly phone-only (then `tests/e2e/fixtures/deviceWordAllowlist.ts` with a reason).
 3b. **Run the styleguide.** If the change touches a control, the dialog shell, a card, a banner or a state, look at the one page that
    shows them all: build with `VITE_STYLEGUIDE=1` added to the build env of step 1, serve it and open `dev/styleguide.html`
-   (`http://localhost:5173/PruebaMapJapan/dev/styleguide.html`), then `cd tests && SKIP_REAL_AUTH=1 npx playwright test styleguide --project=chromium`
+   (`http://localhost:5173/tplan/dev/styleguide.html`), then `cd tests && SKIP_REAL_AUTH=1 npx playwright test styleguide --project=chromium`
    (layout lint, own control checks and, with `npm i --no-save axe-core@4.12.1`, axe; 390/768/1280/1920, light and dark, Spanish).
    A new control kind or state is added to `frontend/dev/styleguide.ts` and to `EXPECTED` in the spec. Rules: `docs/practices/visual-baselines.md`.
 4. **Take the pictures.** `cd tests && UI_SHOTS_DIR=/tmp/ui-shots SKIP_REAL_AUTH=1 npx playwright test ui-review-shots --project=chromium`

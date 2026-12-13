@@ -16,6 +16,7 @@ import '@/styles/createDest.css';
 import { geocoderMode, warmGeocoder } from '@/modules/geocoder';
 import { isIsoDate } from '@/modules/dates';
 import type { PendingDestination } from '@/modules/pendingTrip';
+import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 import { PlaceSearch, type SearchState } from './trip-edit/placeSearch';
 import { LIMITS, type Place } from './trip-edit/model';
 
@@ -60,6 +61,51 @@ export interface DestinationFieldOptions {
   startInput: HTMLInputElement;
   /** Tests pass a search with a stubbed geocoder; the dialog uses the editor's, unrestricted (no trip, no countries yet). */
   search?: PlaceSearch;
+  /** "Popular in Kyoto" (UX-03): filled once a place is chosen; absent, nothing is asked for. */
+  popular?: HTMLElement;
+  /** Where the popular places come from; default GET /api/suggestions (Wikidata through the backend, as the editor's city view). */
+  fetchPopular?: (place: Place) => Promise<SuggestionCandidate[] | null>;
+}
+
+/** How many popular places the dialog names. Enough to recognise the place and see what is there; the city view has the rest. */
+export const POPULAR_SHOWN = 5;
+
+/**
+ * UX-03, "Popular in Kyoto": a few well-known places of the chosen destination, under the field, so the person sees at once that
+ * this is the place they mean and what is there. The list is the editor's own suggestions (GET /api/suggestions, the backend's
+ * cached Wikidata proxy; the city view offers the same places with an Add button), so no new service. Plain text, not buttons:
+ * nothing in it can be pressed. Nothing is shown when there is no answer, an empty one, or the choice changed meanwhile.
+ */
+function popularList(host: HTMLElement, fetchPopular: (place: Place) => Promise<SuggestionCandidate[] | null>): { show(place: Place | null): void } {
+  let seq = 0;
+  const hide = (): void => { host.hidden = true; host.replaceChildren(); };
+  return {
+    show(place) {
+      const mine = ++seq;
+      hide();
+      if (!place) return;
+      void fetchPopular(place).catch(() => null).then((candidates) => {
+        if (mine !== seq || !candidates) return;
+        const picked = pickSuggestions(candidates, [], POPULAR_SHOWN);
+        if (picked.length === 0) return;
+        const title = document.createElement('p');
+        title.className = 'create-dest-popular-title';
+        title.id = `${host.id || 'create-dest-popular'}-title`;
+        title.textContent = t('createPopular.title', { city: place.name });
+        const list = document.createElement('ul');
+        list.className = 'create-dest-popular-list';
+        list.setAttribute('role', 'list'); // a styled list keeps its list semantics in Safari
+        list.setAttribute('aria-labelledby', title.id);
+        for (const c of picked) {
+          const li = document.createElement('li');
+          li.textContent = c.name;
+          list.append(li);
+        }
+        host.replaceChildren(title, list);
+        host.hidden = false;
+      });
+    },
+  };
 }
 
 function splitLabel(label: string): { main: string; rest: string } {
@@ -70,6 +116,9 @@ function splitLabel(label: string): { main: string; rest: string } {
 export function mountDestinationField(opts: DestinationFieldOptions): DestinationField {
   const { input, list, status, error, nameInput, startInput } = opts;
   const search = opts.search ?? new PlaceSearch();
+  const popular = opts.popular
+    ? popularList(opts.popular, opts.fetchPopular ?? ((p) => fetchSuggestionCandidates({ lat: p.lat, lng: p.lng, city: p.name })))
+    : null;
   const life = new AbortController();
   const on = { signal: life.signal } as const;
   let chosen: Place | null = null;
@@ -117,6 +166,7 @@ export function mountDestinationField(opts: DestinationFieldOptions): Destinatio
     places = [];
     search.reset(); // renders the idle state, which says what was chosen
     syncName();
+    popular?.show(place);
   }
 
   function option(place: Place, i: number): HTMLElement {
@@ -169,6 +219,7 @@ export function mountDestinationField(opts: DestinationFieldOptions): Destinatio
     if (chosen && input.value !== chosen.name) {
       chosen = null;
       syncName(); // a name that only followed the old place is emptied with it
+      popular?.show(null);
     }
     search.input(input.value);
   }, on);
@@ -202,6 +253,6 @@ export function mountDestinationField(opts: DestinationFieldOptions): Destinatio
     text: () => input.value.trim(),
     setError,
     focus: () => { input.focus(); },
-    dispose: () => { life.abort(); unsubscribe(); search.reset(); },
+    dispose: () => { life.abort(); unsubscribe(); search.reset(); popular?.show(null); },
   };
 }

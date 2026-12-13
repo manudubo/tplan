@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { activityRow, dayRow, destinationRow, hotelRow, transitRow, tripDetail } from './fixtures/apiRows';
-import { preconditionContract } from './fixtures/contracts';
+import { apiStatusV2, preconditionContract } from './fixtures/contracts';
 import type { PreconditionRow, PreconditionScenario, PreconditionWrite } from './fixtures/contracts';
 import { mockBudget } from './fixtures/mockBudget';
 import { mockTripStore } from './fixtures/mockTripStore';
@@ -75,7 +77,7 @@ async function fakes(as: PreconditionScenario['as']) {
       for (const k of keys) delete copy[k];
       return copy;
     };
-    if (row === 'budget') return (await api('GET', `/trips/${IDS.trip}/budget`)).body as Snapshot;
+    if (row === 'budget') return ((await api('GET', `/trips/${IDS.trip}/budget`)).body as { data: Snapshot }).data;
     if (row === 'expense') return ((await api('GET', `/trips/${IDS.trip}/expenses`)).body as { data: Array<{ id: number }> }).data.find((e) => e.id === IDS.expense) ?? null;
     const res = await api('GET', `/trips/${IDS.trip}`);
     if (res.status === 404) return null;
@@ -86,6 +88,12 @@ async function fakes(as: PreconditionScenario['as']) {
     if (row === 'hotel') return strip(dest?.hotel);
     if (row === 'transit') return strip(trip.transits.find((l) => l.id === IDS.leg));
     const days = trip.destinations.flatMap((d) => d.days);
+    if (row === 'dayOrder') {
+      const day = days.find((d) => d.id === IDS.day) as { order_version?: number; activities: Array<{ id: number; order_index?: number }> } | undefined;
+      if (!day) return null;
+      const order = [...day.activities].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)).map((a) => a.id);
+      return { version: day.order_version, order };
+    }
     if (row === 'day') return strip(days.find((d) => d.id === IDS.day), 'activities');
     return strip(days.flatMap((d) => d.activities).find((a) => a.id === IDS.act));
   }
@@ -109,7 +117,7 @@ test.describe('the fakes follow contracts/api-preconditions.json (If-Match, QA-0
         const res = await api(write.method, fill(write.path), header(s.ifMatch, version), write.body === undefined ? undefined : fill(write.body));
         const after = await observe(write.row);
 
-        expect(res.status, JSON.stringify(res.body)).toBe(s.status);
+        expect(res.status, JSON.stringify(res.body)).toBe(apiStatusV2 ? (s.statusV2 ?? s.status) : s.status);
         if (s.code) expect((res.body as { code?: string }).code).toBe(s.code);
         const success = res.status >= 200 && res.status < 300;
         if (!s.written) expect(after, 'nothing written').toEqual(before);
@@ -127,4 +135,39 @@ test.describe('the fakes follow contracts/api-preconditions.json (If-Match, QA-0
   test('every write of the contract has scenarios, and every scenario names an expected answer', () => {
     for (const write of preconditionContract.writes) expect(preconditionContract.policies[write.policy]?.length, write.id).toBeGreaterThan(0);
   });
+});
+
+/**
+ * BE-08 point 6: the fake's answer to an invalid reorder follows the reorder cases of contracts/api-problems.json, which
+ * backend/src/http/error-contract.test.ts runs against the real handlers, in the phase of this run (API_STATUS_V2).
+ */
+test.describe('the fakes follow the reorder cases of contracts/api-problems.json (BE-08 point 6)', () => {
+  interface ProblemCase {
+    id: string;
+    request: { method: string; path: string; body?: unknown };
+    status: number;
+    body: { code: string; error: string };
+    v2?: { status?: number; body?: { code?: string; error?: string } };
+  }
+  const cases = (JSON.parse(readFileSync(resolve(__dirname, '../../contracts/api-problems.json'), 'utf8')) as { cases: ProblemCase[] }).cases.filter((c) =>
+    c.id.startsWith('reorder'),
+  );
+
+  test('the contract has both reorder cases', () => {
+    expect(cases.map((c) => c.id).sort()).toEqual(['reorderDuplicate', 'reorderMismatch']);
+  });
+
+  for (const c of cases) {
+    test(`${c.id} (API_STATUS_V2 ${apiStatusV2 ? 'on' : 'off'})`, async () => {
+      const { api, observe } = await fakes('owner');
+      const before = await observe('dayOrder');
+      const path = c.request.path.replace(/^\/api/, '').replace(/\{(\w+)\}/g, (_m, k: string) => String(IDS[k]));
+      const body = JSON.parse(JSON.stringify(c.request.body).replace(/"\{(\w+)\}"/g, (_m, k: string) => String(IDS[k])));
+      const res = await api(c.request.method, path, {}, body);
+      const want = apiStatusV2 ? { status: c.v2?.status ?? c.status, code: c.v2?.body?.code ?? c.body.code, error: c.v2?.body?.error ?? c.body.error } : { status: c.status, code: c.body.code, error: c.body.error };
+      expect(res.status, JSON.stringify(res.body)).toBe(want.status);
+      expect(res.body).toMatchObject({ success: false, code: want.code, error: want.error });
+      expect(await observe('dayOrder'), 'nothing reordered').toEqual(before);
+    });
+  }
 });

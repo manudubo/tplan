@@ -1,9 +1,9 @@
 // Usage: node scripts/perf/server.mjs [distDir=frontend/dist] [port=4175]
-// Static server that mimics the production Caddy headers (gzip, immutable hashed assets). Serves under /PruebaMapJapan/ (default build base).
+// Static server that mimics the production Caddy headers (gzip, immutable hashed assets). Serves under /tplan/ (default build base).
 // Static server that mimics deploy/selfhost/caddy/frontend-selfhost.caddy: gzip, hashed immutable, media 1d, else no-cache+ETag.
 import http from 'http'; import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-const root = path.resolve(process.argv[2] ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url))), port = +process.argv[3] || 4175, base = '/PruebaMapJapan/';
+const root = path.resolve(process.argv[2] ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url))), port = +process.argv[3] || 4175, base = '/tplan/';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.avif':'image/avif','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 const cache = new Map();
 http.createServer((req,res)=>{

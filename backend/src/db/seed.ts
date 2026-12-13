@@ -39,7 +39,7 @@ const MAPS_URLS: Record<string, string> = {
   'TeamLab Planets': 'https://maps.app.goo.gl/JadxgYPibYbcEaCNA',
   'Tsukiji Fish Market': 'https://maps.app.goo.gl/RbauhHqFirrokYNf9',
   'Okuno Building': 'https://maps.app.goo.gl/BRwNHiAWWjBu3irXA',
-  'Jardines Hamarikyu': 'https://maps.app.goo.gl/uxUiGuVj8XUHthwg6',
+  'Hamarikyu Gardens': 'https://maps.app.goo.gl/uxUiGuVj8XUHthwg6',
   'Institute for Nature Study': 'https://maps.app.goo.gl/zzY3qRvUpq7uuuWh8',
   'Walking Tour Shibuya': 'https://maps.app.goo.gl/zjRcWPMfx4dbw7J16',
   'Santuario Meiji': 'https://maps.app.goo.gl/P9AHzT2FpTsfnirx7',
@@ -50,7 +50,7 @@ const MAPS_URLS: Record<string, string> = {
   'Golden-Gai': 'https://maps.app.goo.gl/zZP451VFmtGaru1j6',
   'Shinjuku Gyoen': 'https://maps.app.goo.gl/VuoxugzTZJjRqnCt8',
   'Walking Tour Shinjuku': 'https://maps.app.goo.gl/SGww3HoLXAXtdQbf6',
-  'Jardín Botánico Koishikawa': 'https://maps.app.goo.gl/kPFsJ9VV8ay6xFqAA',
+  'Koishikawa Botanical Garden': 'https://maps.app.goo.gl/kPFsJ9VV8ay6xFqAA',
   'Tokyo City Flea Market': 'https://maps.app.goo.gl/5hQDTrh1LspvjuZ6A',
   'Shimokitazawa': 'https://maps.app.goo.gl/EvKWWttKi1ahhw4H8',
   // Nagoya Activities
@@ -58,9 +58,10 @@ const MAPS_URLS: Record<string, string> = {
   // Takayama Activities
   'Hida no Sato Folk Village': 'https://maps.app.goo.gl/5dKbgcizZrAxkyLZ9',
   'Shirakawa-go': 'https://maps.app.goo.gl/H9waF7h4BjHUHQ818',
-  'Mont Deus Ski Park': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
-  'Hounokidaira Ski Area': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
-  'Hounokidaira Ski (día 2)': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
+  // The source sheet gave the two ski areas one shared short link (DS-04): each now opens a search on its own coordinates.
+  'Mont Deus Ski Park': 'https://www.google.com/maps/search/?api=1&query=36.0864,137.3181',
+  'Hounokidaira Ski Area': 'https://www.google.com/maps/search/?api=1&query=36.23,137.58',
+  'Hounokidaira Ski (day 2)': 'https://www.google.com/maps/search/?api=1&query=36.23,137.58',
   'Shinhotaka Ropeway': 'https://maps.app.goo.gl/gVdzn5NgvUrB7oYf9',
   'Gokayama': 'https://maps.app.goo.gl/nxV8cAcb8QHiTMd37',
   // Kyoto Activities
@@ -75,7 +76,7 @@ const MAPS_URLS: Record<string, string> = {
   'Nintendo Museum': 'https://maps.app.goo.gl/8azBeVxi7ERnmtWf6',
   'Fushimi Inari Taisha': 'https://maps.app.goo.gl/vMAcsJ4shHcjyMpr5',
   'Templo Komyo-in': 'https://maps.app.goo.gl/hP2Q71nBcidg4DqC9',
-  'Río Kamo': 'https://maps.app.goo.gl/Rp53QtCaUnobA4rQ8',
+  'Kamo River': 'https://maps.app.goo.gl/Rp53QtCaUnobA4rQ8',
   'Kiyomizu-dera': 'https://maps.app.goo.gl/WUG1VfDvHcwNcucK8',
   'Ishibe Alley': 'https://maps.app.goo.gl/MwZRNsHu1MvZivaUA',
   'Ninenzaka & Sanneizaka': 'https://maps.app.goo.gl/GYYNnsUT7FTUsmG39',
@@ -182,7 +183,7 @@ const ITINERARY: DestinationData[] = [
           { name: 'Tsukiji Fish Market', coords: [35.6651, 139.7705], notes: null },
           { name: 'Okuno Building', coords: [35.6728, 139.7672], notes: null },
           { name: 'Ginza', coords: [35.6716, 139.764], notes: null, isGeneric: true },
-          { name: 'Jardines Hamarikyu', coords: [35.6596, 139.7636], notes: null },
+          { name: 'Hamarikyu Gardens', coords: [35.6596, 139.7636], notes: null },
         ],
       },
       '2026-02-25': {
@@ -226,7 +227,7 @@ const ITINERARY: DestinationData[] = [
           { name: 'Jinbocho', coords: [35.6955, 139.7581], notes: null, isGeneric: true },
           { name: 'Kagurazaka', coords: [35.7022, 139.7414], notes: null, isGeneric: true },
           { name: 'Hakusan', coords: [35.7212, 139.7525], notes: null, isGeneric: true },
-          { name: 'Jardín Botánico Koishikawa', coords: [35.7167, 139.75], notes: 'Comprar en el lugar · No abre lunes' },
+          { name: 'Koishikawa Botanical Garden', coords: [35.7167, 139.75], notes: 'Comprar en el lugar · No abre lunes' },
         ],
       },
       '2026-03-01': {
@@ -261,7 +262,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Mar 3',
         color: '#007aff',
         activities: [
-          { name: 'Explorar Nagoya', coords: [35.1706, 136.8816], notes: 'Día libre', isGeneric: true },
+          { name: 'Explorar Nagoya', coords: [35.1706, 136.8816], notes: 'Free day', isGeneric: true },
         ],
       },
     },
@@ -306,7 +307,7 @@ const ITINERARY: DestinationData[] = [
         color: '#af52de',
         hasOptions: true,
         activities: [
-          { name: 'Hounokidaira Ski (día 2)', coords: [36.23, 137.58], notes: '~75 USD con equipo', optional: '1' },
+          { name: 'Hounokidaira Ski (day 2)', coords: [36.23, 137.58], notes: '~75 USD con equipo', optional: '1' },
           { name: 'Shinhotaka Ropeway', coords: [36.2925, 137.5943], notes: 'Bus: nouhibus.co.jp', optional: '2' },
           { name: 'Gokayama', coords: [36.415, 136.8978], notes: 'Alternativa a Shirakawa-go', optional: '3' },
         ],
@@ -347,7 +348,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Mar 10',
         color: '#ffcc00',
         activities: [
-          { name: 'Día libre', coords: [35.0, 135.76], notes: 'A definir', isGeneric: true },
+          { name: 'Free day', coords: [35.0, 135.76], notes: 'A definir', isGeneric: true },
         ],
       },
       '2026-03-11': {
@@ -358,7 +359,7 @@ const ITINERARY: DestinationData[] = [
           { name: 'Nintendo Museum', coords: [34.9378, 135.7583], notes: 'Reservado 14:00–14:30' },
           { name: 'Fushimi Inari Taisha', coords: [34.9671, 135.7727], notes: 'Recomendado a la noche' },
           { name: 'Templo Komyo-in', coords: [34.9691, 135.7733], notes: 'Lindo al atardecer' },
-          { name: 'Río Kamo', coords: [35.0, 135.77], notes: null },
+          { name: 'Kamo River', coords: [35.0, 135.77], notes: null },
         ],
       },
       '2026-03-12': {
@@ -430,7 +431,7 @@ const ITINERARY: DestinationData[] = [
         hasOptions: true,
         activities: [
           { name: 'Templo Katsuo-ji + Minoh Falls', coords: [34.8781, 135.4869], notes: 'Ir temprano, taxi a Dainichi Parking', optional: 'A' },
-          { name: 'Día libre', coords: [34.69, 135.5], notes: 'Explorar Osaka a tu ritmo', optional: 'B', isGeneric: true },
+          { name: 'Free day', coords: [34.69, 135.5], notes: 'Explorar Osaka a tu ritmo', optional: 'B', isGeneric: true },
         ],
       },
     },
@@ -509,7 +510,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Lun 23',
         color: '#34c759',
         activities: [
-          { name: 'Última recorrida y compras', coords: [35.6762, 139.705], notes: 'Check-out 10:00 · Dejar bolsos en hotel', isGeneric: true },
+          { name: 'Last tour and shopping', coords: [35.6762, 139.705], notes: 'Check-out 10:00 · Dejar bolsos en hotel', isGeneric: true },
         ],
       },
     },

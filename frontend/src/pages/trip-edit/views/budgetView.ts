@@ -37,7 +37,7 @@ import {
 import { takeBudgetPrefill, type BudgetPrefill } from '@/modules/budgetPrefill';
 import { buildBudgetCsv, csvFileName, saveCsv } from '@/modules/budgetCsv';
 import { describeTransitName } from '@/modules/transits';
-import { isTempId, type ETransit } from '../model';
+import { isTempId, versionArg, type ETransit } from '../model';
 import { h, icon, announce } from '../ui/h';
 import { field } from '../ui/fields';
 import { genericSaveError } from '../formHelpers';
@@ -76,10 +76,12 @@ const PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = lazyMessages<Parse
 });
 
 /** A failed budget call: the shared 422 translation (FP-15) and the budget's own sentences for 404 and 429. */
-function serverMessage(err: unknown): string {
+export function budgetServerMessage(err: unknown): string {
   return saveErrorText(err, {
     invalid: (details) => `${details}.`,
-    status: { 404: tr('editor.budget.err404'), 429: tr('editor.budget.err429') },
+    // 409 stale_trip (SV-04): the budget or the expense changed in another tab or device since this view loaded it. The same
+    // with API_STATUS_V2 is a 412 (BE-08 point 7, phase A: both read the same).
+    status: { 404: tr('editor.budget.err404'), 409: tr('editor.queue.stale'), 412: tr('editor.queue.stale'), 429: tr('editor.budget.err429') },
     other: genericSaveError(),
   });
 }
@@ -96,6 +98,17 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   let destroyed = false;
   let base: string | null = null;
   let rates: BudgetRate[] = [];
+  /** The budget's version as last read or saved (SV-04), sent as If-Match; null or unknown sends none. */
+  let budgetVersion: number | null = null;
+  const keepBudgetVersion = (v: number) => { budgetVersion = v; };
+  // A rate is part of the budget's version: say which one was seen, keep the one answered. Unknown (an older backend, a
+  // fake): no version argument at all, the write is unconditional as before.
+  const putRate = (code: string, rateE8: number, asOf: string) => (budgetVersion === null
+    ? api.setRate(tripId, code, rateE8, asOf)
+    : api.setRate(tripId, code, rateE8, asOf, budgetVersion, keepBudgetVersion));
+  const dropRate = (code: string) => (budgetVersion === null
+    ? api.deleteRate(tripId, code)
+    : api.deleteRate(tripId, code, budgetVersion, keepBudgetVersion));
   let expenses: BudgetExpense[] = [];
   let editingId: number | null = null;
   let foreign = false;
@@ -127,15 +140,16 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     fBase.setError(null);
     savingBase = true;
     try {
-      const next: BudgetState = await api.setBaseCurrency(tripId, code);
+      const next: BudgetState = await api.setBaseCurrency(tripId, code, ...versionArg({ version: budgetVersion ?? undefined }));
       if (destroyed) return;
       base = next.base_currency;
       rates = next.rates;
+      budgetVersion = next.version ?? null;
       setForeign(false);
       say(tr('editor.budget.mainSet', { code }));
       renderAll();
     } catch (err) {
-      fBase.setError(serverMessage(err));
+      fBase.setError(budgetServerMessage(err));
       baseSelect.value = base ?? '';
     } finally {
       savingBase = false;
@@ -282,7 +296,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       // The rate typed here is the rate of that currency for the whole trip: saved first, only when it changed.
       const stored = rates.find((r) => r.currency === currency);
       if (foreign && rateE8 !== null && stored?.rate_e8 !== rateE8) {
-        const saved = await api.setRate(tripId, currency, rateE8, today());
+        const saved = await putRate(currency, rateE8, today());
         if (destroyed) return;
         rates = [...rates.filter((r) => r.currency !== currency), saved];
       }
@@ -292,7 +306,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         expenses = [...expenses, created];
         say(tr('editor.budget.added'));
       } else {
-        const updated = await api.updateExpense(tripId, editingId, payload);
+        const seen = expenses.find((x) => x.id === editingId) ?? {};
+        const updated = await api.updateExpense(tripId, editingId, payload, ...versionArg(seen));
         if (destroyed) return;
         expenses = expenses.map((x) => (x.id === updated.id ? updated : x));
         say(tr('editor.budget.updated'));
@@ -301,7 +316,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       renderAll();
       descIn.focus();
     } catch (err) {
-      formError.textContent = serverMessage(err);
+      formError.textContent = budgetServerMessage(err);
       formError.hidden = false;
     } finally {
       submitBtn.disabled = false;
@@ -368,26 +383,26 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       if (!when.value) { fWhen.setError(tr('editor.budget.chooseRateDate')); when.focus(); return; }
       save.disabled = true;
       try {
-        const saved = await api.setRate(tripId, code, parsed.value, when.value);
+        const saved = await putRate(code, parsed.value, when.value);
         if (destroyed) return;
         rates = [...rates.filter((r) => r.currency !== code), saved];
         say(tr('editor.budget.rateSavedSay', { code }));
         renderAll();
       } catch (err) {
-        fRate.setError(serverMessage(err));
+        fRate.setError(budgetServerMessage(err));
         save.disabled = false;
       }
     });
     remove?.addEventListener('click', async () => {
       remove.disabled = true;
       try {
-        await api.deleteRate(tripId, code);
+        await dropRate(code);
         if (destroyed) return;
         rates = rates.filter((r) => r.currency !== code);
         say(tr('editor.budget.rateRemovedSay', { code }));
         renderAll();
       } catch (err) {
-        fRate.setError(serverMessage(err));
+        fRate.setError(budgetServerMessage(err));
         remove.disabled = false;
       }
     });
@@ -427,7 +442,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       del.addEventListener('click', async () => {
         del.disabled = true;
         try {
-          await api.deleteExpense(tripId, x.id);
+          await api.deleteExpense(tripId, x.id, ...versionArg(x));
           if (destroyed) return;
           expenses = expenses.filter((e) => e.id !== x.id);
           if (editingId === x.id) resetForm();
@@ -435,7 +450,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
           renderAll();
         } catch (err) {
           del.disabled = false;
-          say(serverMessage(err));
+          say(budgetServerMessage(err));
         }
       });
       list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
@@ -583,6 +598,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       if (destroyed) return;
       base = state.base_currency;
       rates = state.rates;
+      budgetVersion = state.version ?? null;
       expenses = list;
       status.textContent = '';
       content.hidden = false;
@@ -592,7 +608,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       status.textContent = '';
       const retry = h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'budget-retry', text: tr('common.tryAgain'), on: { click: () => void load() } });
       loadError.replaceChildren(
-        h('div', { class: 'te-banner-text' }, h('strong', { text: tr('editor.budget.loadFailed') }), h('span', { text: serverMessage(err) })),
+        h('div', { class: 'te-banner-text' }, h('strong', { text: tr('editor.budget.loadFailed') }), h('span', { text: budgetServerMessage(err) })),
         h('div', { class: 'te-banner-actions' }, retry),
       );
       loadError.hidden = false;

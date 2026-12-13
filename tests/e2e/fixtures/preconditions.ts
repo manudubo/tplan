@@ -11,11 +11,17 @@
  *     no header, the owner of a trip that has an editor -> 428 precondition_required
  *     no header, the owner alone                        -> written (one writer)
  *     header that is not `"<n>"` (or W/"<n>")           -> 400 invalid_if_match
- *   refused (refuseIfMatch): rows without a version yet (the trip itself, its budget, rates and expenses, a reorder)
- *     any header -> 400 if_match_not_supported, nothing written; no header -> written
+ *     (a reorder is `required` too since SV-04, against the day's `order_version`, not the day's `version`)
+ *   honoured (honouredIfMatch, SV-04): rows only the owner writes (the trip itself, its budget and rates, an expense)
+ *     malformed -> 400 invalid_if_match; `"<n>"` different, or no row -> 409 stale_trip; none -> written (never 428);
+ *     a save bumps the version and answers it as ETag
  *   optional (optionalIfMatch): moving a place to another day
  *     malformed -> 400 invalid_if_match; `"<n>"` different from the place's version -> 409; none -> written
+ *
+ * BE-08 point 7: with API_STATUS_V2 in the environment of the Playwright run, a stale If-Match is 412 (same body), as the
+ * backend answers with the same flag (fixtures/contracts.ts apiStatusV2).
  */
+import { apiStatusV2 } from './contracts';
 
 export type PreconditionRole = 'owner' | 'editor';
 
@@ -27,14 +33,14 @@ export interface CallerAs {
 }
 
 export interface Refusal {
-  status: 400 | 409 | 428;
+  status: 400 | 409 | 412 | 428;
   body: { success: false; error: string; code: string };
 }
 
 export type IfMatch = { kind: 'none' } | { kind: 'invalid' } | { kind: 'version'; version: number };
 
 export const STALE_TRIP: Refusal = {
-  status: 409,
+  status: apiStatusV2 ? 412 : 409,
   body: { success: false, error: 'Someone else changed this trip. Reload to see their changes.', code: 'stale_trip' },
 };
 const INVALID: Refusal = {
@@ -44,10 +50,6 @@ const INVALID: Refusal = {
 const REQUIRED: Refusal = {
   status: 428,
   body: { success: false, error: 'Send the version you last saw in If-Match', code: 'precondition_required' },
-};
-const NOT_SUPPORTED: Refusal = {
-  status: 400,
-  body: { success: false, error: 'This resource has no version yet, so If-Match cannot be honoured', code: 'if_match_not_supported' },
 };
 
 /** Same pattern as the backend's parseIfMatch: a quoted decimal of up to 9 digits, weak or strong, spaces around it allowed. */
@@ -73,9 +75,12 @@ export function checkPrecondition(header: string | undefined, as: CallerAs, curr
   return current === null || current !== sent.version ? STALE_TRIP : null;
 }
 
-/** A write on a row that has no version yet: any If-Match is refused. */
-export function refuseIfMatch(header: string | undefined): Refusal | null {
-  return header === undefined ? null : NOT_SUPPORTED;
+/** A write on a row only the owner writes (SV-04): If-Match checked when sent, never required. `current` null = no row yet. */
+export function honouredIfMatch(header: string | undefined, current: number | null): Refusal | null {
+  const sent = parseIfMatch(header);
+  if (sent.kind === 'invalid') return INVALID;
+  if (sent.kind === 'version' && (current === null || sent.version !== current)) return STALE_TRIP;
+  return null;
 }
 
 /** A move: the If-Match is honoured when sent, never required. */

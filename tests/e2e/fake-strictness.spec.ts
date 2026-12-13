@@ -12,7 +12,7 @@ import { UNMODELLED_STATUS } from './fixtures/unmodelled';
  * Hermetic: a stubbed host page on the app origin calls the stubbed API, no app code runs.
  */
 
-const HOST = 'http://localhost:5173/PruebaMapJapan/host.html';
+const HOST = 'http://localhost:5173/tplan/host.html';
 const API = 'http://localhost:8787/api';
 
 async function host(page: Page): Promise<void> {

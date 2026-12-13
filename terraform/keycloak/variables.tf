@@ -69,7 +69,7 @@ variable "app_origins" {
 
 # HOST-FE-01: additional frontends registered next to app_origins[0] + app_base_path, each with its
 # own path: "https://<host>" (served at /) or "https://<host>/<path>/" (trailing slash). Used while
-# moving the site between GitHub Pages (https://<user>.github.io/PruebaMapJapan/) and the server
+# moving the site between GitHub Pages (https://<user>.github.io/tplan/) and the server
 # (https://<host>/). They get exact redirect URIs for every login page, post-logout URIs and a web
 # origin, nothing wider. The kit fills it from FRONTEND_ORIGIN_EXTRA / FRONTEND_PAGES_ALSO.
 variable "extra_app_urls" {
@@ -97,7 +97,7 @@ variable "app_base_path" {
 
   validation {
     condition     = var.app_base_path == null ? true : can(regex("^/([A-Za-z0-9._-]+/)*$", var.app_base_path))
-    error_message = "app_base_path must start and end with / (e.g. /PruebaMapJapan/)."
+    error_message = "app_base_path must start and end with / (e.g. /tplan/)."
   }
 }
 
@@ -635,6 +635,24 @@ variable "frontend_full_scope_allowed" {
   default     = true
 }
 
+# IDP-03 / AI-10: the account-client roles in the SPA's token, cloned as v2 (account-roles-v2.tf). Both keep today's realm.
+variable "frontend_account_scope_v2" {
+  description = "Create the client scope japan-trip-frontend-account-v2 (account/view-profile only), attached to no client until frontend_account_roles = \"v2\""
+  type        = bool
+  default     = false
+}
+
+variable "frontend_account_roles" {
+  description = "Pointer for the SPA's account-client roles with full scope off: v1 = manage-account and view-profile mapped on the client (today); v2 = the scope japan-trip-frontend-account-v2 (view-profile only). Rollback = v1."
+  type        = string
+  default     = "v1"
+
+  validation {
+    condition     = contains(["v1", "v2"], var.frontend_account_roles)
+    error_message = "frontend_account_roles must be \"v1\" or \"v2\"."
+  }
+}
+
 # Client policy (profile + policy): public clients carrying the dedicated scope must use PKCE S256 and a
 # secure session (state and nonce). Needs frontend_dedicated_scope: the policy condition is that scope.
 variable "client_policies_enabled" {
@@ -692,6 +710,25 @@ variable "master_passkeys_enabled" {
   description = "Allow passkey sign-in and registration in the master realm (default false = master untouched). Needs webauthn_rp_id = the public Keycloak host; the first apply needs the master realm import (docs/SELF-HOSTING.md)."
   type        = bool
   default     = false
+}
+
+# MASTER-MFA-01: a second factor required for the admin console (master realm), opt-in, both off by default.
+# Needs master_passkeys_enabled. docs/security/mfa-master-realm.md; flow in master-mfa.tf.
+variable "master_mfa_flow_enabled" {
+  description = "Create the master browser flow v2 (master-browser-passkey-v2: a passkey, or the password and an OTP code). Unbound until master_browser_flow_version = v2. Needs master_passkeys_enabled."
+  type        = bool
+  default     = false
+}
+
+variable "master_browser_flow_version" {
+  description = "The one pointer for the master realm browser flow: v1 = master-browser-passkey (password or passkey), v2 = master-browser-passkey-v2 (second factor required). Rollback = v1."
+  type        = string
+  default     = "v1"
+
+  validation {
+    condition     = contains(["v1", "v2"], var.master_browser_flow_version)
+    error_message = "master_browser_flow_version must be \"v1\" or \"v2\"."
+  }
 }
 
 variable "api_audience" {

@@ -16,15 +16,15 @@ afterEach(() => {
 
 describe('resolveBase (Vite base)', () => {
   it('defaults to the GitHub Pages path, so nothing changes until the owner opts in', () => {
-    expect(DEFAULT_BASE).toBe('/PruebaMapJapan/');
-    expect(resolveBase({})).toBe('/PruebaMapJapan/');
-    expect(resolveBase({ VITE_BASE: '', FRONTEND_BASE_PATH: '  ' })).toBe('/PruebaMapJapan/');
+    expect(DEFAULT_BASE).toBe('/tplan/');
+    expect(resolveBase({})).toBe('/tplan/');
+    expect(resolveBase({ VITE_BASE: '', FRONTEND_BASE_PATH: '  ' })).toBe('/tplan/');
   });
 
   it.each([
     ['/', '/'],
-    ['/PruebaMapJapan/', '/PruebaMapJapan/'],
-    ['/PruebaMapJapan', '/PruebaMapJapan/'],
+    ['/tplan/', '/tplan/'],
+    ['/tplan', '/tplan/'],
     ['app/v1', '/app/v1/'],
     [' / ', '/'],
   ])('normalises %j to %j', (raw, out) => {

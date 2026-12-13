@@ -42,13 +42,14 @@ import { registerView, clearView, isEntryStartDeferred, goInDocument, type AppVi
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
+import { quotaText } from '@/modules/serverIssues';
 import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOptimisticCreateEnabled } from '@/modules/optimisticCreateFlag';
 import { isDestFirstEnabled } from '@/modules/destFirstFlag';
-import { stashPendingTrip, firstStopBody, type PendingDestination } from '@/modules/pendingTrip';
+import { stashPendingTrip, firstStopBody, stashFailedFirstStop, stopErrorOf, type PendingDestination } from '@/modules/pendingTrip';
 import { tripCache } from '@/modules/tripCache';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
@@ -528,7 +529,8 @@ function mountDestinationStep(holder: HTMLElement, mod: DestinationModule | null
   const nameInput = holder.querySelector<HTMLInputElement>('#trip-name');
   const startInput = holder.querySelector<HTMLInputElement>('#trip-start');
   if (!group || !input || !list || !status || !error || !nameInput || !startInput) return;
-  destStep = { field: mod.mountDestinationField({ input, list, status, error, nameInput, startInput }), mod };
+  const popular = holder.querySelector<HTMLElement>('#trip-dest-popular') ?? undefined;
+  destStep = { field: mod.mountDestinationField({ input, list, status, error, nameInput, startInput, popular }), mod };
   group.hidden = false;
   nameInput.required = false;
   const label = holder.querySelector<HTMLElement>('label[for="trip-name"]');
@@ -664,6 +666,9 @@ function checkCreateForm(form: HTMLFormElement): { payload: ReturnType<typeof va
  */
 function showCreateFailure(err: unknown): boolean {
   const e = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
+  // SV-03: a trip that is full is not a field to fix (its issues are empty) and Create again cannot help.
+  const quota = quotaText(err);
+  if (quota) { setFormError(quota); return false; }
   if (e?.status === 422) {
     const mapped = mapServerIssues(e.issues);
     if (!showFieldErrors(mapped)) setFormError(t('create.checkFields'));
@@ -718,10 +723,17 @@ export async function handleCreateTrip(e: Event): Promise<void> {
     });
     let editor = `trip-edit.html?tripId=${newTrip.id}`;
     // REF-03: the chosen place becomes the first stop and the editor opens on it. The trip exists already, so a failure here is
-    // not a failed create (Try again would make a second trip): the editor opens on the route, where the place can be added.
+    // not a failed create (Try again would make a second trip): the editor opens on the route and says the stop was not added,
+    // why, and offers to add it again with the same request and key (UX-03, modules/firstStopNotice.ts).
     if (destination) {
       const { createDestination } = await import('@/api/client');
-      const stop = await createDestination(String(newTrip.id), firstStopBody(destination, payload)).catch(() => null);
+      const { newIdempotencyKey } = await import('@/api/idempotencyKey');
+      const body = firstStopBody(destination, payload);
+      const key = newIdempotencyKey();
+      const stop = await createDestination(String(newTrip.id), body, { idempotencyKey: key }).catch((err: unknown) => {
+        stashFailedFirstStop({ tripId: String(newTrip.id), body, key, error: stopErrorOf(err) });
+        return null;
+      });
       if (stop) editor += `#city/${encodeURIComponent(String(stop.id))}`;
     }
     // The trip exists now: nothing is half done, so the dialog being open does not keep the document from being handed over.

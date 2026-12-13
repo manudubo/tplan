@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
-import { apiContract, apiError, validationFailure } from './contracts';
+import { apiContract, apiError, apiStatus, apiStatusV2, validationFailure } from './contracts';
 import { collabRoute } from './collabRoutes';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
 import { activityRow, dayRow, destinationRow, hotelRow, slugFor, transitRow, tripDetail, tripRow } from './apiRows';
-import { checkPrecondition, etagHeader, optionalIfMatch, refuseIfMatch, versionOf } from './preconditions';
+import { checkPrecondition, etagHeader, honouredIfMatch, optionalIfMatch, versionOf } from './preconditions';
 import type { CallerAs, Refusal } from './preconditions';
 
 /**
@@ -166,7 +166,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (path === '/users/me') {
       if (method !== 'GET' && method !== 'PATCH') return unmodelled('only GET and PATCH are modelled on /users/me');
       // The first call of an account provisions its row (201), like the backend.
-      const status = method === 'GET' && !meServed ? apiContract.statuses['meFirstCall']! : apiContract.statuses['me']!;
+      const status = method === 'GET' && !meServed ? apiStatus('meFirstCall') : apiContract.statuses['me']!;
       if (method === 'GET') meServed = true;
       return route.fulfill(json(status, { success: true, data: (mockUserApiResponse as { data: unknown }).data }));
     }
@@ -215,8 +215,9 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
 
     // Optimistic concurrency (COLLAB-02, QA-01), the backend's rules in fixtures/preconditions.ts: a PATCH, PUT or DELETE of a
     // destination, day, place, hotel or leg checks If-Match against the row's version (409 stale, 428 missing for two writers,
-    // 400 malformed); a save bumps the version and answers it as ETag. The trip itself and a reorder refuse If-Match (400);
-    // a move honours it when sent. A spec plays "somebody else saved" by raising `version` on the row in `trips`.
+    // 400 malformed); a save bumps the version and answers it as ETag. A reorder is checked the same way against the day's
+    // `order_version` (SV-04). The trip itself, only the owner's, honours If-Match (409 stale, never 428) and bumps its
+    // version; a move honours it when sent without bumping. A spec plays "somebody else saved" by raising `version` on the row in `trips`.
     const ifMatch = req.headers()['if-match'];
     const refuse = (r: Refusal) => route.fulfill(json(r.status, r.body));
     const versioned = (row: object | null | undefined): Refusal | null => checkPrecondition(ifMatch, as, row ? versionOf(row) : null);
@@ -265,8 +266,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (!trip) return route.fulfill(apiError('tripNotFound'));
     if (parts.length === 2) {
       if (method === 'GET') return ok(view(trip));
-      // The trip's own facts have no version yet (SV-04): an If-Match is refused before anything else is read.
-      if ((method === 'PATCH' || method === 'DELETE') && refuseIfMatch(ifMatch)) return refuse(refuseIfMatch(ifMatch)!);
+      // The trip's own facts (SV-04): If-Match honoured, never required; a PATCH bumps the version and answers it as ETag.
+      if (method === 'PATCH' || method === 'DELETE') { const pre = honouredIfMatch(ifMatch, versionOf(trip)); if (pre) return refuse(pre); }
       if (method === 'PATCH') {
         if ('countries' in body) {
           const countries = normaliseCountries(body['countries']);
@@ -276,7 +277,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         Object.assign(trip, body);
         if (typeof body['cover_image_url'] === 'string') { trip['cover_version'] = null; covers.delete(Number(parts[1])); }
         if (trip.is_public && !trip.public_slug) trip.public_slug = slugFor(trip.id);
-        return ok(bare(view(trip), 'destinations'));
+        bump(trip);
+        return saved(trip, bare(view(trip), 'destinations'));
       }
       if (method === 'DELETE') { trips.splice(trips.indexOf(trip), 1); return deleted('trip'); }
     }
@@ -422,11 +424,20 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
             return ok(a, 201);
           }
           if (parts[7] === 'reorder' && method === 'POST') {
-            const no = refuseIfMatch(ifMatch);
-            if (no) return refuse(no);
+            // The order is versioned by the day's own `order_version` (SV-04), apart from the day's label and colour.
+            // Like the backend (BE-08 point 6): a list that is not the day's places is 400 invalid_order; with
+            // API_STATUS_V2 a repeated id is 422 invalid_order before anything else, any other mismatch 409
+            // ordering_mismatch after If-Match.
             const ids = (body['ordered_ids'] as number[]) ?? [];
+            const refusal = reorderRefusal(ids, day.activities.map((a) => a.id));
+            if (refusal?.status === 422) return route.fulfill(json(refusal.status, refusal.body));
+            const orderVersion = Number((day as { order_version?: unknown }).order_version ?? 1);
+            const pre = checkPrecondition(ifMatch, as, orderVersion);
+            if (pre) return refuse(pre);
+            if (refusal) return route.fulfill(json(refusal.status, refusal.body));
             ids.forEach((id, i) => { const a = day.activities.find((x) => x.id === id); if (a) a.order_index = i; });
-            return ok(sorted(day.activities.slice()).map((a) => activityRow({ ...a })));
+            (day as { order_version?: unknown }).order_version = orderVersion + 1;
+            return ok(sorted(day.activities.slice()).map((a) => activityRow({ ...a })), 200, etagHeader(orderVersion + 1));
           }
           const act = day.activities.find((a) => a.id === Number(parts[7]));
           if (!act) return notFound('Activity not found');
@@ -470,3 +481,20 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
 
 export const emptyTrip = (over: Record<string, unknown> = {}) =>
   tripDetail({ id: 1, name: 'Japan 2026', start_date: '2026-02-22', end_date: '2026-03-02', ...over });
+
+/** BE-08 point 6: the backend's answer to a reorder whose ids are not a permutation of the day's places, or null. */
+export function reorderRefusal(ids: readonly number[], dayIds: readonly number[]): { status: 400 | 409 | 422; body: Record<string, unknown> } | null {
+  const unique = new Set(ids);
+  const complete = unique.size === ids.length && ids.length === dayIds.length && dayIds.every((id) => unique.has(id));
+  if (complete) return null;
+  const raw = 'ordered_ids must list every activity of the day exactly once';
+  if (!apiStatusV2) return { status: 400, body: { success: false, error: raw, code: 'invalid_order' } };
+  if (unique.size !== ids.length) {
+    const twice = ids.find((id, i) => ids.indexOf(id) !== i)!;
+    return {
+      status: 422,
+      body: { success: false, error: 'ordered_ids lists a place more than once', code: 'invalid_order', issues: [{ path: 'ordered_ids', code: 'duplicate_id', message: 'lists a place more than once', params: { id: twice } }] },
+    };
+  }
+  return { status: 409, body: { success: false, error: 'The places of this day changed since this order was made. Reload and try again.', code: 'ordering_mismatch' } };
+}

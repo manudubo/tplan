@@ -96,7 +96,7 @@ test.describe('nothing ships that disables the bfcache', () => {
         const src = m[1]!;
         if (seen.has(src)) continue;
         seen.add(src);
-        const url = new URL(src, new URL(`${name}.html`, process.env.E2E_BASE_URL ?? 'http://localhost:5173/PruebaMapJapan/')).toString();
+        const url = new URL(src, new URL(`${name}.html`, process.env.E2E_BASE_URL ?? 'http://localhost:5173/tplan/')).toString();
         const js = await (await request.get(url)).text();
         // Entry scripts only (vendor chunks are reached through them). The runtime Back test above
         // is the check that covers everything the page actually loads.

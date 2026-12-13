@@ -1,4 +1,6 @@
+import type { Context, MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
+import { AI_KEY_HEADER, agentEnabled } from '../agent/flag';
 import { resolveEnvironment, type AppEnvironment } from '../config/environment';
 import { PAGES_ORIGIN } from '../config/deploy-defaults';
 import { log } from '../observability/logger';
@@ -99,20 +101,26 @@ export function allowedOrigins(environment: AppEnvironment, configured?: string)
 }
 
 /**
- * CORS for the PruebaMapJapan frontend. The API authenticates with bearer
+ * CORS for the tplan frontend. The API authenticates with bearer
  * tokens only, so credentials mode is never enabled
  * (no Access-Control-Allow-Credentials), and an unlisted, absent or literal
  * "null" origin gets no Access-Control-Allow-Origin (never "*").
  */
-export const corsMiddleware = cors({
-  origin: (origin, c) => {
+const CORS_BASE = {
+  origin: (origin: string, c: Context) => {
     const env = c.env as { ENVIRONMENT?: string; ALLOWED_ORIGINS?: string } | undefined;
     const list = allowedOrigins(resolveEnvironment(env?.ENVIRONMENT), env?.ALLOWED_ORIGINS);
     return origin && list.includes(origin) ? origin : null;
   },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'Idempotency-Key'],
   exposeHeaders: ['Content-Length', 'Retry-After', 'X-Request-Id', 'ETag', 'Idempotent-Replayed'],
   maxAge: PREFLIGHT_MAX_AGE_S,
   credentials: false,
-});
+};
+const ALLOW_HEADERS = ['Content-Type', 'Authorization', 'If-Match', 'Idempotency-Key'];
+const plainCors = cors({ ...CORS_BASE, allowHeaders: ALLOW_HEADERS });
+/** The planner agent's run carries the person's model key in X-AI-Key (routes/agent.ts); allowed only while the agent is on. */
+const agentCors = cors({ ...CORS_BASE, allowHeaders: [...ALLOW_HEADERS, AI_KEY_HEADER] });
+
+export const corsMiddleware: MiddlewareHandler = (c, next) =>
+  (agentEnabled(c.env as { AI_AGENT_ENABLED?: string } | undefined) ? agentCors : plainCors)(c, next);

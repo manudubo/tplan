@@ -105,10 +105,15 @@ const searchPlaces = tool({
   },
 });
 
-/** Checks proposed ops against the trip the agent read; returns the problems (empty when every op fits). */
-export function checkOpsAgainstTrip(ops: ProposedOp[], trip: AgentTripView): string[] {
+/**
+ * Checks proposed ops against the trip the agent read; returns the problems (empty when every op fits). `earlier` are
+ * the ops already kept in this run: a place may be the subject of one op per proposal, because each op carries the
+ * version it read and a second op on the same place would be stale against the first once accepted.
+ */
+export function checkOpsAgainstTrip(ops: ProposedOp[], trip: AgentTripView, earlier: readonly ProposedOp[] = []): string[] {
   const days = new Set(trip.days.map((d) => d.dayId));
   const places = new Map(trip.days.flatMap((d) => d.places).map((p) => [p.placeId, p]));
+  const touched = new Set(earlier.flatMap((op) => (op.op === 'add_place' ? [] : [op.placeId])));
   const issues: string[] = [];
   ops.forEach((op, i) => {
     if (op.op === 'add_place') {
@@ -120,8 +125,11 @@ export function checkOpsAgainstTrip(ops: ProposedOp[], trip: AgentTripView): str
       issues.push(`ops[${i}]: place ${op.placeId} is not in this trip`);
       return;
     }
+    if (touched.has(op.placeId)) issues.push(`ops[${i}]: place ${op.placeId} already has a change in this proposal`);
+    touched.add(op.placeId);
     if (op.ifMatch !== place.version) issues.push(`ops[${i}]: place ${op.placeId} is at version ${place.version}, not ${op.ifMatch}`);
     if (op.op === 'move_place' && !days.has(op.targetDayId)) issues.push(`ops[${i}]: day ${op.targetDayId} is not in this trip`);
+    if (op.op === 'move_place' && op.targetDayId === place.dayId) issues.push(`ops[${i}]: place ${op.placeId} is already on day ${op.targetDayId}`);
   });
   return issues;
 }
@@ -135,7 +143,7 @@ const proposeChanges = tool({
   input: ProposeChangesInput,
   output: ProposeChangesOutput,
   run: ({ rationale, ops }, { trip, proposal }) => {
-    const issues = checkOpsAgainstTrip(ops, trip);
+    const issues = checkOpsAgainstTrip(ops, trip, proposal.ops);
     if (proposal.ops.length + ops.length > MAX_OPS_PER_RUN) issues.push(`a run may propose at most ${MAX_OPS_PER_RUN} changes`);
     if (issues.length > 0) return { accepted: false, opCount: 0, issues: issues.slice(0, 21) };
     proposal.rationales.push(rationale);

@@ -62,7 +62,22 @@ export function invalidKeyResponse(c: Ctx): Response {
 export function sendCreateResult(c: Ctx, result: CreateResult): Response {
   const status = result.status as 200 | 201 | 400 | 422;
   if (status >= 400) return c.body(JSON.stringify(result.body), status, { 'Content-Type': PROBLEM_CONTENT_TYPE });
+  // BE-08 point 5: a 201 names the row it created; a replay sends the Location stored with the first answer.
+  if (result.location !== undefined) c.header('Location', result.location);
   return c.json(result.body as object, status);
+}
+
+/**
+ * BE-08 point 5: where a created row lives, as an absolute path of this API (RFC 9110 section 10.2.2 allows a
+ * relative reference). `parts` are the path segments after /api; numbers and strings are percent-encoded.
+ */
+export function locationOf(...parts: Array<string | number>): string {
+  return `/api/${parts.map((p) => encodeURIComponent(String(p))).join('/')}`;
+}
+
+/** Set Location on a 201 that is not sent through sendCreateResult. */
+export function setLocation(c: Ctx, ...parts: Array<string | number>): void {
+  c.header('Location', locationOf(...parts));
 }
 
 /**

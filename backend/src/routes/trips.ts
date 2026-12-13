@@ -97,13 +97,20 @@ import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues'
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
-import { checkPrecondition, optionalIfMatch, refuseIfMatch, setEtag, staleTripResponse } from './preconditions';
-import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
+import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { apiStatusV2 } from '../http/status-v2';
+import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
+import { claimDayOrder } from '../db/queries/activities';
+import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
+import type { CreateResult } from '../db/queries/idempotency';
+import { withTripWriteLock } from '../db/queries/trip-write-lock';
+import { quotaProblem, TripQuotaExceeded, withinTripQuota } from '../db/queries/trip-quotas';
+import type { Hotel } from '../db/queries/destinations';
 import budgetRoute from './budget';
 import coverRoute from './cover';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
-import { problem } from '../http/problem';
+import { problem, problemBody } from '../http/problem';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -145,6 +152,31 @@ function denied(c: Context, result: OwnershipError, notFound: string) {
   return problem(c, 404, 'not_found', { error: notFound });
 }
 
+/**
+ * DB-03: what a create answers when the trip's write lock was not granted. `gone`: the trip was deleted meanwhile, the
+ * same 409 `conflict` the foreign key gave before (M-09). `not_writer`: the caller lost the right to write between the
+ * route's role check and the write, answered like a trip they cannot see (SEC-22). Never stored by an idempotent create.
+ */
+function lostAccess(kind: 'gone' | 'not_writer', notFound: string): CreateResult {
+  if (kind === 'gone') return { status: 409, body: problemBody(409, 'conflict', { error: 'Conflict' }) };
+  return { status: 404, body: problemBody(404, 'not_found', { error: notFound }) };
+}
+
+const sendCreated = sendCreateResult;
+
+/** BE-08 point 6: said to the person when a reorder does not list the day's places (API_STATUS_V2). */
+export const ORDERING_MISMATCH_MESSAGE = 'The places of this day changed since this order was made. Reload and try again.';
+
+/** The first id that a list names twice, or undefined. */
+function firstRepeated(ids: readonly number[]): number | undefined {
+  const seen = new Set<number>();
+  for (const id of ids) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+}
+
 // ===========================================================================
 // TRIPS
 // ===========================================================================
@@ -157,8 +189,15 @@ function denied(c: Context, result: OwnershipError, notFound: string) {
 tripsRoute.get('/', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
+  // BE-08 point 8: `limit` and `cursor` with API_STATUS_V2; without them (or without the flag) the whole list, as before.
+  const page = readPage(c);
+  if (page instanceof Response) return page;
 
   const userTrips = await getTripListByUser(db, userId);
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(userTrips, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof userTrips> = { success: true, data: userTrips };
   return c.json(response);
 });
@@ -176,6 +215,7 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   recordEvent(c, 'trip_created', { sub: c.get('user').sub });
   if (trip.is_public) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
+  setLocation(c, 'trips', trip.id);
   return c.json(response, 201);
 });
 
@@ -205,6 +245,7 @@ tripsRoute.post(
       success: true,
       data: { ...result.trip, counts: result.counts },
     };
+    setLocation(c, 'trips', result.trip.id);
     return c.json(response, 201);
   },
 );
@@ -215,7 +256,13 @@ tripsRoute.post(
  * `role` and the owner's display name. Distinct from GET /api/trips, which stays "my own trips".
  */
 tripsRoute.get('/shared', async (c) => {
+  const page = readPage(c); // BE-08 point 8, as GET /trips
+  if (page instanceof Response) return page;
   const shared = await getSharedTripListByUser(c.get('db'), c.get('dbUserId'));
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(shared, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof shared> = { success: true, data: shared };
   return c.json(response);
 });
@@ -402,7 +449,6 @@ tripsRoute.get('/:tripId', async (c) => {
  */
 tripsRoute.patch(
   '/:tripId',
-  refuseIfMatch,
   zValidator('json', UpdateTripSchema),
   async (c) => {
     const db = c.get('db');
@@ -423,13 +469,20 @@ tripsRoute.patch(
       if ('error' in access) return denied(c, access, 'Trip not found');
     }
 
+    // SV-04: the trip's facts carry a version (0037). Only the owner writes them, so If-Match is honoured, not required:
+    // a stale one is 409 `stale_trip` and writes nothing, none writes as before.
+    const pre = optionalIfMatch(c);
+    if (pre instanceof Response) return pre;
+
     // Sharing is the moment is_public turns on, not every save of an already shared trip.
     const wasPublic = body.is_public === true ? await getTripIsPublic(db, tripId, userId) : undefined;
-    const updated = await updateTrip(db, tripId, userId, body);
+    const updated =
+      pre.expected === null ? await updateTrip(db, tripId, userId, body) : await updateTrip(db, tripId, userId, body, pre.expected);
     if (!updated) {
-      return problem(c, 404, 'not_found', { error: 'Trip not found' });
+      return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
     }
     if (wasPublic === false) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -466,7 +519,7 @@ tripsRoute.post('/:tripId/share/revoke', async (c) => {
  * DELETE /api/trips/:tripId
  * Deletes a trip (and, with it, its collaborators). Owner only.
  */
-tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
+tripsRoute.delete('/:tripId', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
   const tripId = parseId(c.req.param('tripId'));
@@ -479,7 +532,12 @@ tripsRoute.delete('/:tripId', refuseIfMatch, async (c) => {
   const access = await resolveTrip(db, tripId, userId, 'delete_trip');
   if ('error' in access) return denied(c, access, 'Trip not found');
 
-  await deleteTrip(db, tripId, userId);
+  // SV-04: If-Match honoured, like the PATCH: a delete based on an old view of the trip removes nothing.
+  const pre = optionalIfMatch(c);
+  if (pre instanceof Response) return pre;
+  if (!(await deleteTrip(db, tripId, userId, pre.expected ?? undefined))) {
+    return pre.expected !== null ? staleTripResponse(c) : problem(c, 404, 'not_found', { error: 'Trip not found' });
+  }
   recordEvent(c, 'trip_deleted', { sub: c.get('user').sub });
   const response: ApiResponse<never> = { success: true, message: 'Trip deleted' };
   return c.json(response);
@@ -531,26 +589,22 @@ tripsRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'edit_content');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    const insert = (handle: typeof db) =>
-      createDestination(handle, tripId, {
-        ...body,
-        zoom_level: body.zoom_level ?? undefined,
-      });
+    // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
+    const create = async (handle: typeof db): Promise<CreateResult> => {
+      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+        withinTripQuota(t, tripId, 'destinations', () => createDestination(t, tripId, { ...body, zoom_level: body.zoom_level ?? undefined })),
+      );
+      if (out.kind !== 'ok') return lostAccess(out.kind, 'Trip not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
+      const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', out.value.id) };
+    };
 
     // FP-03: the editor retries a create whose answer it lost; with an `Idempotency-Key` the retry creates nothing.
     const key = readIdempotencyKey(c);
     if (key.kind === 'invalid') return invalidKeyResponse(c);
-    if (key.kind === 'key') {
-      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
-        const created = await insert(handle);
-        const response: ApiResponse<typeof created> = { success: true, data: created };
-        return { status: 201, body: response };
-      });
-    }
-
-    const dest = await insert(db);
-    const response: ApiResponse<typeof dest> = { success: true, data: dest };
-    return c.json(response, 201);
+    if (key.kind === 'key') return respondIdempotent(c, db, userId, key.value, body, create);
+    return sendCreated(c, await create(db));
   },
 );
 
@@ -670,20 +724,22 @@ tripsRoute.post(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
+    // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
+    const create = async (handle: typeof db): Promise<CreateResult> => {
+      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+        withinTripQuota(t, tripId, 'days', () => createDay(t, destId, body)),
+      );
+      if (out.kind !== 'ok') return lostAccess(out.kind, 'Destination not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
+      const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', destId, 'days', out.value.id) };
+    };
+
     // FP-03: as for destinations and activities, a retried create with the same key creates nothing.
     const key = readIdempotencyKey(c);
     if (key.kind === 'invalid') return invalidKeyResponse(c);
-    if (key.kind === 'key') {
-      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
-        const created = await createDay(handle, destId, body);
-        const response: ApiResponse<typeof created> = { success: true, data: created };
-        return { status: 201, body: response };
-      });
-    }
-
-    const day = await createDay(db, destId, body);
-    const response: ApiResponse<typeof day> = { success: true, data: day };
-    return c.json(response, 201);
+    if (key.kind === 'key') return respondIdempotent(c, db, userId, key.value, body, create);
+    return sendCreated(c, await create(db));
   },
 );
 
@@ -806,20 +862,26 @@ tripsRoute.post(
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
 
+    // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
+    const create = async (handle: typeof db): Promise<CreateResult> => {
+      const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+        withinTripQuota(t, tripId, 'activities', () => createActivity(t, dayId, body, userId)),
+      );
+      if (out.kind !== 'ok') return lostAccess(out.kind, 'Day not found');
+      if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
+      const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
+      return {
+        status: 201,
+        body: response,
+        location: locationOf('trips', tripId, 'destinations', destId, 'days', dayId, 'activities', out.value.id),
+      };
+    };
+
     // WP-11: with an `Idempotency-Key` a repeat of the same request answers the first answer and creates nothing.
     const key = readIdempotencyKey(c);
     if (key.kind === 'invalid') return invalidKeyResponse(c);
-    if (key.kind === 'key') {
-      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
-        const created = await createActivity(handle, dayId, body, userId);
-        const response: ApiResponse<typeof created> = { success: true, data: created };
-        return { status: 201, body: response };
-      });
-    }
-
-    const act = await createActivity(db, dayId, body, userId);
-    const response: ApiResponse<typeof act> = { success: true, data: act };
-    return c.json(response, 201);
+    if (key.kind === 'key') return respondIdempotent(c, db, userId, key.value, body, create);
+    return sendCreated(c, await create(db));
   },
 );
 
@@ -898,7 +960,6 @@ tripsRoute.delete(
  */
 tripsRoute.post(
   '/:tripId/destinations/:destId/days/:dayId/activities/reorder',
-  refuseIfMatch,
   zValidator('json', ReorderActivitiesSchema),
   async (c) => {
     const db = c.get('db');
@@ -911,20 +972,48 @@ tripsRoute.post(
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
       return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
+    // BE-08 point 6: with API_STATUS_V2 a list that names a place twice is a malformed body, 422 like any other, before
+    // anything is read. Off, it stays the 400 below.
+    const v2 = apiStatusV2(c.env);
+    const twice = v2 ? firstRepeated(body.ordered_ids) : undefined;
+    if (twice !== undefined) {
+      return problem(c, 422, 'invalid_order', {
+        error: 'ordered_ids lists a place more than once',
+        extensions: { issues: [{ path: 'ordered_ids', code: 'duplicate_id', message: 'lists a place more than once', params: { id: twice } }] },
+      });
+    }
+
+    const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
+    if ('error' in result) return denied(c, result, 'Day not found');
+
+    // SV-04: the order of the day's places has its own version (days.order_version, 0037), required like the rows people
+    // edit together: a reorder based on an old order is 409 `stale_trip`, none from an editor is 428. Its own counter, so
+    // a drag never stales a label edit of the day, nor the trip.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.day.order_version);
+    if (pre instanceof Response) return pre;
 
     try {
-      const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
-      if ('error' in result) return denied(c, result, 'Day not found');
-
-      const reordered = await reorderActivities(db, dayId, body.ordered_ids, { writer: { tripId, userId } });
+      const out = await withTripWriteLock(db, tripId, userId, 'content', async (t) => {
+        const version = await claimDayOrder(t, dayId, pre.expected);
+        if (version === null) return null;
+        const reordered = await reorderActivities(t, dayId, body.ordered_ids, { writer: { tripId, userId } });
+        return { version, reordered };
+      });
+      if (out.kind !== 'ok') return sendCreated(c, lostAccess(out.kind, 'Day not found'));
+      if (out.value === null) return pre.expected !== null ? staleTripResponse(c) : denied(c, { error: 'not_found' }, 'Day not found');
+      const { version, reordered } = out.value;
       if (reordered.length === 0 && body.ordered_ids.length > 0) {
         // The caller lost the right to edit between the role check and the write (DB-03): nothing was reordered.
         return denied(c, { error: 'not_found' }, 'Day not found');
       }
+      setEtag(c, version);
       const response: ApiResponse<typeof reordered> = { success: true, data: reordered };
       return c.json(response);
     } catch (err) {
       if (err instanceof InvalidActivityOrderError) {
+        // BE-08 point 6: the list is not the day's places (one was added, removed or moved meanwhile, or is not of this
+        // day): with API_STATUS_V2 a 409 the client resolves by reloading. Off, the 400 with the raw message of before.
+        if (v2) return problem(c, 409, 'ordering_mismatch', { error: ORDERING_MISMATCH_MESSAGE, instance: true });
         return problem(c, 400, 'invalid_order', { error: err.message });
       }
       throw err; // M-09: logged by the global onError handler
@@ -1050,16 +1139,21 @@ tripsRoute.put(
     if ('error' in result) return denied(c, result, 'Destination not found');
 
     // COLLAB-02: replacing an existing hotel says which version it saw; creating one has nothing to protect.
-    const existing = await getHotelByDestination(db, destId);
-    const pre = await checkPrecondition(c, db, tripId, result.role, existing?.version ?? null);
-    if (pre instanceof Response) return pre;
-    let hotel;
-    if (existing && pre.expected !== null) {
-      hotel = await replaceHotelIfVersion(db, destId, body, pre.expected);
-      if (!hotel) return staleTripResponse(c);
-    } else {
-      hotel = await upsertHotel(db, destId, body);
-    }
+    // DB-03: the read of the current hotel, the precondition and the write happen under the trip's write lock, so a
+    // hotel created by someone else in between is not silently replaced by a request that never saw it, and a caller
+    // whose access was taken away in between writes nothing.
+    const out = await withTripWriteLock(db, tripId, userId, 'content', async (t): Promise<Response | Hotel> => {
+      const existing = await getHotelByDestination(t, destId);
+      const pre = await checkPrecondition(c, t, tripId, result.role, existing?.version ?? null);
+      if (pre instanceof Response) return pre;
+      if (existing && pre.expected !== null) {
+        return (await replaceHotelIfVersion(t, destId, body, pre.expected)) ?? staleTripResponse(c);
+      }
+      return upsertHotel(t, destId, body);
+    });
+    if (out.kind !== 'ok') return sendCreated(c, lostAccess(out.kind, 'Destination not found'));
+    if (out.value instanceof Response) return out.value;
+    const hotel = out.value;
     setEtag(c, hotel.version);
     const response: ApiResponse<typeof hotel> = { success: true, data: hotel };
     return c.json(response);
@@ -1162,9 +1256,14 @@ tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), as
   }
 
   const owner = can(access.role, 'owner_data');
-  const leg = await createTransit(db, tripId, owner ? body : withoutReference(body));
-  const out = owner ? leg : withoutReference(leg);
+  // DB-03: the insert runs under the trip's write lock, after checking again that the caller may still edit.
+  const created = await withTripWriteLock(db, tripId, userId, 'content', (t) =>
+    createTransit(t, tripId, owner ? body : withoutReference(body)),
+  );
+  if (created.kind !== 'ok') return sendCreated(c, lostAccess(created.kind, 'Trip not found'));
+  const out = owner ? created.value : withoutReference(created.value);
   const response: ApiResponse<typeof out> = { success: true, data: out };
+  setLocation(c, 'trips', tripId, 'transits', created.value.id);
   return c.json(response, 201);
 });
 
@@ -1314,17 +1413,23 @@ tripsRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    const limit = await invitationLimitReached(db, tripId, userId);
-    if (limit) {
-      return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
-    }
-
-    // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
-    if (await isOwnAddress(db, userId, body.email)) {
-      return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
-    }
-
-    const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    // SV-03: the ceilings are counted and the invitation written under the trip's write lock, so two invitations sent at
+    // once cannot both pass the last free place of the trip. (The owner-wide pending ceiling spans trips: two trips
+    // locked at once can still each take the owner's last place.)
+    const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | { id: number } | undefined> => {
+      const limit = await invitationLimitReached(t, tripId, userId);
+      if (limit) {
+        return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
+      }
+      // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
+      if (await isOwnAddress(t, userId, body.email)) {
+        return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
+      }
+      return inviteByEmail(t, { tripId, ownerId: userId, email: body.email, role: body.role });
+    });
+    if (out.kind !== 'ok') return problem(c, 404, 'not_found', { error: 'Trip not found' });
+    if (out.value instanceof Response) return out.value;
+    const created = out.value;
     // An optional e-mail to the invitee, only for a row that was really created or renewed, after the answer is
     // decided (background): the owner's 202 is the same whatever happens here.
     if (created) notifyInvited(c, db, { collaboratorId: created.id, ownerId: userId });
@@ -1417,6 +1522,8 @@ tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zV
     return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: offer.expires_at } };
+  // The open offer of a trip is one resource (DELETE withdraws it).
+  setLocation(c, 'trips', tripId, 'transfer');
   return c.json(response, 201);
 });
 

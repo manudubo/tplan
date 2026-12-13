@@ -26,7 +26,7 @@ test.describe('@qa-noauth Home link with a signed-in session', () => {
       const brand = page.locator('travel-nav .nav-brand');
       await expect(brand).toHaveAttribute('href', 'index.html?home');
       await brand.click();
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/index\.html\?home$/);
+      await expect(page).toHaveURL(/\/tplan\/index\.html\?home$/);
       await expect(page.locator('#landing-hero')).toBeVisible();
       await expect(page.locator('#landing-login-btn')).toHaveText('Go to dashboard');
       await expect(page).toHaveURL(/index\.html\?home$/);

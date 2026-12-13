@@ -4,8 +4,8 @@ import * as path from 'path';
 const BACKEND_URL = process.env.BACKEND_URL ?? 'http://localhost:8787';
 const API_BASE = `${BACKEND_URL}/api`;
 const FRONTEND_BASE = process.env.FRONTEND_URL
-  ? `${process.env.FRONTEND_URL}/PruebaMapJapan`
-  : 'http://localhost:5173/PruebaMapJapan';
+  ? `${process.env.FRONTEND_URL}/tplan`
+  : 'http://localhost:5173/tplan';
 
 let publicTripId: string = '';
 let publicSlug: string = '';

@@ -14,8 +14,8 @@ Install these before proceeding:
 ## Step 1 — Clone the repository
 
 ```bash
-git clone https://github.com/manudubo/PruebaMapJapan.git
-cd PruebaMapJapan
+git clone https://github.com/manudubo/tplan.git
+cd tplan
 ```
 
 ## Step 2 — Copy environment templates
@@ -119,13 +119,13 @@ npm run dev
 This starts:
 - Keycloak (if not already running) via Docker Compose
 - Backend API at http://localhost:8787
-- Frontend at http://localhost:5173/PruebaMapJapan/
+- Frontend at http://localhost:5173/tplan/
 
 Terminal output shows color-labeled prefixes for each process.
 
 ## Verifying the setup
 
-Open http://localhost:5173/PruebaMapJapan/ — you should see the app. Click "Login" — Keycloak login page should appear.
+Open http://localhost:5173/tplan/ — you should see the app. Click "Login" — Keycloak login page should appear.
 
 Test users (created by Terraform, passwords from your `local.tfvars`):
 - `e2e-test@local` (`e2e_test_password`), `testuser` (`testuser_password`)

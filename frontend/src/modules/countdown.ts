@@ -4,8 +4,9 @@ import { parseLocalDate, toIsoDate, daysBetween } from './dates';
 /**
  * Landing demo countdown: days / hours / minutes until the demo trip starts.
  *
- * - The start date lives in the markup (`data-trip-start="YYYY-MM-DD"`) and is a
- *   calendar date, parsed as LOCAL midnight (dates.ts), like every trip date.
+ * - The start date is a calendar date, parsed as LOCAL midnight (dates.ts), like every trip date. The landing passes the
+ *   demo itinerary's first day (demoLabels.applyDemoTripWhen, UX-13); `data-trip-start="YYYY-MM-DD"` on the block is the
+ *   fallback when no date is passed.
  * - Days are calendar days (wall clock), so a DST change never shows "23 hours".
  * - Partial minutes round UP: the display never reads 0 while time remains,
  *   and reaches zero exactly at the start, when the block is hidden.
@@ -66,10 +67,10 @@ export function msUntilNextMinute(nowMs: number): number {
  * Start the landing countdown. Returns a cleanup function (also a no-op on
  * pages without the countdown).
  */
-export function initCountdown(): () => void {
+export function initCountdown(startIso?: string | null): () => void {
   const wrap = document.getElementById('demo-countdown-wrap');
   if (!wrap) return () => {};
-  const start = parseLocalDate(wrap.dataset.tripStart);
+  const start = parseLocalDate(startIso ?? wrap.dataset.tripStart);
   const el = {
     days: document.getElementById('cd-days'),
     hours: document.getElementById('cd-hours'),

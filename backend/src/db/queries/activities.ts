@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { canStillEditContent, guardTerms, type WriteGuard } from './write-guard';
-import { activities, activityAuthors } from '../schema';
+import { activities, activityAuthors, days } from '../schema';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -134,6 +134,21 @@ export function isCompleteOrdering(existingIds: number[], orderedIds: number[]):
   const ordered = new Set(orderedIds);
   if (ordered.size !== orderedIds.length) return false;
   return existingIds.every((id) => ordered.has(id));
+}
+
+/**
+ * SV-04: claim the order of a day's places (days.order_version, 0037). Bumps it when it is still `expected` (null =
+ * unconditional) and answers the new version; null when the day is gone or its order moved on. The reorder route runs
+ * this and reorderActivities under the trip's write lock, so "compare, bump, reorder" is one step on node-postgres
+ * (a refused ordering throws and rolls the bump back).
+ */
+export async function claimDayOrder(db: Db, dayId: number, expected: number | null): Promise<number | null> {
+  const [row] = await asPgDatabase(db)
+    .update(days)
+    .set({ order_version: sql`${days.order_version} + 1` })
+    .where(and(eq(days.id, dayId), expected === null ? undefined : eq(days.order_version, expected)))
+    .returning({ order_version: days.order_version });
+  return row?.order_version ?? null;
 }
 
 /**

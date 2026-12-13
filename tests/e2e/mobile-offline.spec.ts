@@ -58,7 +58,7 @@ test.describe('service worker, offline shell and tiles', () => {
     await page.goto('dashboard.html');
     await controlled(page);
     const keys = await page.evaluate(() => caches.keys());
-    expect(keys.filter((k) => k.startsWith('japan-trip-'))).toHaveLength(1);
+    expect(keys.filter((k) => k.startsWith('tplan-'))).toHaveLength(1);
   });
 
   test('offline: dashboard and trip open their own shell, never the landing page', async ({ page, context }) => {

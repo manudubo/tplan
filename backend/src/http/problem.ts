@@ -10,9 +10,10 @@ import type { ClientErrorStatusCode, ServerErrorStatusCode } from 'hono/utils/ht
 //     code, success: false, error,                    the members the frontend reads today (legacy, phase 0)
 //     ...extensions }                                 issues (every 422), retryAfter (429), reason, sent_to, ...
 //
-// with `Content-Type: application/problem+json`. Status codes are the ones the routes answered before; nothing a client
-// reads today changes. Phase 1 (frontend reads `code` and `type`, sends `Accept: application/problem+json`) and phase 2
-// (drop `success` and `error`, `stale_trip` as 412) are pending: docs/api/README.md.
+// with `Content-Type: application/problem+json`. Status codes are the ones the routes answered before, unless the owner
+// sets API_STATUS_V2 (http/status-v2.ts, docs/api/status-codes-transition.md: `stale_trip` as 412 and the rest of BE-08
+// points 4 to 8). Phase 1 (frontend reads `code` and `type`, sends `Accept: application/problem+json`) and phase 2
+// (drop `success` and `error`) are pending: docs/api/README.md.
 // ---------------------------------------------------------------------------
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';

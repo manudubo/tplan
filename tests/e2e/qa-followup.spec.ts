@@ -9,7 +9,7 @@ import { fulfillRedirect } from './fixtures/redirect';
  *
  * Run against a PRODUCTION build:
  *   npm run build --workspace=frontend
- *   npm run preview --workspace=frontend            # http://localhost:5173/PruebaMapJapan/
+ *   npm run preview --workspace=frontend            # http://localhost:5173/tplan/
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test qa-followup --grep @qa-noauth --project=chromium
  */
 

@@ -21,6 +21,7 @@ import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
+import { versionRow, type Intent, type Outbox, type OutboxEntry, type RowRef } from './outbox';
 import { batch, signal, type Signal } from './signals';
 import { TransitEditor, type TransitApi } from './transitEditor';
 import {
@@ -113,6 +114,17 @@ function pick<T extends object>(source: T, keys: string[]): Record<string, unkno
   return out;
 }
 
+function hotelBody(hotel: Pick<EHotel, 'name' | 'lat' | 'lng' | 'url' | 'check_in_date' | 'check_out_date'>): Parameters<EditorApi['upsertHotel']>[2] {
+  return {
+    name: hotel.name,
+    lat: hotel.lat,
+    lng: hotel.lng,
+    url: hotel.url ?? null,
+    check_in_date: hotel.check_in_date,
+    check_out_date: hotel.check_out_date,
+  };
+}
+
 export class EditorStore {
   trip: ETrip;
   readonly queue: SaveQueue;
@@ -125,6 +137,8 @@ export class EditorStore {
   /** What the person is doing while an event is emitted (see StoreEvent). */
   private cause: 'reorder' | 'remove' | 'restore' | undefined;
   private reorderQueued = new Set<string>();
+  /** The reorder call waiting per day (one per day: later drags change what it sends). */
+  private reorderOps = new WeakMap<EDay, QueueOp>();
   /**
    * The queued calls of each place added in this session (its create first, then edits and moves made before they were sent),
    * so an Undo of the add can take them all back (undoAdd). Only places added here are tracked.
@@ -143,6 +157,11 @@ export class EditorStore {
   private lastDelete: { label: string; verb?: 'moved' | 'sorted'; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
   /** The undo timer is paused while the user is on the undo bar (focus, hover or touch). */
   private undoHeld = false;
+  /** FP-01: this device's outbox for the trip (null in tests and before the account is known). */
+  private outbox: Outbox | null = null;
+  /** FP-01: the ref of a row added on this device until the server confirms it (`n:<its Idempotency-Key>`), both ways. */
+  private newRefs = new WeakMap<object, RowRef>();
+  private byNewRef = new Map<RowRef, EDest | EDay | EActivity>();
   private readonly debounceMs: number;
   private readonly undoMs: number;
 
@@ -230,6 +249,11 @@ export class EditorStore {
     return this.pending.size > 0 || this.queue.hasPending() || this.lastDelete !== null || this.transitEditor.hasPending();
   }
 
+  /** FP-01: edits not in the queue yet (still being typed, an undo window open, a leg's own timers): they are not on the device. */
+  hasUnqueued(): boolean {
+    return this.pending.size > 0 || this.lastDelete !== null || this.transitEditor.hasPending();
+  }
+
   /** Send everything buffered now: debounced edits and the pending delete. Call on blur / step change / page hide. */
   flush(): void {
     for (const p of [...this.pending.values()]) {
@@ -280,6 +304,67 @@ export class EditorStore {
     this.queue.enqueue(op);
   }
 
+  // ---- outbox on this device (FP-01) -----------------------------------------------------------
+
+  /** Keep every queued change on this device too, so a closed or discarded tab loses nothing (outbox.ts). */
+  attachOutbox(outbox: Outbox | null): void {
+    this.outbox = outbox;
+    this.queue.setJournal(outbox ? {
+      store: (op) => (op.entry ? outbox.add(op.entry.id, op.label, op.entry.intent) : Promise.resolve(false)),
+      forget: (op) => { if (op.entry) void outbox.remove(op.entry.id); },
+    } : null);
+  }
+
+  /** The ref of a row that survives a reload, or null for a row added here whose ref is unknown (the change then stays in the tab). */
+  private refOf(row: { id: string }, type: 'c' | 'd' | 'a'): RowRef | null {
+    return isTempId(row.id) ? this.newRefs.get(row) ?? null : `${type}#${row.id}`;
+  }
+
+  private bornHere(row: EDest | EDay | EActivity, idem: string): RowRef {
+    const ref = `n:${idem}`;
+    this.newRefs.set(row, ref);
+    this.byNewRef.set(ref, row);
+    return ref;
+  }
+
+  /** The change as data for the outbox; none when a ref is missing (the change then lives only in this tab). */
+  private entry(intent: Intent | null): QueueOp['entry'] {
+    return intent ? { id: newIdempotencyKey(), intent } : undefined;
+  }
+
+  /** A save answered a new version of `row`: the changes still waiting on the device for that row are based on it. */
+  private track(row: string | null, version: number | undefined): void {
+    if (row && version !== undefined) void this.outbox?.rebase(row, version);
+  }
+
+  /** An addition was confirmed: the waiting changes name the row by its server id, based on the version it answered. */
+  private confirmed(row: EDest | EDay | EActivity, type: 'c' | 'd' | 'a'): void {
+    const before = this.newRefs.get(row);
+    const now = `${type}#${row.id}`;
+    if (before) {
+      this.byNewRef.delete(before);
+      this.newRefs.delete(row);
+      void this.outbox?.rebind(before, now);
+    }
+    this.track(now, row.version);
+  }
+
+  private reorderIntent(day: EDay): Intent | null {
+    const dayRef = this.refOf(day, 'd');
+    const order = day.activities.map((a) => this.refOf(a, 'a'));
+    if (!dayRef || order.some((r) => r === null)) return null;
+    return { kind: 'day.reorder', dayRef, order: order as RowRef[], version: day.order_version };
+  }
+
+  /** The create's body as it is sent: the stored entry carries the same one, so a resend after a reload matches the key. */
+  private async sameBody(op: QueueOp, body: Record<string, unknown>): Promise<void> {
+    const i = op.entry?.intent;
+    if (!this.outbox || !op.entry || !i || !('body' in i) || JSON.stringify(i.body) === JSON.stringify(body)) return;
+    const next = { ...i, body } as Intent;
+    op.entry.intent = next;
+    await this.outbox.add(op.entry.id, op.label, next);
+  }
+
   // ---- trip -------------------------------------------------------------------
 
   patchTrip(fields: TripFields, immediate = false): void {
@@ -287,8 +372,13 @@ export class EditorStore {
     this.schedule('trip', Object.keys(fields), (keys) => {
       this.op({
         label: tr('editor.op.saveTrip'),
+        // FP-01: publishing is never sent again on its own after a reload (the person decides it on screen), so it stays in the tab.
+        entry: this.entry(keys.includes('is_public') ? null : { kind: 'trip.patch', fields: pick(this.trip, keys), version: this.trip.version }),
         run: async () => {
-          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1]);
+          // SV-04: say which version of the trip this edit is based on (a save from another tab is then 409, shown like any stale save).
+          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1], ...versionArg(this.trip));
+          keepVersion(this.trip, res);
+          this.track('t', this.trip.version);
           // F8: the slug rotates on every visibility change, so the one the server returns for a private
           // trip is never a live link; keep none rather than a stale one.
           const saved = res as { public_slug?: string | null; is_public?: boolean } | undefined;
@@ -324,6 +414,7 @@ export class EditorStore {
     const updated = await this.api.revokeTripShare(this.tripId());
     this.trip.is_public = updated.is_public;
     this.trip.public_slug = updated.public_slug;
+    keepVersion(this.trip, updated); // the revoke bumps the trip's version (SV-04)
     this.emit('trip');
   }
 
@@ -353,14 +444,17 @@ export class EditorStore {
     for (const d of this.trip.destinations) {
       if (isTempId(d.id) || this.persistedOrder.get(d._key) === d.order_index) continue;
       this.schedule(`dest:${d._key}`, ['order_index'], (keys) => {
+        const ref = this.refOf(d, 'c');
         this.op({
           label: tr('editor.op.reorder', { name: d.city_name }),
+          entry: this.entry(ref ? { kind: 'dest.patch', ref, fields: pick(d, keys), version: d.version } : null),
           run: async () => {
             const live = this.dest(d._key);
             if (!live) throw new SkipOp('deleted');
             const sent = live.order_index;
             const saved = await this.api.updateDestination(this.tripId(), this.liveId(live.id), pick(live, keys) as Parameters<EditorApi['updateDestination']>[2], ...versionArg(live));
             keepVersion(live, saved);
+            this.track(this.refOf(live, 'c'), live.version);
             this.persistedOrder.set(live._key, sent);
           },
         });
@@ -402,29 +496,33 @@ export class EditorStore {
     this.resortDestinations();
     this.emit('structure');
     const destKey = newIdempotencyKey();
+    const bodyOf = (): Parameters<EditorApi['createDestination']>[1] => ({
+      city_name: dest.city_name,
+      country: dest.country,
+      start_date: dest.start_date,
+      end_date: dest.end_date,
+      lat: dest.lat,
+      lng: dest.lng,
+      zoom_level: dest.zoom_level,
+      order_index: dest.order_index,
+    });
     let destBody: Parameters<EditorApi['createDestination']>[1] | undefined;
-    this.op({
+    const destOp: QueueOp = {
       label: tr('editor.op.add', { name: dest.city_name }),
+      entry: this.entry({ kind: 'dest.create', ref: this.bornHere(dest, destKey), idem: destKey, body: bodyOf() }),
       run: async () => {
         // FP-03: the body is taken once and every retry sends it with the same key (a changed body is another request).
-        destBody ??= {
-          city_name: dest.city_name,
-          country: dest.country,
-          start_date: dest.start_date,
-          end_date: dest.end_date,
-          lat: dest.lat,
-          lng: dest.lng,
-          zoom_level: dest.zoom_level,
-          order_index: dest.order_index,
-        };
+        if (!destBody) { destBody = bodyOf(); await this.sameBody(destOp, destBody); }
         const created = await this.api.createDestination(this.tripId(), destBody, { idempotencyKey: destKey });
         dest.id = String(created.id);
         keepVersion(dest, created);
+        this.confirmed(dest, 'c');
         this.persistedOrder.set(dest._key, dest.order_index);
         this.emit('structure');
       },
       onDrop: () => this.dropDestination(dest._key),
-    });
+    };
+    this.op(destOp);
     this.persistOrder(); // neighbours the insertion (or an earlier out-of-order save) renumbered
     return dest;
   }
@@ -442,12 +540,15 @@ export class EditorStore {
     if (!dest) return;
     Object.assign(dest, fields);
     this.schedule(`dest:${key}`, Object.keys(fields), (keys) => {
+      const ref = this.refOf(dest, 'c');
       this.op({
         label: tr('editor.op.save', { name: dest.city_name }),
+        entry: this.entry(ref ? { kind: 'dest.patch', ref, fields: pick(dest, keys), version: dest.version } : null),
         run: async () => {
           if (!this.dest(key)) throw new SkipOp('deleted');
           const saved = await this.api.updateDestination(this.tripId(), this.liveId(dest.id), pick(dest, keys) as Parameters<EditorApi['updateDestination']>[2], ...versionArg(dest));
           keepVersion(dest, saved);
+          this.track(this.refOf(dest, 'c'), dest.version);
         },
       });
     }, immediate);
@@ -486,8 +587,10 @@ export class EditorStore {
       this.trip.destinations.splice(Math.min(i, this.trip.destinations.length), 0, dest);
       this.emit('structure');
     }, () => {
+      const ref = this.refOf(dest, 'c');
       this.op({
         label: tr('editor.op.delete', { name: dest.city_name }),
+        entry: this.entry(ref ? { kind: 'dest.delete', ref, version: dest.version } : null),
         run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id), ...versionArg(dest)); },
       });
     }, undefined, Math.round(this.undoMs * UNDO_DESTINATION_FACTOR));
@@ -509,20 +612,17 @@ export class EditorStore {
     dest.hotel = hotel;
     this.emit('structure');
     this.schedule(`hotel:${destKey}`, ['name'], () => {
+      const destRef = this.refOf(dest, 'c');
       this.op({
         label: tr('editor.op.saveHotel', { name: dest.city_name }),
+        entry: this.entry(destRef ? { kind: 'hotel.upsert', destRef, body: hotelBody(hotel), version: hotel.version } : null),
         run: async () => {
           if (!this.dest(destKey) || dest.hotel !== hotel) throw new SkipOp('gone');
-          const saved = await this.api.upsertHotel(this.tripId(), this.liveId(dest.id), {
-            name: hotel.name,
-            lat: hotel.lat,
-            lng: hotel.lng,
-            url: hotel.url ?? null,
-            check_in_date: hotel.check_in_date,
-            check_out_date: hotel.check_out_date,
-          }, ...versionArg(hotel));
+          const saved = await this.api.upsertHotel(this.tripId(), this.liveId(dest.id), hotelBody(hotel), ...versionArg(hotel));
           if (isTempId(hotel.id)) hotel.id = String(saved.id);
           keepVersion(hotel, saved);
+          const at = this.refOf(dest, 'c');
+          this.track(at && `h@${at}`, hotel.version);
         },
       });
     }, true);
@@ -535,8 +635,10 @@ export class EditorStore {
     dest.hotel = null;
     this.emit('structure');
     this.deferDelete(hotel.name, () => { dest.hotel = hotel; this.emit('structure'); }, () => {
+      const destRef = this.refOf(dest, 'c');
       this.op({
         label: tr('editor.op.removeHotel', { name: dest.city_name }),
+        entry: this.entry(destRef && !isTempId(hotel.id) ? { kind: 'hotel.delete', destRef, version: hotel.version } : null),
         run: async () => {
           // Never saved (its upsert was skipped because the hotel was removed first): nothing to delete.
           if (isTempId(hotel.id)) throw new SkipOp('hotel never saved');
@@ -569,14 +671,18 @@ export class EditorStore {
     dest.days.sort((a, b) => a.date.localeCompare(b.date) || a.order_index - b.order_index);
     this.emit('structure');
     const dayKey = newIdempotencyKey();
+    const bodyOf = (): Parameters<EditorApi['createDay']>[2] => ({ date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index });
     let dayBody: Parameters<EditorApi['createDay']>[2] | undefined;
+    const destRef = this.refOf(dest, 'c');
     const dayOp: QueueOp = {
       label: tr('editor.op.addDay', { date }),
+      entry: this.entry(destRef ? { kind: 'day.create', ref: this.bornHere(day, dayKey), destRef, idem: dayKey, body: bodyOf() } : null),
       run: async () => {
-        dayBody ??= { date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index };
+        if (!dayBody) { dayBody = bodyOf(); await this.sameBody(dayOp, dayBody); }
         const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), dayBody, { idempotencyKey: dayKey });
         day.id = String(created.id);
         keepVersion(day, created);
+        this.confirmed(day, 'd');
         this.emit('structure');
       },
       onDrop: () => {
@@ -595,12 +701,15 @@ export class EditorStore {
     const { dest, day } = loc;
     Object.assign(day, fields);
     this.schedule(`day:${dayKey}`, Object.keys(fields), (keys) => {
+      const ref = this.refOf(day, 'd');
       this.op({
         label: tr('editor.op.save', { name: day.date }),
+        entry: this.entry(ref ? { kind: 'day.patch', ref, fields: pick(day, keys), version: day.version } : null),
         run: async () => {
           if (!this.locate(dayKey)) throw new SkipOp('deleted');
           const saved = await this.api.updateDay(this.tripId(), this.liveId(dest.id), this.liveId(day.id), pick(day, keys) as Parameters<EditorApi['updateDay']>[3], ...versionArg(day));
           keepVersion(day, saved);
+          this.track(this.refOf(day, 'd'), day.version);
         },
       });
     });
@@ -631,20 +740,24 @@ export class EditorStore {
     day.activities.push(act);
     this.emit('structure');
     const actKey = newIdempotencyKey();
+    const bodyOf = (): Parameters<EditorApi['createActivity']>[3] => ({
+      name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
+      maps_url: act.maps_url, is_optional: act.is_optional, is_generic: act.is_generic,
+      order_index: act.order_index,
+    });
     let actBody: Parameters<EditorApi['createActivity']>[3] | undefined;
+    const dayRef = this.refOf(day, 'd');
     const createOp: QueueOp = {
       label: tr('editor.op.add', { name: act.name }),
+      entry: this.entry(dayRef ? { kind: 'act.create', ref: this.bornHere(act, actKey), dayRef, idem: actKey, body: bodyOf() } : null),
       run: async () => {
-        actBody ??= {
-          name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
-          maps_url: act.maps_url, is_optional: act.is_optional, is_generic: act.is_generic,
-          order_index: act.order_index,
-        };
+        if (!actBody) { actBody = bodyOf(); await this.sameBody(createOp, actBody); }
         const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), actBody, {
           idempotencyKey: actKey,
         });
         act.id = String(created.id);
         keepVersion(act, created);
+        this.confirmed(act, 'a');
         this.emit('structure');
       },
       onDrop: () => {
@@ -689,8 +802,10 @@ export class EditorStore {
       this.emit('structure');
       return true;
     }
+    const ref = this.refOf(act, 'a');
     this.op({
       label: tr('editor.op.delete', { name: act.name }),
+      entry: this.entry(ref ? { kind: 'act.delete', ref, version: act.version } : null),
       run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
     });
     return true;
@@ -703,8 +818,10 @@ export class EditorStore {
     Object.assign(act, fields);
     const touched = Object.keys(fields);
     this.schedule(`act:${actKey}`, touched, (keys) => {
+      const ref = this.refOf(act, 'a');
       this.opOf(act, {
         label: tr('editor.op.save', { name: act.name }),
+        entry: this.entry(ref ? { kind: 'act.patch', ref, fields: pick(act, keys), version: act.version } : null),
         run: async () => {
           const at = this.home.get(actKey) ?? this.locate(actKey);
           if (!at?.day) throw new SkipOp('deleted');
@@ -712,6 +829,7 @@ export class EditorStore {
           const saved = await this.api.updateActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id),
             pick(act, keys) as Parameters<EditorApi['updateActivity']>[4], ...versionArg(act));
           keepVersion(act, saved);
+          this.track(this.refOf(act, 'a'), act.version);
         },
       });
     }, immediate);
@@ -737,17 +855,33 @@ export class EditorStore {
     moved.forEach((a, i) => { a.order_index = i; });
     day.activities = moved;
     this.because('reorder', () => this.emit('structure'));
-    if (this.reorderQueued.has(day._key)) return;
+    if (this.reorderQueued.has(day._key)) {
+      // FP-01: the call already waiting sends the order as it is when it runs; its stored copy follows the latest order too.
+      const waiting = this.reorderOps.get(day);
+      const intent = this.reorderIntent(day);
+      if (waiting?.entry && intent) { waiting.entry.intent = intent; void this.outbox?.add(waiting.entry.id, waiting.label, intent); }
+      return;
+    }
     this.reorderQueued.add(day._key);
-    this.op({
+    const reorderOp: QueueOp = {
       label: tr('editor.op.saveOrder'),
+      entry: this.entry(this.reorderIntent(day)),
       run: async () => {
         this.reorderQueued.delete(day._key);
+        this.reorderOps.delete(day);
         if (!this.locate(day._key)) throw new SkipOp('deleted');
         const ids = this.serverMembers(day).map((a) => Number(this.liveId(a.id)));
-        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids);
+        // SV-04: the order has its own version (`order_version`), so a label edit of the same day never makes a drag stale.
+        const seen = day.order_version;
+        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids, seen, (v) => {
+          day.order_version = v;
+          const at = this.refOf(day, 'd');
+          this.track(at && `o@${at}`, v);
+        });
       },
-    });
+    };
+    this.reorderOps.set(day, reorderOp);
+    this.op(reorderOp);
   }
 
   /**
@@ -811,8 +945,12 @@ export class EditorStore {
       this.emit('structure');
     };
     const sendMove = (): void => {
+      const ref = this.refOf(act, 'a');
+      const toDayRef = this.refOf(toDay, 'd');
+      const at = toDay.activities.indexOf(act);
       this.opOf(act, {
         label: tr('editor.op.move', { name: act.name }),
+        entry: this.entry(ref && toDayRef ? { kind: 'act.move', ref, toDayRef, ...(at >= 0 ? { index: at } : {}) } : null),
         run: async () => {
           try {
             const index = toDay.activities.indexOf(act);
@@ -866,8 +1004,10 @@ export class EditorStore {
       day.activities.splice(Math.min(i, day.activities.length), 0, act);
       this.emit('structure');
     }, () => {
+      const ref = this.refOf(act, 'a');
       this.op({
         label: tr('editor.op.delete', { name: act.name }),
+        entry: this.entry(ref ? { kind: 'act.delete', ref, version: act.version } : null),
         run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
       });
     });
@@ -917,6 +1057,336 @@ export class EditorStore {
     this.because('restore', () => d.undo());
     this.emitUndo(null);
     return true;
+  }
+
+  // ---- changes kept on this device, sent again after a reload (FP-01) -------------------------------------
+
+  /** The row a ref names in the trip on screen (a row added on this device is found by its key until it is confirmed). */
+  private findRef(ref: RowRef): Located | null {
+    if (ref.startsWith('n:')) {
+      const row = this.byNewRef.get(ref);
+      return row ? this.locate(row._key) : null;
+    }
+    const type = ref[0];
+    const id = ref.slice(2);
+    for (const dest of this.trip.destinations) {
+      if (type === 'c' && dest.id === id) return { dest };
+      for (const day of dest.days) {
+        if (type === 'd' && day.id === id) return { dest, day };
+        if (type === 'a') for (const act of day.activities) if (act.id === id) return { dest, day, act };
+      }
+    }
+    return null;
+  }
+
+  private adopt(row: EDest | EDay | EActivity, ref: RowRef): void {
+    this.newRefs.set(row, ref);
+    this.byNewRef.set(ref, row);
+  }
+
+  /**
+   * Show the changes this device kept for the trip (a tab closed or discarded before they reached the server) on the trip
+   * just read, and queue them again, first and in their order. Each change is based on the version of the row it was made
+   * on, not on the version just read: if somebody else saved the row in between, the server refuses it (409) and the editor
+   * shows a conflict instead of writing over their save. A change whose row is gone is not sent and is listed.
+   */
+  replayOutbox(entries: readonly OutboxEntry[]): { replayed: number; gone: string[] } {
+    const ops: QueueOp[] = [];
+    const gone: string[] = [];
+    const based = new Set<string>();
+    const base = (row: string | null, version: number | undefined, apply: (v: number) => void): void => {
+      if (!row || based.has(row)) return;
+      based.add(row);
+      if (version !== undefined) apply(version);
+    };
+    const queued = this.queue.entryIds();
+    for (const e of entries) {
+      if (queued.has(e.id)) continue; // made on this page while the outbox was being read: already in the queue
+      const built = this.replayOne(e, base);
+      if (built === 'gone') gone.push(e.label);
+      if (built === 'gone' || built === null) { void this.outbox?.remove(e.id); continue; }
+      ops.push({ ...built, label: e.label, entry: { id: e.id, intent: e.intent } });
+    }
+    if (ops.length > 0 || gone.length > 0) {
+      this.resortDestinations();
+      this.emit('structure');
+      this.emit('trip');
+    }
+    this.queue.enqueueStored(ops);
+    return { replayed: ops.length, gone };
+  }
+
+  private replayOne(e: OutboxEntry, base: (row: string | null, version: number | undefined, apply: (v: number) => void) => void): Omit<QueueOp, 'label'> | 'gone' | null {
+    const i = e.intent;
+    const api = this.api;
+    const row = versionRow(i);
+    switch (i.kind) {
+      case 'trip.patch': {
+        Object.assign(this.trip, i.fields);
+        base(row, i.version, (v) => { this.trip.version = v; });
+        return {
+          run: async () => {
+            const res = await api.updateTrip(this.tripId(), i.fields as Parameters<EditorApi['updateTrip']>[1], ...versionArg(this.trip));
+            keepVersion(this.trip, res);
+            this.track('t', this.trip.version);
+          },
+        };
+      }
+      case 'dest.create': {
+        let dest = this.byNewRef.get(i.ref) as EDest | undefined;
+        if (!dest) {
+          const b = i.body as Partial<EDest>;
+          dest = {
+            _key: newKey('c'), id: newTempId(), trip_id: this.trip.id,
+            city_name: String(b.city_name ?? ''), country: String(b.country ?? ''),
+            start_date: b.start_date ?? null, end_date: b.end_date ?? null, lat: b.lat ?? null, lng: b.lng ?? null,
+            zoom_level: b.zoom_level ?? DEFAULT_ZOOM, order_index: b.order_index ?? nextOrderIndex(this.trip.destinations),
+            days: [], hotel: null,
+          } as EDest;
+          this.trip.destinations.push(dest);
+          this.adopt(dest, i.ref);
+        }
+        const d = dest;
+        return {
+          run: async () => {
+            const created = await api.createDestination(this.tripId(), i.body as Parameters<EditorApi['createDestination']>[1], { idempotencyKey: i.idem });
+            d.id = String(created.id);
+            keepVersion(d, created);
+            // The addition had reached the server before the tab went away: the trip just read has it too. Keep one.
+            const twin = this.trip.destinations.find((x) => x !== d && x.id === d.id);
+            if (twin) {
+              d.days = [...twin.days.filter((td) => !d.days.some((od) => od.id === td.id)), ...d.days];
+              d.hotel ??= twin.hotel;
+              this.trip.destinations.splice(this.trip.destinations.indexOf(twin), 1);
+            }
+            this.confirmed(d, 'c');
+            this.persistedOrder.set(d._key, d.order_index);
+            this.emit('structure');
+          },
+          onDrop: () => this.dropDestination(d._key),
+        };
+      }
+      case 'dest.patch': {
+        const dest = this.findRef(i.ref)?.dest;
+        if (!dest) return 'gone';
+        Object.assign(dest, i.fields);
+        base(row, i.version, (v) => { dest.version = v; });
+        return {
+          run: async () => {
+            if (!this.dest(dest._key)) throw new SkipOp('deleted');
+            const saved = await api.updateDestination(this.tripId(), this.liveId(dest.id), i.fields as Parameters<EditorApi['updateDestination']>[2], ...versionArg(dest));
+            keepVersion(dest, saved);
+            if ('order_index' in i.fields) this.persistedOrder.set(dest._key, Number(i.fields['order_index']));
+            this.track(this.refOf(dest, 'c'), dest.version);
+          },
+        };
+      }
+      case 'dest.delete': {
+        const dest = this.findRef(i.ref)?.dest;
+        if (!dest) return null; // already gone: nothing to delete
+        this.trip.destinations.splice(this.trip.destinations.indexOf(dest), 1);
+        base(row, i.version, (v) => { dest.version = v; });
+        return { run: async () => { await api.deleteDestination(this.tripId(), this.liveId(dest.id), ...versionArg(dest)); } };
+      }
+      case 'day.create': {
+        const dest = this.findRef(i.destRef)?.dest;
+        if (!dest) return 'gone';
+        let day = this.byNewRef.get(i.ref) as EDay | undefined;
+        if (!day) {
+          const b = i.body as Partial<EDay>;
+          day = { _key: newKey('d'), id: newTempId(), date: String(b.date ?? ''), label: b.label ?? null, color_hex: b.color_hex ?? null, order_index: b.order_index ?? nextOrderIndex(dest.days), activities: [] } as EDay;
+          dest.days.push(day);
+          dest.days.sort((a, b2) => a.date.localeCompare(b2.date) || a.order_index - b2.order_index);
+          this.adopt(day, i.ref);
+        }
+        const y = day;
+        return {
+          run: async () => {
+            const at = this.locate(y._key);
+            if (!at) throw new SkipOp('deleted');
+            const created = await api.createDay(this.tripId(), this.liveId(at.dest.id), i.body as Parameters<EditorApi['createDay']>[2], { idempotencyKey: i.idem });
+            y.id = String(created.id);
+            keepVersion(y, created);
+            const twin = at.dest.days.find((x) => x !== y && x.id === y.id);
+            if (twin) {
+              y.activities = [...twin.activities.filter((ta) => !y.activities.some((oa) => oa.id === ta.id)), ...y.activities];
+              at.dest.days.splice(at.dest.days.indexOf(twin), 1);
+            }
+            this.confirmed(y, 'd');
+            this.emit('structure');
+          },
+          onDrop: () => {
+            const at = this.locate(y._key);
+            if (at?.day) { at.dest.days.splice(at.dest.days.indexOf(at.day), 1); this.emit('structure'); }
+          },
+        };
+      }
+      case 'day.patch': {
+        const loc = this.findRef(i.ref);
+        const day = loc?.day;
+        if (!loc || !day) return 'gone';
+        Object.assign(day, i.fields);
+        base(row, i.version, (v) => { day.version = v; });
+        return {
+          run: async () => {
+            const at = this.locate(day._key);
+            if (!at) throw new SkipOp('deleted');
+            const saved = await api.updateDay(this.tripId(), this.liveId(at.dest.id), this.liveId(day.id), i.fields as Parameters<EditorApi['updateDay']>[3], ...versionArg(day));
+            keepVersion(day, saved);
+            this.track(this.refOf(day, 'd'), day.version);
+          },
+        };
+      }
+      case 'hotel.upsert': {
+        const dest = this.findRef(i.destRef)?.dest;
+        if (!dest) return 'gone';
+        const body = i.body as ReturnType<typeof hotelBody>;
+        const hotel: EHotel = dest.hotel ?? { _key: newKey('h'), id: newTempId(), name: String(body.name ?? ''), lat: null, lng: null, check_in_date: null, check_out_date: null, url: null };
+        Object.assign(hotel, body);
+        dest.hotel = hotel;
+        base(row, i.version, (v) => { hotel.version = v; });
+        return {
+          run: async () => {
+            if (!this.dest(dest._key) || dest.hotel !== hotel) throw new SkipOp('gone');
+            const saved = await api.upsertHotel(this.tripId(), this.liveId(dest.id), body, ...versionArg(hotel));
+            if (isTempId(hotel.id)) hotel.id = String(saved.id);
+            keepVersion(hotel, saved);
+            const at = this.refOf(dest, 'c');
+            this.track(at && `h@${at}`, hotel.version);
+          },
+        };
+      }
+      case 'hotel.delete': {
+        const dest = this.findRef(i.destRef)?.dest;
+        const hotel = dest?.hotel;
+        if (!dest || !hotel) return null; // no hotel there any more: nothing to delete
+        dest.hotel = null;
+        base(row, i.version, (v) => { hotel.version = v; });
+        return {
+          run: async () => {
+            if (isTempId(hotel.id)) throw new SkipOp('unsaved');
+            await api.deleteHotel(this.tripId(), this.liveId(dest.id), ...versionArg(hotel));
+          },
+        };
+      }
+      case 'act.create': {
+        const day = this.findRef(i.dayRef)?.day;
+        if (!day) return 'gone';
+        let act = this.byNewRef.get(i.ref) as EActivity | undefined;
+        if (!act) {
+          const b = i.body as Partial<EActivity>;
+          act = {
+            _key: newKey('a'), id: newTempId(), name: String(b.name ?? ''), lat: b.lat ?? null, lng: b.lng ?? null,
+            notes: b.notes ?? null, time: b.time ?? null, maps_url: b.maps_url ?? null, is_optional: b.is_optional ?? false,
+            is_generic: b.is_generic ?? false, order_index: b.order_index ?? nextOrderIndex(day.activities),
+          } as EActivity;
+          day.activities.push(act);
+          this.adopt(act, i.ref);
+        }
+        const a = act;
+        return {
+          run: async () => {
+            const at = this.home.get(a._key) ?? this.locate(a._key);
+            if (!at?.day) throw new SkipOp('deleted');
+            const created = await api.createActivity(this.tripId(), this.liveId(at.dest.id), this.liveId(at.day.id), i.body as Parameters<EditorApi['createActivity']>[3], { idempotencyKey: i.idem });
+            a.id = String(created.id);
+            keepVersion(a, created);
+            for (const d of this.trip.destinations) for (const dy of d.days) {
+              const twin = dy.activities.find((x) => x !== a && x.id === a.id);
+              if (twin) dy.activities.splice(dy.activities.indexOf(twin), 1);
+            }
+            this.confirmed(a, 'a');
+            this.emit('structure');
+          },
+          onDrop: () => {
+            const at = this.locate(a._key);
+            if (at?.day) { at.day.activities.splice(at.day.activities.indexOf(a), 1); this.emit('structure'); }
+          },
+        };
+      }
+      case 'act.patch': {
+        const act = this.findRef(i.ref)?.act;
+        if (!act) return 'gone';
+        Object.assign(act, i.fields);
+        base(row, i.version, (v) => { act.version = v; });
+        return {
+          run: async () => {
+            const at = this.home.get(act._key) ?? this.locate(act._key);
+            if (!at?.day) throw new SkipOp('deleted');
+            const saved = await api.updateActivity(this.tripId(), this.liveId(at.dest.id), this.liveId(at.day.id), this.liveId(act.id),
+              i.fields as Parameters<EditorApi['updateActivity']>[4], ...versionArg(act));
+            keepVersion(act, saved);
+            this.track(this.refOf(act, 'a'), act.version);
+          },
+        };
+      }
+      case 'act.delete': {
+        const loc = this.findRef(i.ref);
+        const act = loc?.act;
+        if (!loc?.day || !act) return null; // already gone
+        loc.day.activities.splice(loc.day.activities.indexOf(act), 1);
+        base(row, i.version, (v) => { act.version = v; });
+        const at = this.home.get(act._key) ?? { dest: loc.dest, day: loc.day };
+        return { run: async () => { await api.deleteActivity(this.tripId(), this.liveId(at.dest.id), this.liveId(at.day.id), this.liveId(act.id), ...versionArg(act)); } };
+      }
+      case 'act.move': {
+        const from = this.findRef(i.ref);
+        const to = this.findRef(i.toDayRef);
+        const act = from?.act;
+        if (!from?.day || !act || !to?.day) return 'gone';
+        if (from.day === to.day) return null; // the move had reached the server: the trip just read shows it there
+        const { dest: fromDest, day: fromDay } = from;
+        const { dest: toDest, day: toDay } = to;
+        const fromIndex = fromDay.activities.indexOf(act);
+        this.holdHome(act, fromDest, fromDay);
+        fromDay.activities.splice(fromIndex, 1);
+        toDay.activities.splice(Math.max(0, Math.min(toDay.activities.length, i.index ?? toDay.activities.length)), 0, act);
+        fromDay.activities.forEach((a, k) => { a.order_index = k; });
+        toDay.activities.forEach((a, k) => { a.order_index = k; });
+        return {
+          run: async () => {
+            try {
+              const index = toDay.activities.indexOf(act);
+              await api.moveActivityToDay(this.tripId(), this.liveId(fromDest.id), this.liveId(fromDay.id), this.liveId(act.id), Number(this.liveId(toDay.id)), index >= 0 ? index : undefined);
+            } catch (err) {
+              if (err instanceof SkipOp) this.releaseHome(act._key);
+              throw err;
+            }
+            this.releaseHome(act._key, { dest: toDest, day: toDay });
+          },
+          onDrop: () => {
+            const k = toDay.activities.indexOf(act);
+            if (k >= 0) toDay.activities.splice(k, 1);
+            if (!fromDay.activities.includes(act)) fromDay.activities.splice(Math.min(fromIndex, fromDay.activities.length), 0, act);
+            fromDay.activities.forEach((a, n) => { a.order_index = n; });
+            toDay.activities.forEach((a, n) => { a.order_index = n; });
+            this.releaseHome(act._key);
+            this.emit('structure');
+          },
+        };
+      }
+      case 'day.reorder': {
+        const loc = this.findRef(i.dayRef);
+        const day = loc?.day;
+        if (!loc || !day) return 'gone';
+        const listed = i.order.map((r) => this.findRef(r)?.act).filter((a): a is EActivity => !!a && day.activities.includes(a));
+        day.activities = [...listed, ...day.activities.filter((a) => !listed.includes(a))];
+        day.activities.forEach((a, k) => { a.order_index = k; });
+        base(row, i.version, (v) => { day.order_version = v; });
+        return {
+          run: async () => {
+            const at = this.locate(day._key);
+            if (!at) throw new SkipOp('deleted');
+            const ids = this.serverMembers(day).map((a) => Number(this.liveId(a.id)));
+            await api.reorderActivities(this.tripId(), this.liveId(at.dest.id), this.liveId(day.id), ids, day.order_version, (v) => {
+              day.order_version = v;
+              const ref = this.refOf(day, 'd');
+              this.track(ref && `o@${ref}`, v);
+            });
+          },
+        };
+      }
+    }
   }
 
   // ---- reload ---------------------------------------------------------------------------------

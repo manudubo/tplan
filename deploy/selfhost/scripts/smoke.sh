@@ -260,7 +260,7 @@ for page in ${PAGES[@]+"${PAGES[@]}"}; do
   fi
 done
 [ "${#okpages[@]}" -eq 0 ] || good "login page served for ${#okpages[@]} of ${#PAGES[@]} redirect pages: ${okpages[*]}"
-for probe in "https://evil.example/PruebaMapJapan/dashboard.html" "$PAGES_BASE/__smoke_not_registered__.html"; do
+for probe in "https://evil.example/tplan/dashboard.html" "$PAGES_BASE/__smoke_not_registered__.html"; do
   authorize "$probe"
   if [ "$R_CODE" = 400 ] || { [ "$R_CODE" != 000 ] && [ "$R_CODE" != 200 ] && [ "${R_CODE:0:1}" != 3 ] && body_has 'Invalid parameter'; }; then
     good "unregistered redirect_uri refused: ${probe#*://}"

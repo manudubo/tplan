@@ -1,0 +1,39 @@
+# EXAMPLE ONLY (audit 2026-12-12 OPS-03). Nothing in this repo installs it and no script enables it.
+# Ephemeral runner: one just-in-time registration per job (jit-runner.sh), workspace, caches and unused
+# Docker objects wiped before and after each job (job-cleanup.sh). Steps, order and rollback:
+# docs/security/ops-03-runners-efimeros.md. To use it: copy without ".example" to
+# /etc/systemd/system/travelmap-runner-jit.service, replace @USER@, @UID@, @RUNNER_DIR@ and @RUNNER_KIT@
+# (this deploy/selfhost/runner folder), stop and disable travelmap-runner.service, then
+# `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-runner-jit.service`.
+[Unit]
+Description=TravelMap CI runner, ephemeral (one JIT registration per job)
+After=network-online.target user@@UID@.service
+Wants=network-online.target user@@UID@.service
+Conflicts=travelmap-runner.service
+
+[Service]
+Type=simple
+# Root only to read the API credential and start the runner as @USER@ (runuser); jobs never run as root.
+User=root
+Environment=RUNNER_USER=@USER@
+Environment=RUNNER_DIR=@RUNNER_DIR@
+Environment=RUNNER_LABELS=travelmap-ci
+Environment=JIT_TOKEN_FILE=/etc/travelmap-runner/jit-token
+# Rootless Docker of the runner user, and what the persistent unit sets for jobs.
+Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=NO_COLOR=1
+Environment=PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64
+ExecStart=@RUNNER_KIT@/jit-runner.sh
+Restart=always
+RestartSec=15
+KillMode=control-group
+TimeoutStopSec=5min
+NoNewPrivileges=no
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

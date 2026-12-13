@@ -24,9 +24,9 @@ import {
 // handlers. tests/e2e/fake-preconditions.spec.ts runs the same cases against the e2e fakes (mockTripStore, mockBudget), so a
 // change here that the fakes do not follow, or a fake that drifts, fails one side.
 
-type Row = 'trip' | 'destination' | 'day' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
-interface Write { id: string; method: string; path: string; body?: unknown; row: Row; policy: 'required' | 'optional' | 'refused'; etag?: boolean; deletes?: boolean }
-interface Scenario { id: string; as: 'owner' | 'ownerWithEditor' | 'editor'; ifMatch: null | 'current' | 'weak' | 'stale' | 'malformed'; status: number; code?: string; written: boolean; version?: 'bumped' | 'same' }
+type Row = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+interface Write { id: string; method: string; path: string; body?: unknown; row: Row; policy: 'required' | 'optional' | 'honoured'; etag?: boolean; deletes?: boolean }
+interface Scenario { id: string; as: 'owner' | 'ownerWithEditor' | 'editor'; ifMatch: null | 'current' | 'weak' | 'stale' | 'malformed'; status: number; statusV2?: number; code?: string; written: boolean; version?: 'bumped' | 'same' }
 
 const contract = JSON.parse(readFileSync(resolve(__dirname, '../../../contracts/api-preconditions.json'), 'utf8')) as {
   writes: Write[];
@@ -46,10 +46,14 @@ afterAll(async () => {
 
 interface Answer { status: number; headers: Headers; body: Record<string, unknown> }
 
+/** BE-08: every case runs against the backend with API_STATUS_V2 off (the default) and on. */
+let statusV2 = false;
+
 async function send(method: string, path: string, sub: string, headers: Record<string, string> = {}, body?: unknown): Promise<Answer> {
   const h: Record<string, string> = { 'x-test-sub': sub, ...headers };
   if (body !== undefined) h['Content-Type'] = 'application/json';
-  const res = await app.request(`/api${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }, testEnv());
+  const env = testEnv(statusV2 ? { API_STATUS_V2: 'true' } : {});
+  const res = await app.request(`/api${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }, env);
   const text = await res.text();
   let parsed: Record<string, unknown> = {};
   try { parsed = JSON.parse(text) as Record<string, unknown>; } catch { parsed = { raw: text }; }
@@ -107,7 +111,7 @@ async function observe(row: Row, ids: Record<string, number>): Promise<Snapshot>
     for (const k of keys) delete copy[k];
     return copy;
   };
-  if (row === 'budget') return (await send('GET', `/trips/${ids.trip}/budget`, 'owner')).body;
+  if (row === 'budget') return (await send('GET', `/trips/${ids.trip}/budget`, 'owner')).body['data'] as Snapshot;
   if (row === 'expense') {
     const list = (await send('GET', `/trips/${ids.trip}/expenses`, 'owner')).body['data'] as Array<{ id: number }>;
     return (list.find((e) => e.id === ids.expense) as Snapshot | undefined) ?? null;
@@ -125,6 +129,11 @@ async function observe(row: Row, ids: Record<string, number>): Promise<Snapshot>
   if (row === 'transit') return strip(trip.transits.find((l) => l.id === ids.leg));
   const days = trip.destinations.flatMap((d) => d.days);
   if (row === 'day') return strip(days.find((d) => d.id === ids.day), 'activities');
+  if (row === 'dayOrder') {
+    // The order of the places of {day} and its own version (SV-04).
+    const day = days.find((d) => d.id === ids.day) as ({ order_version: number; activities: Array<{ id: number }> } | undefined);
+    return day ? { version: day.order_version, order: day.activities.map((a) => a.id) } : null;
+  }
   return strip(days.flatMap((d) => d.activities).find((a) => a.id === ids.act));
 }
 
@@ -139,28 +148,31 @@ describe('contracts/api-preconditions.json against the real handlers (QA-01)', (
     for (const w of contract.writes) expect(contract.policies[w.policy]?.length, w.id).toBeGreaterThan(0);
   });
 
-  for (const write of contract.writes) {
-    for (const s of contract.policies[write.policy]) {
-      it(`${write.id} (${write.policy}): ${s.id}`, async () => {
-        const ids = await fixture(s.as !== 'owner');
-        const before = await observe(write.row, ids);
-        expect(before, 'the fixture has the row').not.toBeNull();
-        const version = Number(before!['version'] ?? 1);
-        const res = await send(write.method, fill(write.path, ids), s.as === 'editor' ? 'editor' : 'owner', header(s.ifMatch, version), write.body === undefined ? undefined : fill(write.body, ids));
-        const after = await observe(write.row, ids);
+  for (const [phase, on] of [['API_STATUS_V2 off', false], ['API_STATUS_V2 on', true]] as const) {
+    for (const write of contract.writes) {
+      for (const s of contract.policies[write.policy]) {
+        it(`${phase}: ${write.id} (${write.policy}): ${s.id}`, async () => {
+          statusV2 = on;
+          const ids = await fixture(s.as !== 'owner');
+          const before = await observe(write.row, ids);
+          expect(before, 'the fixture has the row').not.toBeNull();
+          const version = Number(before!['version'] ?? 1);
+          const res = await send(write.method, fill(write.path, ids), s.as === 'editor' ? 'editor' : 'owner', header(s.ifMatch, version), write.body === undefined ? undefined : fill(write.body, ids));
+          const after = await observe(write.row, ids);
 
-        expect(res.status, JSON.stringify(res.body)).toBe(s.status);
-        if (s.code) expect(res.body['code']).toBe(s.code);
-        if (!s.written) expect(after, 'nothing written').toEqual(before);
-        else if (write.deletes) expect(after, 'deleted').toBeNull();
-        else expect(after, 'written').not.toEqual(before);
-        if (s.written && !write.deletes && s.version) {
-          expect(Number(after!['version'])).toBe(s.version === 'bumped' ? version + 1 : version);
-        }
-        const success = res.status >= 200 && res.status < 300;
-        if (write.etag && success) expect(res.headers.get('etag'), 'the new version as ETag').toBe(`"${String(after!['version'])}"`);
-        else expect(res.headers.get('etag'), 'no ETag').toBeNull();
-      });
+          expect(res.status, JSON.stringify(res.body)).toBe(on ? (s.statusV2 ?? s.status) : s.status);
+          if (s.code) expect(res.body['code']).toBe(s.code);
+          if (!s.written) expect(after, 'nothing written').toEqual(before);
+          else if (write.deletes) expect(after, 'deleted').toBeNull();
+          else expect(after, 'written').not.toEqual(before);
+          if (s.written && !write.deletes && s.version) {
+            expect(Number(after!['version'])).toBe(s.version === 'bumped' ? version + 1 : version);
+          }
+          const success = res.status >= 200 && res.status < 300;
+          if (write.etag && success) expect(res.headers.get('etag'), 'the new version as ETag').toBe(`"${String(after!['version'])}"`);
+          else expect(res.headers.get('etag'), 'no ETag').toBeNull();
+        });
+      }
     }
   }
 });

@@ -31,7 +31,7 @@ locals {
   primary_origins = local.production ? local.app_origins : concat(local.app_origins, var.local_dev_origins)
 
   # HOST-FE-01: further frontends, each an exact origin with its OWN base path (GitHub Pages serves
-  # under /PruebaMapJapan/, the self-hosted frontend at /): the two sites are registered side by
+  # under /tplan/, the self-hosted frontend at /): the two sites are registered side by
   # side while the owner moves from one to the other. var.extra_app_urls is validated: https,
   # exact host, optional /segment/ path, no wildcards.
   extra_apps = [for u in var.extra_app_urls : {
@@ -532,13 +532,17 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
   # KC-POL-01: true (default) = every realm role goes into the token, as today. false needs the dedicated
   # scope below (client-policies.tf); the API reads no role from the token (it checks aud, azp and the
   # profile claims), but Keycloak's Account REST API needs the account client's manage-account and view-profile roles (the profile page lists
-  # passkeys with it), so client-policies.tf maps exactly those two back; the realm_access claim and every other client role disappear.
+  # passkeys with it), so client-policies.tf maps exactly those two back (v1; v2 in account-roles-v2.tf keeps view-profile alone); the realm_access claim and every other client role disappear.
   full_scope_allowed = var.frontend_full_scope_allowed
 
   lifecycle {
     precondition {
       condition     = var.frontend_full_scope_allowed || var.frontend_dedicated_scope
       error_message = "frontend_full_scope_allowed = false needs frontend_dedicated_scope = true (the dedicated scope carries the audience claim the API checks)."
+    }
+    precondition {
+      condition     = var.frontend_account_roles == "v1" || (var.frontend_account_scope_v2 && var.frontend_dedicated_scope && !var.frontend_full_scope_allowed)
+      error_message = "frontend_account_roles = \"v2\" needs frontend_account_scope_v2 = true (the v2 scope exists), frontend_dedicated_scope = true (the default-scopes list it joins) and frontend_full_scope_allowed = false (with full scope on every role is in the token anyway)."
     }
     precondition {
       condition     = !local.production || (!can(regex(local.loopback_re, local.app_home_url)) && !anytrue([for o in local.all_origins : can(regex(local.loopback_re, o))]))

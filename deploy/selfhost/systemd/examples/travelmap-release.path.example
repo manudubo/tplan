@@ -1,0 +1,14 @@
+# EXAMPLE ONLY (audit 2026-12-12 OPS-01, OPS-03). Nothing in this repo installs it and no script enables it.
+# Steps, order and rollback: docs/security/ops-03-runners-efimeros.md. To use it: copy both
+# travelmap-release.* files without the ".example" suffix to /etc/systemd/system/, replace @USER@ and
+# @SELFHOST_DIR@, then `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-release.path`.
+# Fires when the deploy job of .github/workflows/release-images.yml drops a manifest into the spool.
+[Unit]
+Description=TravelMap release spool (a manifest from the release-images workflow)
+
+[Path]
+PathExistsGlob=/var/lib/travelmap-release/incoming/release-*.env
+Unit=travelmap-release.service
+
+[Install]
+WantedBy=multi-user.target

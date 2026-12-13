@@ -353,6 +353,9 @@ export const es: CatalogOf<typeof en> = {
   'ai.resume.label': 'Plan sin terminar',
   'ai.resume.route': 'La ruta de {name} sigue acá. Retomala, o empezá de nuevo con otro pedido.',
   'ai.resume.draft': 'El borrador de {name} sigue acá. Retomalo, o empezá de nuevo con otro pedido.',
+  // FP-09 (segunda parte): también se guardan las preguntas y las paradas que se estaban armando.
+  'ai.resume.questions': 'Tus respuestas a las preguntas del planificador siguen acá. Retomalas, o empezá de nuevo con otro pedido.',
+  'ai.resume.stops': 'Las paradas de {name} que ya se armaron ({done} de {total}) siguen acá. Retomalas, o empezá de nuevo con otro pedido.',
   'ai.resume.resume': 'Retomar',
   'ai.resume.startOver': 'Empezar de nuevo',
   'ai.review.tripName': 'Nombre del viaje',

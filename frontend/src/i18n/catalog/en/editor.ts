@@ -489,7 +489,10 @@ export const en = {
   'editor.creating.unconfirmed': 'The page was reloaded before we heard back, so we cannot tell whether "{name}" was created. Check your trips, or try again.',
   'editor.creating.back': 'Back to dashboard',
   // The destination chosen in the create dialog (audit 2026-12-12 REF-03): the trip exists, its first stop did not save.
-  'editor.creating.destFailed': 'Your trip is ready, but {city} was not added. Add it again under Add a destination.',
+  'firstStop.title': 'Your trip is ready, but {city} was not added.',
+  'firstStop.byHand': 'You can also add the stop under Add a destination.',
+  'firstStop.retry': 'Add {city}',
+  'firstStop.adding': 'Adding {city}…',
   'editor.pb.retry': 'Try again',
   'editor.pb.clear': 'Clear',
   'editor.pb.clearSearch': 'Clear search',
@@ -552,4 +555,13 @@ export const en = {
   'editor.reorder.loadFailed': 'Reorder mode could not load. Use More, then Move up or Move down.',
   // V4-07: the Undo bar text for a sorted day (the hints' and the suggestions' why text is area `hints`)
   'editor.undo.sorted': 'Places sorted by proximity',
+  // FP-01 / UX-12 (editor outbox, pages/trip-edit/outbox.ts): changes kept on this device until the server has them.
+  'editor.outbox.statusOffline': 'Offline · saved on this device',
+  'editor.outbox.offlineStored': { one: '{n} change is saved on this device and goes out by itself when you are back online, even if you close the tab.', other: '{n} changes are saved on this device and go out by themselves when you are back online, even if you close the tab.' },
+  'editor.outbox.storageOff': 'This browser does not let the editor keep changes on the device (private mode or storage turned off). Keep the tab open until you are back online.',
+  'editor.outbox.storageFull': 'This device has no room left to keep changes. Keep the tab open until you are back online, or free some space.',
+  'editor.outbox.waiting': { one: '{n} change waiting.', other: '{n} changes waiting.' },
+  'editor.outbox.conflictTitle': 'Someone else changed this in the meantime',
+  'editor.outbox.recovered': { one: 'Recovered {n} change made on this device before the page closed. Sending it now.', other: 'Recovered {n} changes made on this device before the page closed. Sending them now.' },
+  'editor.outbox.recoveredSent': 'The recovered changes reached the server.',
 } as const satisfies Record<string, CatalogValue>;

@@ -32,6 +32,11 @@ export interface Env {
   DB_DRIVER?: string;
   /** Planner agent spike (src/agent/): "true" or "1" turns it on. Off by default; no route uses it yet. */
   AI_AGENT_ENABLED?: string;
+  /**
+   * BE-08 points 4, 6, 7 and 8 (http/status-v2.ts, docs/api/status-codes-transition.md): "true" or "1" answers the new
+   * HTTP statuses. Off by default; the owner turns it on after the frontend that accepts both is deployed.
+   */
+  API_STATUS_V2?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"
@@ -76,7 +81,7 @@ export interface Env {
    */
   ALLOWED_ORIGINS?: string;
   /**
-   * Path the frontend is served under, "/" or e.g. "/PruebaMapJapan/" (default: config/deploy-defaults.json
+   * Path the frontend is served under, "/" or e.g. "/tplan/" (default: config/deploy-defaults.json
    * appBasePath). Only used to link the recover page from e-mails: the self-hosted frontend lives at "/".
    */
   APP_BASE_PATH?: string;

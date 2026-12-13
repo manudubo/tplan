@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
-const base = process.argv[2] ?? 'http://localhost:4173/PruebaMapJapan/';
+const base = process.argv[2] ?? 'http://localhost:4173/tplan/';
 // Signed-out (settled) pages. What needs a session or an open dialog is covered by the Playwright specs
 // with mocked sign-in that the same CI job runs (registration-ui-a11y, editor-a11y, idp-theme-render).
 const pages = ['index.html', 'tokyo.html', 'kyoto.html', 'tokyo2.html', 'dashboard.html', 'profile.html', 'trip.html', 'trip.html?tripId=1', 'trip-edit.html', 'trip-edit.html?new=1', 'recover.html', 'recover.html?email=ana%40example.com'];

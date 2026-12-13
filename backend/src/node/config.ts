@@ -39,7 +39,7 @@ export const SERVER_ENV_CONTRACT = [
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
   'RECOVERY_ALERT_THRESHOLD', 'RECOVERY_ALERT_WINDOW_MIN', 'RECOVERY_PASSKEY_POLICY',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
-  'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN', 'OTP_TOKEN_HEADER',
+  'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN', 'OTP_TOKEN_HEADER', 'API_STATUS_V2',
   // Node server only
   'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS', 'PG_STATEMENT_TIMEOUT_MS', 'PG_LOCK_TIMEOUT_MS',
   'PG_IDLE_IN_TRANSACTION_TIMEOUT_MS',
@@ -272,7 +272,7 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
   // Where the frontend lives (links in e-mails). Empty = the default of config/deploy-defaults.json.
   const appBasePath = trimmed(raw, 'APP_BASE_PATH');
   if (appBasePath !== '' && !isAppBasePath(appBasePath)) {
-    problems.push(`APP_BASE_PATH must be "/" or a path that starts and ends with "/" like /PruebaMapJapan/ (got "${appBasePath}")`);
+    problems.push(`APP_BASE_PATH must be "/" or a path that starts and ends with "/" like /tplan/ (got "${appBasePath}")`);
   }
 
   // Log threshold for the app's structured logger.

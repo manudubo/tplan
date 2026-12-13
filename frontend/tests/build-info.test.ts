@@ -53,7 +53,7 @@ describe('service worker and version.json', () => {
   function dispatch(url: string) {
     const listeners: Record<string, (e: unknown) => void> = {};
     vm.runInNewContext(SRC, {
-      self: { addEventListener: (t: string, fn: (e: unknown) => void) => void (listeners[t] = fn), skipWaiting() {}, clients: { claim() {} }, location: { href: 'https://x.test/PruebaMapJapan/sw.js' } },
+      self: { addEventListener: (t: string, fn: (e: unknown) => void) => void (listeners[t] = fn), skipWaiting() {}, clients: { claim() {} }, location: { href: 'https://x.test/tplan/sw.js' } },
       caches: { open: async () => ({ put: async () => undefined }), match: async () => undefined, keys: async () => [], delete: async () => true },
       fetch: vi.fn(async () => ({ ok: true, type: 'basic', clone: () => ({}) })),
       console,
@@ -66,12 +66,12 @@ describe('service worker and version.json', () => {
   }
 
   it('leaves version.json to the network, on Pages and on the self-hosted root', () => {
-    expect(dispatch('https://x.test/PruebaMapJapan/version.json')).not.toHaveBeenCalled();
+    expect(dispatch('https://x.test/tplan/version.json')).not.toHaveBeenCalled();
     expect(dispatch('https://x.test/version.json')).not.toHaveBeenCalled();
   });
 
   it('still answers an ordinary asset', () => {
-    expect(dispatch('https://x.test/PruebaMapJapan/assets/app.js')).toHaveBeenCalledTimes(1);
+    expect(dispatch('https://x.test/tplan/assets/app.js')).toHaveBeenCalledTimes(1);
   });
 });
 

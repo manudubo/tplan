@@ -25,7 +25,7 @@ import { KEYBOARD_INIT, setKeyboard, layoutQuiet, frames, MIN_TARGET } from './f
 test.use({ storageState: { cookies: [], origins: [] } });
 
 type Pos = 'closed' | 'half' | 'full';
-interface MapWindow extends Window { currentMap?: { getZoom(): number; getCenter(): { lat: number; lng: number }; whenReady(f: () => void): void } }
+interface MapWindow { currentMap?: { getZoom(): number; getCenter(): { lat: number; lng: number }; whenReady(f: () => void): void } }
 
 const BOOT = 15_000;
 
@@ -56,8 +56,8 @@ const handle = (page: Page): Locator => page.locator('#te-sheet-handle');
 const pos = (page: Page): Promise<string | undefined> => sheet(page).evaluate((e) => (e as HTMLElement).dataset['pos']);
 const expectPos = (page: Page, p: Pos): Promise<void> => expect(sheet(page)).toHaveAttribute('data-pos', p);
 const boxOf = async (loc: Locator) => (await loc.boundingBox())!;
-const zoom = (page: Page): Promise<number> => page.evaluate(() => (window as MapWindow).currentMap!.getZoom());
-const centre = (page: Page): Promise<{ lat: number; lng: number }> => page.evaluate(() => { const c = (window as MapWindow).currentMap!.getCenter(); return { lat: c.lat, lng: c.lng }; });
+const zoom = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as MapWindow).currentMap!.getZoom());
+const centre = (page: Page): Promise<{ lat: number; lng: number }> => page.evaluate(() => { const c = (window as unknown as MapWindow).currentMap!.getCenter(); return { lat: c.lat, lng: c.lng }; });
 const scrollY = (page: Page): Promise<number> => page.evaluate(() => window.scrollY);
 const settledMap = (page: Page) => expect(page.locator('#map .leaflet-map-pane.leaflet-zoom-anim')).toHaveCount(0);
 

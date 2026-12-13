@@ -273,7 +273,7 @@ expect_has "  and is only a dry run" "Dry run" "$out"
 expect_eq "tfvars: remember_me defaults to false" false "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["remember_me"]).lower())' "$tfvars")"
 expect_eq "tfvars: no session lifetimes unless set in .env" 0 "$(grep -c sso_session "$tfvars")"
 expect_eq "tfvars: app_origins and base path come from config/deploy-defaults.json" \
-  "https://manudubo.github.io /PruebaMapJapan/" \
+  "https://manudubo.github.io /tplan/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"])' "$tfvars")"
 
 apply_stubbed REMEMBER_ME=true SSO_SESSION_IDLE_REMEMBER_ME=720h SSO_SESSION_MAX_REMEMBER_ME=2160h SSO_SESSION_IDLE_TIMEOUT=1h
@@ -301,6 +301,40 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
   "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
 expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
 expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
+
+# MASTER-MFA-01 (A3): second factor for the admin console, cloned flow plus one pointer, both off by default.
+apply_stubbed
+expect_eq "tfvars: the master MFA flow is off and the pointer stays on v1 by default" "False v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true
+expect_eq "MASTER_MFA_FLOW_ENABLED=true plans (clone created, pointer unchanged)" 0 "$rc"
+expect_eq "  tfvars: clone on, pointer v1" "True v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "MASTER_BROWSER_FLOW_VERSION=v2 with the clone plans" 0 "$rc"
+expect_eq "  tfvars: pointer v2" v2 \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_MFA_FLOW_ENABLED=true
+expect_eq "keycloak-apply.sh: the MFA flow without MASTER_PASSKEYS_ENABLED is refused" 1 "$rc"
+expect_has "  and says why" "MASTER_MFA_FLOW_ENABLED=true needs MASTER_PASSKEYS_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "keycloak-apply.sh: pointer v2 without the clone is refused" 1 "$rc"
+expect_has "  and says to create the clone first" "MASTER_BROWSER_FLOW_VERSION=v2 needs MASTER_MFA_FLOW_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=yes
+expect_eq "keycloak-apply.sh: MASTER_MFA_FLOW_ENABLED=yes refused" 1 "$rc"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v3
+expect_eq "keycloak-apply.sh: MASTER_BROWSER_FLOW_VERSION=v3 refused" 1 "$rc"
+envex_mfa="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: MASTER_MFA_FLOW_ENABLED=false and MASTER_BROWSER_FLOW_VERSION=v1 are written out" 2 \
+  "$(grep -cE '^(MASTER_MFA_FLOW_ENABLED=false|MASTER_BROWSER_FLOW_VERSION=v1)$' <<<"$envex_mfa")"
+mfa_tf="$(cat "$HERE/../../../terraform/keycloak/master-mfa.tf")"
+expect_has "master-mfa.tf: the clone is named -v2 (practice: clone, edit, repoint)" 'alias       = "master-browser-passkey-v2"' "$mfa_tf"
+expect_has "master-mfa.tf: the OTP form is REQUIRED" 'authenticator     = "auth-otp-form"' "$mfa_tf"
+case "$mfa_tf" in *'alias       = "master-browser-passkey"'*) t_fail "master-mfa.tf: the v1 flow is not redefined there" ;; *) t_ok "master-mfa.tf: the v1 flow is not redefined there" ;; esac
+expect_has "master-passkeys.tf: the binding reads the one pointer" "browser_flow = local.master_active_browser_flow" \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+expect_has "master-passkeys.tf: v1 keeps its alias" 'alias       = "master-browser-passkey"' \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
 
 expect_eq "tfvars: Keycloak's delete_credential action is switched off by default (the backend deletes passkeys)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["delete_credential_action_enabled"]).lower())' "$tfvars")"
@@ -644,7 +678,7 @@ printf '{"pagesOrigin":"","appBasePath":"/x/"}' > "$WORK/empty.json"
 expect_has "an empty value fails" 'non-empty string "pagesOrigin"' "$(frontend DEPLOY_DEFAULTS_FILE="$WORK/empty.json")"
 printf '[1]' > "$WORK/arr.json"
 expect_has "a non-object JSON fails" "not valid JSON" "$(frontend DEPLOY_DEFAULTS_FILE="$WORK/arr.json")"
-if grep -n 'manudubo.github.io\|PruebaMapJapan' "$SCRIPTS/lib/common.sh" | grep -v '^[0-9]*:\s*#' | grep -q .; then
+if grep -n 'manudubo.github.io\|tplan' "$SCRIPTS/lib/common.sh" | grep -v '^[0-9]*:\s*#' | grep -q .; then
   t_fail "common.sh hard-codes no frontend origin/path"
 else
   t_ok "common.sh hard-codes no frontend origin/path"
@@ -1118,12 +1152,15 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
     )
   }
   # A3: the proxy also publishes the tailnet-only admin listener, on 127.0.0.1 too.
+  # OPS-03: the stock Caddy image is whatever the compose default says (tag, or tag@sha256 once pinned).
+  # shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
+  caddy_default="$(sed -n 's/^  image: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
     "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json FRONTEND_MODE=selfhost)"
   expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
   expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -1199,9 +1236,9 @@ SELF=https://legion-server.tailad4a36.ts.net
 PAGES=https://manudubo.github.io
 SELFHOST_ROOT="$(cd "$HERE/.." && pwd)"
 expect_eq "FRONTEND_MODE defaults to pages: nothing about the frontend changes" \
-  "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy" "$(fe)"
+  "pages|$PAGES|/tplan|||$PAGES||local-proxy" "$(fe)"
 expect_eq "selfhost: the server is primary at /, the old Pages site stays registered and CORS-allowed" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
 fe_child() { # same as fe, but the config is loaded twice: once here, once in a child that inherits the exports
   (
     for kv in "$@"; do export "${kv?}"; done
@@ -1214,7 +1251,7 @@ fe_child() { # same as fe, but the config is loaded twice: once here, once in a 
   ) 2>&1
 }
 expect_eq "a child script that inherits the derived values still keeps the old Pages site (update.sh -> keycloak-apply.sh)" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
 fe_twice() { # same as fe, but load_config runs twice in the same shell
   (
     for kv in "$@"; do export "${kv?}"; done
@@ -1227,7 +1264,7 @@ fe_twice() { # same as fe, but load_config runs twice in the same shell
   ) 2>&1
 }
 expect_eq "the same twice in one shell is idempotent" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
 expect_eq "selfhost + FRONTEND_PAGES_ALSO=false: only the server" \
   "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false)"
 expect_eq "selfhost with FRONTEND_ORIGIN already the server: no duplicate extra" \
@@ -1236,10 +1273,10 @@ expect_eq "selfhost uses a custom old Pages site from FRONTEND_ORIGIN / FRONTEND
   "selfhost|$SELF||https://u.github.io/site/|https://u.github.io/site/|$SELF,https://u.github.io|/|local-proxy" \
   "$(fe FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://u.github.io FRONTEND_BASE_PATH=/site)"
 expect_eq "pages + FRONTEND_ORIGIN_EXTRA registers the server before the switch (served at /)" \
-  "pages|$PAGES|/PruebaMapJapan|$SELF/||$PAGES,$SELF||local-proxy" "$(fe FRONTEND_ORIGIN_EXTRA=$SELF)"
+  "pages|$PAGES|/tplan|$SELF/||$PAGES,$SELF||local-proxy" "$(fe FRONTEND_ORIGIN_EXTRA=$SELF)"
 expect_eq "extras: commas or spaces, paths kept, duplicates and the primary dropped, CORS origins listed once" \
-  "pages|$PAGES|/PruebaMapJapan|$SELF/ https://b.example.org/app/||$PAGES,$SELF,https://b.example.org||local-proxy" \
-  "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF, https://b.example.org/app/ $SELF/ $PAGES/PruebaMapJapan/")"
+  "pages|$PAGES|/tplan|$SELF/ https://b.example.org/app/||$PAGES,$SELF,https://b.example.org||local-proxy" \
+  "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF, https://b.example.org/app/ $SELF/ $PAGES/tplan/")"
 expect_eq "an explicit ALLOWED_ORIGINS still wins" "https://only.example.org" \
   "$(fe FRONTEND_MODE=selfhost ALLOWED_ORIGINS=https://only.example.org | cut -d'|' -f6)"
 for bad in 'https://*.example.org' 'https://*' 'http://box.example.org' 'https://Box.example.org' 'https://box.example.org/app' \
@@ -1253,7 +1290,7 @@ expect_has "FRONTEND_MODE must be pages or selfhost" "FRONTEND_MODE must be page
 expect_has "FRONTEND_PAGES_ALSO must be true or false" "FRONTEND_PAGES_ALSO must be true or false" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=yes)"
 expect_has "selfhost needs single-host (one origin)" "FRONTEND_MODE=selfhost needs HOST_MODE=single-host" \
   "$(fe FRONTEND_MODE=selfhost HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
-expect_eq "subdomains + pages is untouched" "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy,cloudflared" \
+expect_eq "subdomains + pages is untouched" "pages|$PAGES|/tplan|||$PAGES||local-proxy,cloudflared" \
   "$(fe HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
 
 # Keycloak registration: the realm gets both sites, each with its own base path.
@@ -1261,14 +1298,14 @@ plan_json keycloak_realm.japan_trip=update
 apply_stubbed FRONTEND_MODE=selfhost
 expect_eq "keycloak-apply.sh in selfhost mode plans" 0 "$rc"
 expect_eq "tfvars: the server is primary at / and Pages is an extra with its own base path" \
-  "$SELF /|$PAGES/PruebaMapJapan/" \
+  "$SELF /|$PAGES/tplan/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
 apply_stubbed FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false
 expect_eq "tfvars: FRONTEND_PAGES_ALSO=false leaves no extra" "[]" \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["extra_app_urls"])' "$tfvars")"
 apply_stubbed FRONTEND_ORIGIN_EXTRA="$SELF https://b.example.org/app/"
 expect_eq "tfvars: pages mode + FRONTEND_ORIGIN_EXTRA keeps Pages primary and lists the extras" \
-  "$PAGES /PruebaMapJapan/|$SELF/,https://b.example.org/app/" \
+  "$PAGES /tplan/|$SELF/,https://b.example.org/app/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
 apply_stubbed
 expect_eq "tfvars: default has no extra frontends (today's realm)" "[]" \
@@ -1842,7 +1879,7 @@ expect_has "  the local proxy fails too" "local proxy /api/health/ready: 503" "$
 smoke_fails "a missing CSP on the Pages" no_csp "CSP missing"
 smoke_fails "unsafe-inline in script-src" csp_inline "CSP unsafe-inline"
 smoke_fails "no HSTS on the API" no_api_hsts "public API is missing: Strict-Transport-Security"
-smoke_fails "no HSTS on the Pages" no_pages_hsts "Pages (http://127.0.0.1:$SP/PruebaMapJapan) sends no Strict-Transport-Security"
+smoke_fails "no HSTS on the Pages" no_pages_hsts "Pages (http://127.0.0.1:$SP/tplan) sends no Strict-Transport-Security"
 smoke_fails "a wildcard CORS answer" cors_wildcard "CORS preflight from https://evil.example got Access-Control-Allow-Origin '*'"
 expect_has "  also for the real origin (must be exact)" "CORS preflight from http://127.0.0.1:$SP: Access-Control-Allow-Origin '*'" "$out"
 smoke_fails "step 6 with a wrong password" none "step 6: sign-in as the smoke user did not reach the app" SMOKE_PASSWORD=Wr0ng-Passw0rd-XYZ
@@ -1872,7 +1909,7 @@ expect_has "smoke: unknown argument is refused" "unknown argument" "$("$SCRIPTS/
 # FRONTEND_MODE=selfhost: the same checks against a fake that plays the kit's own frontend at the root
 # of the API/Keycloak origin, with the old Pages site registered as an extra frontend.
 SF="$WORK/smokefe"; mkdir -p "$SF"; : > "$SF/flags"; rm -f "$SF/port"
-FAKE_SELFHOST=1 FAKE_EXTRA_URLS="https://old.example.org/PruebaMapJapan/" python3 -I "$HERE/smoke-fake-server.py" "$SF/port" "$SF/flags" "$REPO" &
+FAKE_SELFHOST=1 FAKE_EXTRA_URLS="https://old.example.org/tplan/" python3 -I "$HERE/smoke-fake-server.py" "$SF/port" "$SF/flags" "$REPO" &
 smoke_fe_srv=$!
 trap 'kill "$smoke_srv" "$smoke_fe_srv" 2>/dev/null; rm -rf "$WORK"' EXIT
 for _ in $(seq 50); do [ -s "$SF/port" ] && break; sleep 0.1; done
@@ -1882,7 +1919,7 @@ smoke_fe() { # FLAGS... -- [VAR=value...]
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SF/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost \
-    FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan PROXY_PORT="$SFP" SMOKE_TIMEOUT=5 \
+    FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/tplan PROXY_PORT="$SFP" SMOKE_TIMEOUT=5 \
     SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 }
 smoke_fe_fails() { # name flag expected-text [VAR=value...]
@@ -1895,7 +1932,7 @@ smoke_fe_fails() { # name flag expected-text [VAR=value...]
 smoke_fe --
 expect_eq "smoke (selfhost): healthy stack passes (exit 0)" 0 "$rc"
 expect_has "  the login redirect check uses the same-origin pages" "login page served for 5 of 5 redirect pages: dashboard.html profile.html index.html trip.html trip-edit.html" "$out"
-expect_has "  the old Pages site is accepted too, with its own base path" "login also accepted from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html" "$out"
+expect_has "  the old Pages site is accepted too, with its own base path" "login also accepted from the extra frontend https://old.example.org/tplan/dashboard.html" "$out"
 expect_has "  frontend headers are checked as the frontend's" "Frontend: Strict-Transport-Security present" "$out"
 expect_has "  nosniff is required, not just noted" "Frontend: X-Content-Type-Options nosniff" "$out"
 expect_has "  home page, hashed bundle, sw.js, manifest, trip-edit.html and 404 are checked" "Frontend (self-hosted): home page, hashed bundle (/assets/index-abc123.js), sw.js, manifest, trip-edit.html and 404 behave" "$out"
@@ -1913,13 +1950,13 @@ smoke_fe_fails "an SPA fallback (unknown paths answer 200)" spa_fallback "an unk
 smoke_fe_fails "no clickjacking protection" no_frame_ancestors "without CSP frame-ancestors 'none'"
 smoke_fe_fails "no nosniff" no_nosniff "Frontend (http://127.0.0.1:$SFP) sends no X-Content-Type-Options: nosniff"
 smoke_fe_fails "no page CSP" no_csp "Frontend: "
-smoke_fe_fails "the old Pages site missing from Keycloak" missing_extra "login from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html would fail"
+smoke_fe_fails "the old Pages site missing from Keycloak" missing_extra "login from the extra frontend https://old.example.org/tplan/dashboard.html would fail"
 smoke_fe_fails "the old Pages site missing from CORS" no_extra_cors "CORS preflight from the other frontend https://old.example.org"
 smoke_fe_fails "no HSTS on the frontend" no_pages_hsts "Frontend (http://127.0.0.1:$SFP) sends no Strict-Transport-Security"
 smoke_fe_fails "a redirect page missing in Keycloak" missing_page=trip-edit.html "login from trip-edit.html would fail"
 # --public-only: the mode comes from the environment, no .env needed.
 : > "$SF/flags"
-out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan \
+out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/tplan \
   SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
 expect_eq "smoke --public-only (selfhost) passes" 0 "$rc"
 expect_has "  and checks the self-hosted frontend" "Frontend (self-hosted):" "$out"
@@ -2178,6 +2215,7 @@ bh() { # AGE_HOURS|none REMOTE [max] -> report text; sets rc
     # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
     . "$SCRIPTS/lib/checks.sh"
     export BACKUP_RCLONE_REMOTE="$remote"
+    export BACKUP_AGE_RECIPIENTS_FILE="${BH_RCP-$WORK/recipients.txt}"
     backup_health_report "$dir" ${3:+"$3"}
   ) 2>&1 )"; rc=$?
 }
@@ -2200,6 +2238,50 @@ bh 37 "gdrive:tm" 48
 expect_has "backup health: a 48 h limit accepts 37 h" "[ OK ] last backup" "$out"
 bh none "gdrive:tm"
 expect_has "backup health: no backup at all warns with the commands" "[WARN] no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install" "$out"
+# OPS-02: status.sh says whether backups are encrypted, with the same checks backup.sh makes.
+bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file with an age1 key is OK" "[ OK ] backups encrypted with age" "$out"
+BH_RCP="" bh 3 "gdrive:tm"
+expect_has "backup health: empty BACKUP_AGE_RECIPIENTS_FILE warns that backups are not encrypted" "[WARN] backups are NOT encrypted (BACKUP_AGE_RECIPIENTS_FILE is empty)" "$out"
+expect_has "  with the runbook" "docs/security/backups-cifrados.md" "$out"
+expect_eq "  and it is only a warning (exit 0)" 0 "$rc"
+BH_RCP="$WORK/missing.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a missing recipients file warns that no backup will be made" "is not a readable file: backup.sh makes NO backup" "$out"
+printf 'AGE-SECRET-KEY-1NOTAREALKEY\n' > "$WORK/bh-private.txt"
+BH_RCP="$WORK/bh-private.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a private key in the recipients file warns" "holds an age PRIVATE key" "$out"
+expect_not_has "  and never prints the key" "NOTAREALKEY" "$out"
+printf 'not a key\n' > "$WORK/bh-nokey.txt"
+BH_RCP="$WORK/bh-nokey.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file without age1 warns" "holds no age public key" "$out"
+# A3: the admin section describes the tailnet-only listener, not the old header gate on the public name.
+admin_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_not_has "SELF-HOSTING.md no longer sends anyone to the console on the public URL" "https://<PUBLIC_HOST>/auth/admin/" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer offers the master account console on the public URL" "https://<PUBLIC_HOST>/auth/realms/master/account" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer describes a header-gated route on the public name" "header-gated one of option A" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailnet console URL" "https://<PUBLIC_HOST>:9443/auth/admin/" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailscale serve command for the listener" "sudo tailscale serve --bg --https=9443 http://127.0.0.1:28082" "$admin_doc"
+expect_has "SELF-HOSTING.md sets the master Frontend URL" "attributes.frontendUrl=https://<PUBLIC_HOST>:9443/auth" "$admin_doc"
+expect_has "SELF-HOSTING.md points to the master MFA runbook" "docs/security/mfa-master-realm.md" "$admin_doc"
+if [ -f "$HERE/../../../docs/security/mfa-master-realm.md" ]; then t_ok "docs/security/mfa-master-realm.md exists"; else t_fail "docs/security/mfa-master-realm.md exists"; fi
+mfa_doc="$(cat "$HERE/../../../docs/security/mfa-master-realm.md" 2>/dev/null)"
+for want in MASTER_MFA_FLOW_ENABLED MASTER_BROWSER_FLOW_VERSION master-browser-passkey-v2 "kcadm.sh update realms/master -s browserFlow=master-browser-passkey" "https://<PUBLIC_HOST>:9443/auth/admin/"; do
+  expect_has "mfa-master-realm.md mentions $want" "$want" "$mfa_doc"
+done
+# OPS-02 / M3: the setting is documented where an operator looks for it.
+envex="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: BACKUP_AGE_RECIPIENTS_FILE is written out, empty by default (plaintext, local only)" 1 \
+  "$(grep -c '^BACKUP_AGE_RECIPIENTS_FILE=$' <<<"$envex")"
+expect_has ".env.example: gives the recommended recipients path" "/etc/travelmap/backup-recipients.txt" "$envex"
+expect_has ".env.example: documents BACKUP_OFFSITE_KEEP" "# BACKUP_OFFSITE_KEEP=14" "$envex"
+expect_not_has ".env.example: no longer says the off-site copy is not rotated" "does NOT rotate the off-site copy" "$envex"
+expect_has "root .env.example points to the self-hosting settings" "BACKUP_AGE_RECIPIENTS_FILE" "$(cat "$HERE/../../../.env.example")"
+selfhost_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_has "SELF-HOSTING.md documents BACKUP_AGE_RECIPIENTS_FILE" "BACKUP_AGE_RECIPIENTS_FILE=/etc/travelmap/backup-recipients.txt" "$selfhost_doc"
+expect_has "SELF-HOSTING.md links the encrypted backups runbook" "docs/security/backups-cifrados.md" "$selfhost_doc"
+expect_has "SELF-HOSTING.md restores with --identity" "--identity -" "$selfhost_doc"
+expect_not_has "SELF-HOSTING.md no longer says the off-site copy is not rotated" "is **not** rotated by this script" "$selfhost_doc"
+expect_not_has "compose no longer says the ledger is never in a backup" "never rotated, never in a backup" "$(cat "$HERE/../docker-compose.prod.yml")"
 # shellcheck disable=SC2016  # the literal $BACKUP_DIR is the text status.sh must contain
 expect_has "status.sh uses backup_health_report" 'backup_health_report "$BACKUP_DIR"' "$(cat "$SCRIPTS/status.sh")"
 
@@ -2258,6 +2340,185 @@ for f in "$HERE"/../systemd/examples/travelmap-healthcheck.*.example; do
 done
 expect_has "healthcheck example service runs the script" "scripts/healthcheck-ping.sh" "$(cat "$HERE/../systemd/examples/travelmap-healthcheck.service.example")"
 if grep -rnE 'hc-ping\.com/[0-9a-f-]{20,}' "$HERE/../.." "$HERE/../../../docs" >/dev/null 2>&1; then t_fail "no real monitor URL committed"; else t_ok "no real monitor URL committed"; fi
+
+# --- OPS-03: third-party images pinned by digest (scripts/pin-image-digests.sh) ----------------------------
+PIN="$SCRIPTS/pin-image-digests.sh"
+out="$("$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: every third-party image of the kit is pinned or listed in image-digests.pending" 0 "$rc"
+expect_has "  and says how many are pending" "every third-party image" "$out"
+PIN_N=0
+pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
+  PIN_N=$((PIN_N + 1)); PD="$WORK/pin$PIN_N"
+  mkdir -p "$PD/tests" "$PD/backend" "$PD/frontend" "$PD/keycloak"
+  for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile image-digests.pending; do
+    cp "$HERE/../$f" "$PD/$f"
+  done
+}
+pin_fixture
+expect_has "pin --list: finds the Caddy default of the production compose" "docker-compose.prod.yml:" "$(PIN_ROOT="$PD" "$PIN" --list | grep 'caddy:')"
+expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
+expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
+printf '  redis:\n    image: docker.io/library/redis:7-alpine\n' >> "$PD/tests/compose.test.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a new image referenced by tag only fails" 1 "$rc"
+expect_has "  naming the image and the file" "docker.io/library/redis:7-alpine (tests/compose.test.yml:" "$out"
+printf 'FROM public.ecr.aws/docker/library/alpine:3.22 AS extra\nFROM extra\n' >> "$PD/backend/Dockerfile"
+expect_has "pin --check: a literal FROM by tag only fails too" "alpine:3.22 (backend/Dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"
+pin_fixture
+printf 'example.org/gone/image:1\n' >> "$PD/image-digests.pending"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a stale line in image-digests.pending fails" 1 "$rc"
+expect_has "  and names it" "stale line in image-digests.pending: example.org/gone/image:1" "$out"
+pin_fixture
+cat > "$WORK/fake-resolve" <<'EOF'
+#!/usr/bin/env bash
+# Fake resolver: a stable sha256 per reference, no network.
+printf 'sha256:%s\n' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"
+EOF
+chmod +x "$WORK/fake-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: resolves and pins every tag-only image" 0 "$rc"
+caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpine | sha256sum | cut -d' ' -f1)"
+expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
+expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
+expect_eq "  image-digests.pending keeps only its comments" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$PD/image-digests.pending")"
+expect_eq "  every listed reference now carries a digest" 0 "$(PIN_ROOT="$PD" "$PIN" --list | cut -f2 | grep -cv '@sha256:[0-9a-f]\{64\}$')"
+expect_eq "  the compose files are still valid YAML with the same services" "ok" "$(python3 -I - "$PD" "$HERE/.." <<'PY'
+import sys, yaml
+a, b = sys.argv[1], sys.argv[2]
+for f in ("docker-compose.prod.yml", "docker-compose.frontend.yml", "tests/compose.test.yml"):
+    x, y = yaml.safe_load(open(f"{a}/{f}")), yaml.safe_load(open(f"{b}/{f}"))
+    assert sorted(x["services"]) == sorted(y["services"]), f
+print("ok")
+PY
+)"
+changed="$(for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done | grep '^>' || true)"
+expect_eq "  the diff touches only image references" 0 "$(printf '%s\n' "$changed" | grep -v '^$' | grep -cv '@sha256:')"
+before="$(cat "$PD/docker-compose.prod.yml")"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write >/dev/null 2>&1
+expect_eq "pin --write twice: the second run changes nothing (no double digest)" "$before" "$(cat "$PD/docker-compose.prod.yml")"
+cat > "$WORK/fake-resolve2" <<'EOF'
+#!/usr/bin/env bash
+printf 'sha256:%064d\n' 7
+EOF
+chmod +x "$WORK/fake-resolve2"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve2" "$PIN" --refresh >/dev/null 2>&1
+expect_has "pin --refresh: re-resolves a pinned tag and replaces its digest" "postgres:16-alpine@sha256:$(printf '%064d' 7)}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_eq "  without leaving the old digest behind" 0 "$(grep -c 'postgres:16-alpine@sha256:[0-9a-f]*@' "$PD/docker-compose.prod.yml")"
+pin_fixture
+cat > "$WORK/bad-resolve" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in *keycloak*) echo "unauthorized" ;; *) printf 'sha256:%064d\n' 1 ;; esac
+EOF
+chmod +x "$WORK/bad-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/bad-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: a reference that does not resolve to a digest fails" 1 "$rc"
+expect_eq "  and nothing is written (all or nothing)" "" "$(diff "$HERE/../docker-compose.prod.yml" "$PD/docker-compose.prod.yml")"
+
+# --- OPS-01/OPS-03: releases built on GitHub, deployed here by digest (deploy-release.sh) ------------------
+FBA="$SCRIPTS/frontend-build-args.sh"
+out="$(env -i PATH="$PATH" "$FBA")"
+expect_has "frontend-build-args: compose defaults from an empty environment" "VITE_FEATURE_TODAY=true" "$out"
+# shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
+expect_has "  the base image is the compose default too" "CADDY_IMAGE=$(sed -n 's/^        CADDY_IMAGE: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.frontend.yml")" "$out"
+expect_eq "  the commit is not a setting (APP_COMMIT left out)" 0 "$(printf '%s\n' "$out" | grep -c '^APP_COMMIT=')"
+expect_has "frontend-build-args: a setting of this server changes the arg" "VITE_FEATURE_TODAY=false" "$(env -i PATH="$PATH" FEATURE_TODAY=false "$FBA")"
+expect_has "  an empty setting falls back to the default (like :- in compose)" "VITE_FEATURE_TODAY=true" "$(env -i PATH="$PATH" FEATURE_TODAY= "$FBA")"
+
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  base_env; sed -i 's/^APP_DB_PASSWORD=$/APP_DB_PASSWORD=test-only/' "$WORK/.env"
+  rel_images="$(
+    d0="$(printf '%063d' 0)"
+    export FRONTEND_MODE=selfhost BACKEND_IMAGE="ghcr.io/o/travelmap-backend@sha256:${d0}1" \
+      BACKEND_TOOLS_IMAGE="ghcr.io/o/travelmap-backend-tools@sha256:${d0}2" \
+      KEYCLOAK_IMAGE="ghcr.io/o/travelmap-keycloak@sha256:${d0}3" PROXY_IMAGE="ghcr.io/o/travelmap-proxy@sha256:${d0}4"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+    COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}tools" compose config --format json | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["services"]
+print(" ".join(s[k]["image"].split("@sha256:")[1][-1] + ":" + k if k in s else "missing:" + k for k in ("backend", "migrate", "keycloak", "proxy")))'
+  )"
+  expect_eq "compose: BACKEND_IMAGE, BACKEND_TOOLS_IMAGE, KEYCLOAK_IMAGE and PROXY_IMAGE replace the local builds" "1:backend 2:migrate 3:keycloak 4:proxy" "$rel_images"
+else
+  printf 'skip release image compose check (no docker compose CLI)\n'
+fi
+
+DR="$SCRIPTS/deploy-release.sh"
+HEAD_SHA="$(git -C "$HERE/../../.." rev-parse HEAD)"
+PARENT_SHA="$(git -C "$HERE/../../.." rev-parse HEAD~1)"
+mkdir -p "$WORK/rel"
+manifest() { # <file> <commit> [extra line] -> a well-formed manifest for prefix ghcr.io/owner/travelmap-
+  {
+    printf 'RELEASE_COMMIT=%s\n' "$2"
+    printf 'BACKEND_IMAGE=ghcr.io/owner/travelmap-backend@sha256:%064d\n' 1
+    printf 'BACKEND_TOOLS_IMAGE=ghcr.io/owner/travelmap-backend-tools@sha256:%064d\n' 2
+    printf 'KEYCLOAK_IMAGE=ghcr.io/owner/travelmap-keycloak@sha256:%064d\n' 3
+    printf 'PROXY_IMAGE=ghcr.io/owner/travelmap-proxy@sha256:%064d\n' 4
+    printf 'FRONTEND_BUILD_ARGS=%s\n' "$(env -i PATH="$PATH" "$FBA" | paste -sd ';' -)"
+    [ -z "${3:-}" ] || printf '%s\n' "$3"
+  } > "$1"
+}
+dr() { out="$(env RELEASE_MAIN_REF="${RMR:-HEAD}" RELEASE_STATE_DIR="$WORK/rel/state" RELEASE_SPOOL_DIR="$WORK/rel/spool" "$@" 2>&1)"; rc=$?; }
+base_env
+manifest "$WORK/rel/ok.env" "$HEAD_SHA"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release: off (exit 1) while RELEASE_IMAGE_PREFIX is not set" 1 "$rc"
+expect_has "  and says so" "RELEASE_IMAGE_PREFIX is not set" "$out"
+printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate: a manifest of main, pinned by digest, at the checkout commit passes" 0 "$rc"
+expect_has "  and says what it checked" "pinned by digest" "$out"
+dr_bad() { # <label> <expected message> <manifest file>
+  dr "$DR" --validate "$3"
+  expect_eq "deploy-release --validate refuses $1" 1 "$rc"
+  expect_has "  ($1)" "$2" "$out"
+}
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=ghcr.io/owner/travelmap-backend:latest|" "$WORK/rel/m.env"
+dr_bad "an image by tag" "is not ghcr.io/owner/travelmap-backend@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^KEYCLOAK_IMAGE=ghcr.io/owner/|KEYCLOAK_IMAGE=ghcr.io/evil/|" "$WORK/rel/m.env"
+dr_bad "an image of another namespace" "is not ghcr.io/owner/travelmap-keycloak@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'EXTRA_HOOK=x'
+dr_bad "an unknown key" "unknown key EXTRA_HOOK" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" "RELEASE_COMMIT=$HEAD_SHA"
+dr_bad "a key given twice" "RELEASE_COMMIT given twice" "$WORK/rel/m.env"
+# shellcheck disable=SC2016  # the literal $(...) is the point: the manifest is data, never run
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'PROXY_IMAGE=$(touch /tmp/pwned)'
+dr_bad "a line with shell syntax (it is never sourced)" "unexpected line" "$WORK/rel/m.env"
+ln -sf "$WORK/rel/ok.env" "$WORK/rel/link.env"
+dr_bad "a symlink" "missing or a symlink" "$WORK/rel/link.env"
+manifest "$WORK/rel/m.env" "$(printf '%040d' 9)"
+dr_bad "a commit this checkout does not have" "is not in this checkout" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$PARENT_SHA"
+dr_bad "an older commit (no silent downgrade)" "use --rollback" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"
+RMR="$PARENT_SHA" dr "$DR" --validate "$WORK/rel/m.env"
+expect_eq "deploy-release --validate refuses a commit that is not on main" 1 "$rc"
+expect_has "  (not on main)" "is not on $PARENT_SHA" "$out"
+printf 'FRONTEND_MODE=selfhost\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): same frontend settings as this .env passes" 0 "$rc"
+printf 'FEATURE_TODAY=false\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): a frontend built with other settings is refused" 1 "$rc"
+expect_has "  naming the setting" "VITE_FEATURE_TODAY=false" "$out"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+mkdir -p "$WORK/rel/spool"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: nothing waiting is not an error" 0 "$rc"
+expect_has "  and says so" "No release waiting" "$out"
+manifest "$WORK/rel/spool/release-$PARENT_SHA.env" "$PARENT_SHA"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: a refused manifest fails the unit" 1 "$rc"
+expect_eq "  and is kept in state/failed, out of the spool" "1 0" "$(find "$WORK/rel/state/failed" -name 'release-*.env' | wc -l | tr -d ' ') $(find "$WORK/rel/spool" -name 'release-*.env' | wc -l | tr -d ' ')"
+dr "$DR" --rollback
+expect_eq "deploy-release --rollback without a previous release fails" 1 "$rc"
+expect_has "  and says so" "no previous release recorded" "$out"
+for f in travelmap-release.path travelmap-release.service; do
+  expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
+done
+expect_has "the release service runs as the deploy user, from the spool" "ExecStart=@SELFHOST_DIR@/scripts/deploy-release.sh --spool" "$(cat "$HERE/../systemd/examples/travelmap-release.service.example")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

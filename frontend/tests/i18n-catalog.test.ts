@@ -48,6 +48,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'site.brand', // the product name
   'nav.brand', // the product name
   'landing.countdown.minutes', // "min" is the same abbreviation
+  'demoTrip.pageTitle', // only the city, a dash and the trip name, both already in the page's language
   'editor.tabs.plan', // "Plan" is the same word
   'editor.count.hotels', // "{n} hotel" (singular form)
   'editor.place.hotel',

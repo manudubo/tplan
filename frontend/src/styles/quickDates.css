@@ -16,3 +16,12 @@
 .qd-time-error { margin: 4px 0 0; }
 /* A typed time is a text field: 16 px keeps iOS from zooming the page into it. */
 input.te-time-typed, .te-act input.te-act-time.te-time-typed { font-size: var(--jp-text-md); font-variant-numeric: tabular-nums; }
+
+/* UX-03, the create dialog at 390 px (compact layout, dateShortcuts.ts with a panel). Five buttons of different widths in a
+   wrapping flex row broke into a ragged second line ("2 semanas" and "Elegir fechas" under three others). Now the four lengths
+   are four equal columns of one row, all one height (a label too long for its column, at 320 px, wraps centred inside its
+   button), and "Pick dates", a different kind of control (it opens the fields), starts its own row. The same at every width:
+   in the 520 px card the five do not fit one row in Spanish without wrapping "2 semanas" either. */
+.qd--compact .qd-lengths { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qd--compact .qd-lengths .qd-chip { min-width: 0; padding: 0 6px; white-space: normal; text-align: center; line-height: 1.2; }
+.qd--compact .qd-lengths .qd-pick { grid-column: 1 / -1; justify-self: start; padding: 0 12px; }

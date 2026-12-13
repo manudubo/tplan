@@ -1,5 +1,9 @@
 # Spike Svelte 5: la vista de perfil
 
+> **Código borrado (2026-12-12).** Siguiendo la recomendación de este informe (quedarse con el kit propio), la carpeta
+> `spikes/svelte-profile/` se borró en un commit aparte. Este documento queda como registro de la medición y la
+> decisión. Para recuperar el spike, revertí ese commit (`git log -- spikes/svelte-profile` lo encuentra).
+
 Fecha: 2026-12-12. Rama `wip/ola6-v`. Origen: auditoría 2026-12-12, anexo 02 (sección C, decisión de stack; REF-01 y
 REF-02) y anexo 04 (evaluación de frameworks, alrededor de la línea 736). Los dos anexos recomiendan cosas distintas:
 el 02 propone adoptar Svelte 5 por vistas (estrangulador) y el 04 propone quedarse con TypeScript y el kit propio. Este

@@ -15,7 +15,7 @@ test.describe('Access', () => {
     await page.waitForURL(/\/protocol\/openid-connect\/auth\?/);
     const redirectUri = new URL(new URL(page.url()).searchParams.get('redirect_uri')!);
     // trip-edit.html is itself a registered redirect page now (LOGIN_REDIRECT_PAGES, terraform redirect_pages).
-    expect(redirectUri.pathname).toBe('/PruebaMapJapan/trip-edit.html');
+    expect(redirectUri.pathname).toBe('/tplan/trip-edit.html');
     expect(redirectUri.search, 'redirect_uri must not carry a query string').toBe('');
   });
 

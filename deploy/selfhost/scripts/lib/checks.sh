@@ -152,7 +152,7 @@ mail_status_report() {
 
 # Backup health for status.sh (RESILIENCE-02). Prints [ OK ] / [WARN] lines with the exact remedy command.
 #   backup_health_report <backup dir> [max age in hours, default BACKUP_MAX_AGE_H or 36]
-# Reads BACKUP_RCLONE_REMOTE from the environment. Warnings only: a missing off-site copy or an old backup is
+# Reads BACKUP_RCLONE_REMOTE and BACKUP_AGE_RECIPIENTS_FILE from the environment. Warnings only: a missing off-site copy or an old backup is
 # something to fix today, not a reason to fail the whole status. Never prints the remote's value, only whether it is set.
 backup_health_report() {
   local dir="$1" max_h="${2:-${BACKUP_MAX_AGE_H:-36}}" latest age_h
@@ -172,5 +172,19 @@ backup_health_report() {
     warn "no off-site backup (BACKUP_RCLONE_REMOTE is empty): every backup lives on this one server, so a dead disk loses the data AND the backups. Fix: rclone config   then set BACKUP_RCLONE_REMOTE=<remote>:travelmap-backups in .env   then ./scripts/backup.sh   (docs/SELF-HOSTING.md 'Backups and restore')"
   else
     ok "off-site copy configured (BACKUP_RCLONE_REMOTE is set; backup.sh copies every backup there before rotating)"
+  fi
+  # OPS-02: the same checks backup.sh makes before writing anything, so a broken setting shows here before the
+  # nightly run fails. Prints the file's path (public keys only), never its content.
+  local rcp="${BACKUP_AGE_RECIPIENTS_FILE:-}"
+  if [ -z "$rcp" ]; then
+    warn "backups are NOT encrypted (BACKUP_AGE_RECIPIENTS_FILE is empty): each one holds a plaintext copy of .env and the personal data, and backup.sh refuses to copy it off-site. Fix: docs/security/backups-cifrados.md steps 1 and 2, then ./scripts/backup.sh --dry-run"
+  elif [ ! -f "$rcp" ] || [ ! -r "$rcp" ]; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp is not a readable file: backup.sh makes NO backup until it is. Fix: docs/security/backups-cifrados.md step 2, then ./scripts/backup.sh --dry-run"
+  elif grep -q 'AGE-SECRET-KEY-' "$rcp"; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp holds an age PRIVATE key: backup.sh makes NO backup, and the key must not be on this server. Fix: delete the file, keep the private key offline, put only the public key (age1...) in a new file"
+  elif ! grep -qE '^[[:space:]]*(age1[0-9a-z]+|ssh-(ed25519|rsa) )' "$rcp"; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp holds no age public key (a line starting with age1...): backup.sh makes NO backup until it does"
+  else
+    ok "backups encrypted with age (BACKUP_AGE_RECIPIENTS_FILE holds a public key)"
   fi
 }

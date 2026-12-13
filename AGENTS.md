@@ -33,7 +33,7 @@ with an AI assistant (bring-your-own key). A multi-page PWA (Vite, TypeScript, n
 Node with Postgres. The Japan 2026 pages (`frontend/tokyo.html` and the other city pages) are the original demo and
 still ship; their data lives in `frontend/src/data/itinerary.ts`, not where user trips live.
 Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOSTING.md`); GitHub Pages at
-`/PruebaMapJapan/` is the fallback for the frontend.
+`/tplan/` is the fallback for the frontend.
 
 ## Repo map
 | Path | What |
@@ -49,7 +49,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/src/routes/` | Hono routes under `/api` |
 | `backend/src/db/schema.ts` | Drizzle schema, the source of truth; migrations in `backend/src/db/migrations/` |
 | `backend/src/validation/` | zod schemas; the planner's JSON Schema is generated from them |
-| `backend/src/agent/` | Planner agent spike (read and propose tools, spotlighting, evals), off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
+| `backend/src/agent/` | Planner agent (read and propose tools, spotlighting, provider adapters, accepting proposals, evals), route `backend/src/routes/agent.ts`, off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
 | `backend/src/http/problem.ts` | RFC 9457 errors (`application/problem+json`) |
 | `backend/src/openapi/` | OpenAPI registry and generator; output in `docs/api/openapi.json` |
 | `tools/mcp-tplan/` | Read-only local MCP server spike (stdio, no SDK, localhost API only); not deployed; `docs/design/mcp-oauth-keycloak.md` |
@@ -74,6 +74,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/` | `npm run openapi` | Regenerate `docs/api/openapi.json` (a test fails when it is stale) |
 | `backend/` | `npm run gen:ai-plan-schema` | Regenerate the planner JSON Schema (a test fails when it is stale) |
 | `tests/` | `npx playwright test` | E2E against the preview on :5173 |
+| root | `node_modules/.bin/tsc -p tests` | Typecheck the E2E specs and fixtures (Playwright does not; CI runs it in the `e2e` job) |
 | root | `bash deploy/selfhost/tests/scripts.test.sh` | Tests of the self-hosting scripts |
 | root | `node --test tools/mcp-tplan/server.test.mjs` | Tests of the local MCP server |
 
@@ -84,7 +85,7 @@ commit is small and says why (Conventional Commits, Spanish or English like `git
 ## Local ports
 | Service | URL |
 |---|---|
-| Frontend (dev and preview) | http://localhost:5173/PruebaMapJapan/ |
+| Frontend (dev and preview) | http://localhost:5173/tplan/ |
 | Backend API | http://localhost:8787/api |
 | Keycloak (dev, `npm run dev`) | http://localhost:8080 |
 | Keycloak (real-stack E2E, `scripts/ci/local-real-stack.sh`) | http://localhost:8280 |
@@ -94,9 +95,9 @@ Strict mode, `noUnusedLocals`, `noUnusedParameters`; `tsc` only type-checks (Vit
 
 ## Deployment
 - Self-hosted: `deploy/selfhost/scripts/deploy.sh` on the owner's server. The deployed commit shows in `status.sh` and `/version.json`.
-- CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`).
+- CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`). With the repo variable `MAIN_BUILD_ON_GITHUB=true`, `main` also builds on GitHub and the host only deploys images by digest (`docs/security/ops-03-runners-efimeros.md`, off until the owner flips it).
 - Repository agents (PR reviewer, deps updater): `.github/workflows/agent-*.yml`, off until the owner sets their variables (`docs/design/agentes-repo.md`).
-- The default base path stays `/PruebaMapJapan/` (`frontend/build/basePath.ts`) until the repo rename; `VITE_BASE=/` only for the self-hosted frontend.
+- The default base path is `/tplan/` (`frontend/build/basePath.ts`), the GitHub Pages path of the renamed repo; `VITE_BASE=/` only for the self-hosted frontend.
 - Node 22 or newer (`engines` in `frontend/package.json`).
 
 ## External services without keys

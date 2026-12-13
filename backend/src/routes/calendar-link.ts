@@ -12,6 +12,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 import { parseId } from '../validation/ids';
 import { problem } from '../http/problem';
+import { setLocation } from './idempotency';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -83,6 +84,8 @@ calendarLinkRoute.post('/calendar', writeLimit, async (c) => {
   const tripId = await ownedTrip(c);
   if (tripId instanceof Response) return tripId;
   const { link, created } = await enableCalendarFeed(c.get('db'), tripId);
+  // BE-08 point 5: the link of a trip is one resource, read and turned off at this same path.
+  if (created) setLocation(c, 'trips', tripId, 'calendar');
   return reply(c, link, created ? 201 : 200);
 });
 

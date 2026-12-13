@@ -159,7 +159,7 @@ apply_realm() {
 
 # --- backend + frontend ------------------------------------------------------
 start_app() {
-  if http_ok "http://127.0.0.1:${API_PORT}/api/health" && http_ok "http://localhost:5173/PruebaMapJapan/dashboard.html"; then
+  if http_ok "http://127.0.0.1:${API_PORT}/api/health" && http_ok "http://localhost:5173/tplan/dashboard.html"; then
     say "backend and frontend up"; return
   fi
   kill_group "$KC_WORK/backend.pid"; kill_group "$KC_WORK/preview.pid"
@@ -183,7 +183,7 @@ write_run_env() {
 print_usage() {
   cat <<EOF
 
-Real stack is up:  Keycloak $KC_URL  |  backend http://localhost:${API_PORT}  |  frontend http://localhost:5173/PruebaMapJapan/
+Real stack is up:  Keycloak $KC_URL  |  backend http://localhost:${API_PORT}  |  frontend http://localhost:5173/tplan/
 Run the real-stack specs (Chromium) from tests/:
 
   cd $REPO/tests
@@ -223,7 +223,7 @@ cmd_status() {
   echo "postgres   $(s pg_ready)   127.0.0.1:${PG_PORT}"
   echo "mail sink  $(s http_ok "http://127.0.0.1:${MAIL_HTTP_PORT}/api/v1/messages")   :${MAIL_HTTP_PORT}"
   echo "backend    $(s http_ok "http://127.0.0.1:${API_PORT}/api/health")   :${API_PORT}"
-  echo "frontend   $(s http_ok "http://localhost:5173/PruebaMapJapan/dashboard.html")   :5173"
+  echo "frontend   $(s http_ok "http://localhost:5173/tplan/dashboard.html")   :5173"
 }
 
 cmd_env() {

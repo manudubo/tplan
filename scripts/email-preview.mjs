@@ -110,7 +110,7 @@ export async function renderBackend({ out }) {
       index.push({ name, lang, subject: m.subject });
     }
     const at = new Date('2026-10-15T14:03:12Z'); // fixed so output is reproducible
-    const recoverUrl = 'https://manudubo.github.io/PruebaMapJapan/recover.html';
+    const recoverUrl = 'https://manudubo.github.io/tplan/recover.html';
     for (const [name, input] of [
       ['security-notice-change', { kind: 'change', network: '203.0.x.x', device: 'Firefox (Linux)', sessions: 'ended' }],
       ['security-notice-recovery', { kind: 'recovery', sessions: 'not_applicable' }],

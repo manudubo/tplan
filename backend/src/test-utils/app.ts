@@ -16,6 +16,8 @@ import { isProblemPath, problemViolations } from './problem';
 export interface CallResult {
   status: number;
   body: Record<string, unknown>;
+  /** The response headers (ETag of a versioned write, Retry-After, ...). */
+  headers: Headers;
 }
 
 export async function call(
@@ -57,7 +59,7 @@ export async function call(
     const wrong = problemViolations(res.status, res.headers, parsed);
     if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
   }
-  return { status: res.status, body: parsed };
+  return { status: res.status, body: parsed, headers: res.headers };
 }
 
 /** Every row of every app table — compare before/after to prove "no write". */

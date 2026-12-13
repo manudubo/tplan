@@ -55,6 +55,7 @@ export const en = {
   'createDest.pickFromList': 'Choose the place from the list, so the trip can show it on the map.',
   'createDest.name': 'Trip name',
   'createDest.autoName': '{city}, {month}',
+  'createPopular.title': 'Popular in {city}',
 
   // Trip cards and list states (pages/tripCards.ts)
   'cards.public': 'Public',

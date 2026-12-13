@@ -56,7 +56,14 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
   const section = el('section', 'page-card te-creating');
   section.id = 'te-creating';
   section.setAttribute('aria-labelledby', 'te-creating-title');
-  host.prepend(section);
+  // The page's one h1 is the trip's name in the editor bar (trip-edit.html, painted from the typed values): the card goes
+  // under that bar and titles itself with an h2, so the outline reads "Lisbon" > "We couldn't create the trip" (UX-02).
+  const place = (): void => {
+    const bar = host.querySelector(':scope > .te-bar');
+    if (bar) bar.after(section);
+    else host.prepend(section);
+  };
+  place();
 
   /** `waitSec`: the server's Retry-After of a rate limit; Try again stays held, counting down, until then (UX-02). */
   const draw = (state: 'working' | 'failed', message = '', waitSec: number | null = null): void => {
@@ -69,9 +76,9 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
       return;
     }
     section.className = 'page-card te-creating';
-    if (section.parentElement !== host) host.prepend(section);
+    if (section.parentElement !== host) place();
     if (state === 'failed') h.onFailed?.();
-    const title = el('h1', undefined, state === 'working' ? t('editor.creating.title') : t('editor.creating.failedTitle'));
+    const title = el('h2', undefined, state === 'working' ? t('editor.creating.title') : t('editor.creating.failedTitle'));
     title.id = 'te-creating-title';
     title.tabIndex = -1;
     const summary = el('p', 'te-creating-summary');

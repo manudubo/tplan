@@ -486,7 +486,10 @@ export const es: CatalogOf<typeof en> = {
   'editor.creating.unconfirmed': 'La página se recargó antes de recibir respuesta, así que no sabemos si "{name}" se creó. Revisá tus viajes, o intentá de nuevo.',
   'editor.creating.back': 'Volver al panel',
   // El destino elegido en el diálogo de creación (auditoría 2026-12-12 REF-03): el viaje existe, su primera parada no se guardó.
-  'editor.creating.destFailed': 'Tu viaje está listo, pero {city} no se agregó. Agregalo de nuevo en Agregar un destino.',
+  'firstStop.title': 'Tu viaje está listo, pero {city} no se agregó.',
+  'firstStop.byHand': 'También podés agregar la parada en Agregar un destino.',
+  'firstStop.retry': 'Agregar {city}',
+  'firstStop.adding': 'Agregando {city}…',
   'editor.pb.retry': 'Reintentar',
   'editor.pb.clear': 'Borrar',
   'editor.pb.clearSearch': 'Borrar la búsqueda',
@@ -548,4 +551,13 @@ export const es: CatalogOf<typeof en> = {
   'editor.reorder.loadFailed': 'No se pudo cargar el modo reordenar. Usá Más y después Subir o Bajar.',
   // V4-07: el texto de la barra Deshacer de un día ordenado (el texto de las pistas y del por qué es el área `hints`)
   'editor.undo.sorted': 'Lugares ordenados por cercanía',
+  // FP-01 / UX-12 (outbox del editor, pages/trip-edit/outbox.ts): cambios guardados en este dispositivo hasta que el servidor los tenga.
+  'editor.outbox.statusOffline': 'Sin conexión · guardado en este dispositivo',
+  'editor.outbox.offlineStored': { one: '{n} cambio está guardado en este dispositivo y se envía solo cuando vuelvas a tener conexión, aunque cierres la pestaña.', other: '{n} cambios están guardados en este dispositivo y se envían solos cuando vuelvas a tener conexión, aunque cierres la pestaña.' },
+  'editor.outbox.storageOff': 'Este navegador no deja que el editor guarde cambios en el dispositivo (modo privado o almacenamiento apagado). Dejá la pestaña abierta hasta que vuelvas a tener conexión.',
+  'editor.outbox.storageFull': 'Este dispositivo no tiene espacio para guardar cambios. Dejá la pestaña abierta hasta que vuelvas a tener conexión, o liberá espacio.',
+  'editor.outbox.waiting': { one: '{n} cambio esperando.', other: '{n} cambios esperando.' },
+  'editor.outbox.conflictTitle': 'Alguien más cambió esto mientras tanto',
+  'editor.outbox.recovered': { one: 'Recuperamos {n} cambio hecho en este dispositivo antes de que se cerrara la página. Se está enviando.', other: 'Recuperamos {n} cambios hechos en este dispositivo antes de que se cerrara la página. Se están enviando.' },
+  'editor.outbox.recoveredSent': 'Los cambios recuperados ya llegaron al servidor.',
 };

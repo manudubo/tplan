@@ -24,7 +24,7 @@ const ADMIN_PW =
 const PW = `Aa1!${crypto.randomBytes(12).toString('base64url')}`;
 const AUTH =
   `${KC}/realms/${REALM}/protocol/openid-connect/auth?client_id=japan-trip-frontend` +
-  '&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2FPruebaMapJapan%2Fdashboard.html&response_type=code&scope=openid' +
+  '&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2Ftplan%2Fdashboard.html&response_type=code&scope=openid' +
   '&ui_locales=en&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256';
 
 const tok = await (

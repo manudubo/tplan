@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
  *   - the backend at E2E_API_URL with REQUIRE_VERIFIED_EMAIL=true, KEYCLOAK_RECOVERY_* and an SMTP
  *     sink pointing at the same Mailpit (scripts/ci/registration-stack.sh);
  *   - the frontend built with VITE_API_URL=<E2E_API_URL>/api and VITE_KEYCLOAK_URL=<KEYCLOAK_URL>
- *     and served by `vite preview` on http://localhost:5173/PruebaMapJapan/ (the registered redirect).
+ *     and served by `vite preview` on http://localhost:5173/tplan/ (the registered redirect).
  * Runs when E2E_API_URL answers; fixme otherwise. CI_BACKEND=1 makes every precondition required.
  */
 
@@ -73,7 +73,7 @@ async function signUp(page: Page, email: string): Promise<void> {
   await page.locator('input[name="email"]').fill(email);
   await page.locator('#kc-register-form [type="submit"]').click();
   await page.locator('#registerWebAuthn').click();
-  await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+  await page.waitForURL(/\/tplan\/dashboard\.html/);
 }
 
 const verifyScreen = (page: Page) => ({
@@ -89,11 +89,11 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
   test.beforeEach(async ({ request, browserName }) => {
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
     const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
-    const app = await probe(request, 'http://localhost:5173/PruebaMapJapan/dashboard.html');
+    const app = await probe(request, 'http://localhost:5173/tplan/dashboard.html');
     const up = !!health?.ok() && !!app?.ok();
     test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend (E2E_API_URL) and the built frontend on :5173 (scripts/ci/registration-stack.sh)');
     expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
-    expect(app?.ok(), `frontend preview: ${probeReport('http://localhost:5173/PruebaMapJapan/dashboard.html')}`).toBe(true);
+    expect(app?.ok(), `frontend preview: ${probeReport('http://localhost:5173/tplan/dashboard.html')}`).toBe(true);
     expect(await app!.text(), 'frontend must be built with the Keycloak URL (Sign up is hidden otherwise)').toContain('data-signup');
   });
 
@@ -223,7 +223,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       const link = page.locator('#jp-passkey-recovery a, a#jp-passkey-recovery').first();
       await expect(link).toBeVisible();
       await link.click();
-      await page.waitForURL(/\/PruebaMapJapan\/recover\.html/);
+      await page.waitForURL(/\/tplan\/recover\.html/);
       await expect(page.getByLabel('Email address')).toHaveValue(email);
 
       await page.getByRole('button', { name: 'Send code' }).click();
@@ -245,7 +245,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       await page.locator('#kc-select-credential-form button:not(:has-text("Passkey"))').click();
       await page.locator('input[name="password"]').fill(newPassword);
       await page.locator('#kc-login, [type="submit"]').first().click();
-      await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+      await page.waitForURL(/\/tplan\/dashboard\.html/);
       await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
       expect(visited.filter((u) => /required-action|webauthn-register/i.test(u))).toEqual([]);
       await expect(page.getByRole('heading', { name: 'Verify your email' })).toHaveCount(0);
