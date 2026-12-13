@@ -124,7 +124,7 @@ describe('asking', () => {
   });
 
   it('a refused key says so and keeps the request typed', async () => {
-    const d = deps({ run: vi.fn(async () => { throw new ApiError(502, 'ai_provider_error', 'x', [], null, null, 'auth'); }) });
+    const d = deps({ run: vi.fn(async () => { throw new ApiError(502, 'ai_provider_error', 'x', [], null, null, null, 'auth'); }) });
     await ask(d, 'Keep this');
     expect($('#agent-run-error').textContent).toMatch(/did not accept the key/);
     expect($<HTMLTextAreaElement>('#agent-request').value).toBe('Keep this');
