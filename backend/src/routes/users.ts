@@ -18,6 +18,8 @@ import {
   deleteKeycloakCredential,
   KeycloakAdminError,
   listKeycloakCredentials,
+  listKeycloakPasskeys,
+  type KeycloakPasskey,
   PASSKEY_CREDENTIAL_TYPE,
   recoveryClientConfig,
 } from '../auth/keycloak-admin';
@@ -50,7 +52,9 @@ usersRoute.use('*', authMiddleware, dbMiddleware);
 // `email_verified` and to finish sign-up); everything else here is gated.
 usersRoute.use('/me/trips', requireVerifiedEmail);
 // Removing a passkey is a security action on a verified address (an unverified, possibly squatted, account has recovery).
-usersRoute.use('/me/passkeys/*', requireVerifiedEmail);
+// Only the removal: `/me/passkeys/*` would also match the list, GET /me/passkeys, which stays open like the Account REST
+// read it replaces (IDP-03 v2).
+usersRoute.use('/me/passkeys/:credentialId', requireVerifiedEmail);
 
 /**
  * An account is "new" for its first week. The app user row is provisioned on
@@ -217,6 +221,52 @@ usersRoute.delete(
     return c.json(response, state === 'deleted' ? 200 : 202);
   },
 );
+
+/**
+ * IDP-03 v2: is GET /me/passkeys served? "true" or "1" in PASSKEYS_FROM_BACKEND; anything else (the default) is off.
+ */
+export function passkeysFromBackend(env: { PASSKEYS_FROM_BACKEND?: string | undefined } | undefined): boolean {
+  const v = env?.PASSKEYS_FROM_BACKEND?.trim().toLowerCase();
+  return v === 'true' || v === '1';
+}
+
+/**
+ * GET /api/users/me/passkeys  (IDP-03 v2, docs/security/api-audience-and-scopes.md)
+ *
+ * The caller's passkeys, read by the service account from Keycloak's admin API, so the SPA can list them without
+ * manage-account in its own token. Only id, type, label and registration time (ms) leave the server; never the public
+ * key, the credential data or anything of another credential type.
+ *
+ *   404 not_found         PASSKEYS_FROM_BACKEND is off (the same 404 as an unknown route): the SPA reads the Account
+ *                         REST API as before. Turn it on before the v2 account roles of the SPA token.
+ *   503 try_again_later   this server cannot reach Keycloak (not configured, down): the SPA shows its list error
+ *   200 [{ id, type, userLabel, createdDate }]
+ *
+ * Open to accounts whose address is not verified yet, like the profile page that shows the list.
+ */
+usersRoute.get('/me/passkeys', rateLimit(POLICIES.passkeyListPerIp, POLICIES.passkeyListPerUser), async (c) => {
+  if (!passkeysFromBackend(c.env)) return problem(c, 404, 'not_found', { error: 'Not found' });
+  c.header('Cache-Control', 'no-store');
+  if (!recoveryClientConfig(c.env)) {
+    log.error('passkey_list.not_configured', { request_id: c.get('requestId') });
+    return problem(c, 503, 'try_again_later');
+  }
+  const token = c.get('user');
+  const { user } = await provisionUser(c);
+  if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+  if (user.deletion_state) return accountDeletingResponse(c);
+  try {
+    const passkeys = await listKeycloakPasskeys(c.env, token.sub);
+    const response: ApiResponse<KeycloakPasskey[]> = { success: true, data: passkeys };
+    return c.json(response);
+  } catch (err) {
+    if (err instanceof KeycloakAdminError) {
+      log.warn('passkey_list.failed', { request_id: c.get('requestId'), kind: err.kind });
+      return problem(c, 503, 'try_again_later');
+    }
+    throw err;
+  }
+});
 
 const CREDENTIAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

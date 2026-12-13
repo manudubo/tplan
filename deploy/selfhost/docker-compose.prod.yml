@@ -168,6 +168,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_REQUESTS: ${LOG_REQUESTS:-false}
       API_STATUS_V2: ${API_STATUS_V2:-false}
+      PASSKEYS_FROM_BACKEND: ${PASSKEYS_FROM_BACKEND:-false}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       NODE_OPTIONS: --max-old-space-size=192

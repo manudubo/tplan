@@ -175,6 +175,14 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   { method: 'get', path: '/api/users/me/trips', summary: 'The trips the user owns.', tag: ACCOUNT },
   {
+    method: 'get',
+    path: '/api/users/me/passkeys',
+    summary: 'The passkeys of the account: id, type, label and registration time. 404 while PASSKEYS_FROM_BACKEND is off.',
+    tag: ACCOUNT,
+    anyEmail: true,
+    problems: { 404: ['not_found'], 503: ['try_again_later'] },
+  },
+  {
     method: 'delete',
     path: '/api/users/me/passkeys/{credentialId}',
     summary: 'Remove one passkey; never the last one of an account without a password.',
