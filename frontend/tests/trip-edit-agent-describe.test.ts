@@ -75,8 +75,8 @@ describe('checkAsk (before anything leaves the device)', () => {
 
 describe('runFailure', () => {
   it.each([
-    [new ApiError(502, 'ai_provider_error', 'x', [], null, null, 'auth'), 'The provider did not accept the key. Check that it is a Gemini key.', false],
-    [new ApiError(502, 'ai_provider_error', 'x', [], null, null, 'rate_limit'), 'Your key reached its limit at the provider. Try again later.', false],
+    [new ApiError(502, 'ai_provider_error', 'x', [], null, null, null, 'auth'), 'The provider did not accept the key. Check that it is a Gemini key.', false],
+    [new ApiError(502, 'ai_provider_error', 'x', [], null, null, null, 'rate_limit'), 'Your key reached its limit at the provider. Try again later.', false],
     [new ApiError(502, 'ai_provider_error'), 'The provider failed or refused the request. Try again or pick another provider.', false],
     [new ApiError(504, 'ai_provider_timeout'), 'The provider did not answer in time. Try a shorter request.', false],
     [new ApiError(429, 'agent_daily_limit'), 'You reached today\'s limit of AI requests. Try again tomorrow.', false],

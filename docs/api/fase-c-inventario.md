@@ -57,6 +57,7 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `frontend/src/api/statusCompat.ts` | sólo el status nuevo, o borrar |
 | `frontend/src/api/client.ts` | comentario |
 | `frontend/src/modules/deleteTripDialog.ts` | sólo 412 |
+| `frontend/src/pages/trip-edit/agent/describe.ts` | sólo el status nuevo |
 | `frontend/src/pages/trip-edit/saveQueue.ts` | sólo el status nuevo |
 | `frontend/src/pages/trip-edit/views/budgetView.ts` | sin el 409 de `stale_trip` |
 | `frontend/tests/api-status-v2.test.ts` | sólo los casos nuevos |
