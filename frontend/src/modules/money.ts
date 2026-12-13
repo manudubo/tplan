@@ -151,9 +151,9 @@ export function formatAmountInput(minor: Money, currency: string, locale: string
 const NOT_OFFERED = new Set(['XDR', 'XSU', 'CUC', 'HRK', 'SLL', 'ZWL']);
 
 /**
- * Currencies to pick from, by display name. `locale` is the language of the names: the app's UI is English, so
- * callers pass 'en' to keep every option label in one language ("USD - US Dollar", never a Spanish name inside
- * an English page).
+ * Currencies to pick from, by display name. `locale` is the language of the names: callers pass the page's language
+ * (`locale()` from i18n), so every option label reads in one language ("USD - US Dollar" on an English page,
+ * "USD - dólar estadounidense" on a Spanish one).
  */
 export function listCurrencies(locale = 'en'): { code: string; name: string }[] {
   const names = new Intl.DisplayNames([locale], { type: 'currency' });
