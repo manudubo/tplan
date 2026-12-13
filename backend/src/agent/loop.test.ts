@@ -4,6 +4,7 @@ import { DEFAULT_CAPS, renderToolResult, runPlannerAgent } from './loop';
 import { scriptedProvider } from './provider';
 import { ModelTurn } from './schemas';
 import { DATAMARK } from './spotlight';
+import { TRIP_QUOTAS } from '../db/queries/trip-quotas';
 import { AGENT_TOOLS, toolSpecs } from './tools';
 import { staticTripReader, type RawTripForAgent } from './trip-view';
 
@@ -42,6 +43,40 @@ function trip(): RawTripForAgent {
 }
 
 const call = (id: string, name: string, args: unknown = {}) => ({ id, name, arguments: args });
+
+const HUGE = { maxToolResultChars: 50_000_000, maxContextChars: 100_000_000 };
+
+/** `stops` stops, `days` days spread over them (the first stop takes the rest), `places` places all on day 100000. */
+function tripAtQuota(stops: number, days: number, places: number): RawTripForAgent {
+  const perStop = Math.floor(days / stops);
+  let dayId = 100_000;
+  return {
+    id: 7,
+    name: 'Big',
+    start_date: null,
+    end_date: null,
+    destinations: Array.from({ length: stops }, (_, s) => ({
+      id: 1_000 + s,
+      city_name: `City ${s}`,
+      country: 'Japan',
+      start_date: null,
+      end_date: null,
+      hotel: null,
+      days: Array.from({ length: s === 0 ? days - perStop * (stops - 1) : perStop }, () => {
+        const id = dayId++;
+        return {
+          id,
+          date: '2026-04-01',
+          label: null,
+          activities:
+            id === 100_000
+              ? Array.from({ length: places }, (_, a) => ({ id: 1_000_000 + a, name: `P${a}`, time: null, notes: null, maps_url: null, is_optional: false, version: 1 }))
+              : [],
+        };
+      }),
+    })),
+  };
+}
 
 describe('runPlannerAgent: flag and access', () => {
   it('refuses to run while the flag is off (the default)', async () => {
@@ -232,6 +267,49 @@ describe('runPlannerAgent: caps', () => {
     const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(big), tripId: 7, request: 'x', caps: { maxToolResultChars: 500 } });
     expect(r.calls[0]!.outcome).toBe('too_large');
     expect(provider.requests[1]!.messages.at(-1)!.content).toContain('result too large');
+  });
+
+  it('reads a trip at the quotas without failing the run (60 stops, 500 days, 2000 places on one day)', async () => {
+    const big = tripAtQuota(TRIP_QUOTAS.destinations, TRIP_QUOTAS.days, TRIP_QUOTAS.activities);
+    const provider = scriptedProvider([
+      { type: 'tool_calls', calls: [call('a', 'get_trip_summary'), call('b', 'list_days'), call('c', 'list_places', { dayId: 100_000 })] },
+      { type: 'final', text: 'ok' },
+    ]);
+    const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(big), tripId: 7, request: 'x', caps: HUGE });
+    expect(r.status).toBe('done');
+    expect(r.calls.map((c) => c.outcome)).toEqual(['ok', 'ok', 'ok']);
+    const replies = provider.requests[1]!.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
+    expect(replies[0].stops).toHaveLength(60);
+    expect(replies[1].days).toHaveLength(500);
+    expect(replies[2].places).toHaveLength(2000);
+    for (const reply of replies) expect(reply.truncated).toBeUndefined();
+  });
+
+  it('cuts a trip made before the quotas to the caps and tells the model it was cut', async () => {
+    const big = tripAtQuota(TRIP_QUOTAS.destinations + 1, TRIP_QUOTAS.days + 1, TRIP_QUOTAS.activities + 1);
+    const provider = scriptedProvider([
+      { type: 'tool_calls', calls: [call('a', 'get_trip_summary'), call('b', 'list_days'), call('c', 'list_places', { dayId: 100_000 })] },
+      { type: 'final', text: 'ok' },
+    ]);
+    const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(big), tripId: 7, request: 'x', caps: HUGE });
+    expect(r.status).toBe('done');
+    expect(r.calls.map((c) => c.outcome)).toEqual(['ok', 'ok', 'ok']);
+    const replies = provider.requests[1]!.messages.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content));
+    expect(replies[0]).toMatchObject({ truncated: true, dayCount: 501, placeCount: 2001 });
+    expect(replies[0].stops).toHaveLength(60);
+    expect(replies[1]).toMatchObject({ truncated: true });
+    expect(replies[1].days).toHaveLength(500);
+    expect(replies[2]).toMatchObject({ truncated: true });
+    expect(replies[2].places).toHaveLength(2000);
+  });
+
+  it('answers an output that fails its own schema as a refused call, not a failed run', async () => {
+    const broken = { ...AGENT_TOOLS.find((t) => t.name === 'list_days')!, run: () => ({ days: 'not a list' }) };
+    const provider = scriptedProvider([{ type: 'tool_calls', calls: [call('a', 'list_days')] }, { type: 'final', text: 'ok' }]);
+    const r = await runPlannerAgent({ env: ON, provider, reader: staticTripReader(trip()), tripId: 7, request: 'x', tools: [broken] });
+    expect(r.status).toBe('done');
+    expect(r.calls[0]!.outcome).toBe('invalid_output');
+    expect(provider.requests[1]!.messages.at(-1)!.content).toContain('could not be read');
   });
 
   it('stops before a request whose context passes maxContextChars', async () => {
