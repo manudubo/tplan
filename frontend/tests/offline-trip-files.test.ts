@@ -9,7 +9,7 @@ import { askWorkerForTripFiles, SAVE_FILES_MESSAGE } from '@/modules/offlineTrip
 import { saveAssets, swVersionPlugin } from '../build/swVersionPlugin';
 
 const RAW = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
-const SCOPE = 'https://x.test/PruebaMapJapan/';
+const SCOPE = 'https://x.test/tplan/';
 
 interface Harness {
   installed: string[];

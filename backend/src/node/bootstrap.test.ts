@@ -45,7 +45,7 @@ const SELFHOST: RawEnv = {
   SMTP_USER: 'owner@gmail.com',
   SMTP_PASS: 'abcd efgh ijkl mnop',
   ALLOWED_ORIGINS: 'https://manudubo.github.io',
-  APP_BASE_PATH: '/PruebaMapJapan/',
+  APP_BASE_PATH: '/tplan/',
   TRUSTED_PROXY_HOPS: '2',
   CLIENT_IP_HEADER: 'x-forwarded-for',
   REQUIRE_VERIFIED_EMAIL: 'true',

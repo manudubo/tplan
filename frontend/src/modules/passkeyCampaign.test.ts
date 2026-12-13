@@ -5,7 +5,7 @@ vi.mock('@/auth/keycloak', () => ({
     login: vi.fn().mockResolvedValue(undefined),
   },
   // The real one maps the page to a registered redirect URI (tests/auth-redirect.test.ts).
-  loginRedirectUri: vi.fn(() => 'https://app.test/PruebaMapJapan/dashboard.html'),
+  loginRedirectUri: vi.fn(() => 'https://app.test/tplan/dashboard.html'),
   getToken: vi.fn().mockResolvedValue('test-token'),
   keycloakBaseUrl: vi.fn(() => 'https://kc.test'),
   KEYCLOAK_REALM: 'travelmap',
@@ -71,7 +71,7 @@ describe('checkPasskeyCampaign', () => {
     expect(document.cookie).toContain('pnk_user-999=');
     expect(keycloak.login).toHaveBeenCalledWith({
       action: 'webauthn-register-passwordless',
-      redirectUri: 'https://app.test/PruebaMapJapan/dashboard.html',
+      redirectUri: 'https://app.test/tplan/dashboard.html',
     });
     vi.unstubAllGlobals();
   });

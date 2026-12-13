@@ -55,7 +55,7 @@ describe('travel-nav link titles', () => {
   });
 
   it('on the trip page the cities are not listed again (the page has its own city tabs)', async () => {
-    window.history.pushState({}, '', '/PruebaMapJapan/trip.html?tripId=7');
+    window.history.pushState({}, '', '/tplan/trip.html?tripId=7');
     try {
       const root = await mount();
       const links = [...root.querySelectorAll<HTMLAnchorElement>('ul.top-nav a.nav-link')];

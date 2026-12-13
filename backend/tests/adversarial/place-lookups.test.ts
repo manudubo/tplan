@@ -85,7 +85,7 @@ describe('GET /api/suggestions', () => {
       { name: 'Kinkaku-ji', description: 'Zen temple', lat: 35.0394, lng: 135.7292, imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Kinkaku.jpg?width=320', wikiUrl: 'https://en.wikipedia.org/wiki/Kinkaku-ji' },
       { name: 'Tracker', description: '', lat: 35.1, lng: 135.1, imageUrl: null, wikiUrl: null },
     ]);
-    expect(upstream[0]!.headers.get('User-Agent')).toContain('PruebaMapJapan');
+    expect(upstream[0]!.headers.get('User-Agent')).toContain('tplan');
     expect(upstream[0]!.headers.get('Authorization')).toBeNull();
   });
 

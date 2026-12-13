@@ -10,7 +10,7 @@
 # Without RUNNER_TOKEN the runner is installed but not (re-)registered.
 #
 # Settings (environment):
-#   RUNNER_REPO_URL   default https://github.com/manudubo/PruebaMapJapan (a repository, never an org)
+#   RUNNER_REPO_URL   default https://github.com/manudubo/tplan (a repository, never an org)
 #   RUNNER_USER       default gh-runner (created, no sudo, not in the docker group)
 #   RUNNER_INSTANCE   empty (default) or a short name, e.g. light, for an additional runner on this host
 #   RUNNER_LABELS     default travelmap-ci (travelmap-<instance> for an instance)
@@ -26,7 +26,7 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/common.sh"
 
-RUNNER_REPO_URL="${RUNNER_REPO_URL:-https://github.com/manudubo/PruebaMapJapan}"
+RUNNER_REPO_URL="${RUNNER_REPO_URL:-https://github.com/manudubo/tplan}"
 RUNNER_USER="${RUNNER_USER:-gh-runner}"
 # A second (third...) runner on the same host, e.g. RUNNER_INSTANCE=light: own directory, service, name and label
 # (travelmap-light), same user and same rootless Docker. Empty = the original single runner.

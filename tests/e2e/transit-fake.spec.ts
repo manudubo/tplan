@@ -18,7 +18,7 @@ import { mobileTrip } from './fixtures/mobileScreens';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const HOST = 'http://localhost:5173/PruebaMapJapan/host.html';
+const HOST = 'http://localhost:5173/tplan/host.html';
 const API = 'http://localhost:8787/api';
 
 async function host(page: Page): Promise<void> {

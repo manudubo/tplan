@@ -28,7 +28,7 @@ import { signInControl } from './fixtures/sessionControls';
  * docs/design/TEST-FIDELITY.md.
  */
 
-const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `/PruebaMapJapan/${p}`);
+const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `/tplan/${p}`);
 const HINT_KEY = 'travelmap.auth.hint';
 
 const isAuthorizeNavigation = (r: Request) =>
@@ -68,7 +68,7 @@ test.describe('@qa-noauth a session that ends while the page is open', () => {
     await expect(notice).toBeVisible({ timeout: 20_000 });
     await expect(notice).toContainText('Your session ended. Sign in to continue.');
     await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html'); // not redirected
+    expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html'); // not redirected
 
     // 44 px target, and nothing starts a login by itself
     const signIn = notice.getByRole('button', { name: 'Sign in' });
@@ -116,7 +116,7 @@ test.describe('@qa-noauth a session that ends while the page is open', () => {
     await expect(page.locator('#mock-kc')).toBeVisible();
 
     await idp.completeLogin(page, authorizeUrl);
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/trip-edit\.html\?tripId=42(#.*)?$/);
+    await expect(page).toHaveURL(/\/tplan\/trip-edit\.html\?tripId=42(#.*)?$/);
     await expect(page.locator('#te-workspace')).toBeVisible();
     await expect(page.locator('#session-ended-notice')).toHaveCount(0);
   });
@@ -157,7 +157,7 @@ test.describe('@qa-noauth signing out forgets the per-account browser state (SES
     }, keys);
 
     await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-    await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+    await page.waitForURL(/\/tplan\/index\.html/);
     expect(idp.alive).toBe(false);
 
     const left = await page.evaluate((ks) => ks.filter((k) => localStorage.getItem(k) !== null), keys);
@@ -188,11 +188,11 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
       await expect(b.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
 
       await a.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-      await a.waitForURL(/\/PruebaMapJapan\/index\.html/);
+      await a.waitForURL(/\/tplan\/index\.html/);
       // RP-initiated logout: identifies the client and the registered landing page
       expect(idp.logoutParams!.has('client_id')).toBe(true);
       expect(idp.logoutParams!.has('id_token_hint')).toBe(true);
-      expect(new URL(idp.logoutParams!.get('post_logout_redirect_uri')!).pathname).toBe('/PruebaMapJapan/index.html');
+      expect(new URL(idp.logoutParams!.get('post_logout_redirect_uri')!).pathname).toBe('/tplan/index.html');
       expect(idp.alive).toBe(false);
 
       // The other tab hears about it over BroadcastChannel / storage events, then re-validates
@@ -255,7 +255,7 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
     await withHint(page);
     await clickSignUp(page);
 
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/tplan\/dashboard\.html/, { timeout: 15_000 });
     await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(idp.navigations).toEqual(['auth?prompt=none']); // never reached the registration page
     await expect(page.locator('#mock-kc-registration')).toHaveCount(0);
@@ -286,7 +286,7 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
     await prepare(page);
     await page.goto('index.html?home');
     await signInControl(page).click();
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/tplan\/dashboard\.html/, { timeout: 15_000 });
     await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(idp.navigations).toEqual(['auth']);
   });

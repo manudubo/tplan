@@ -17,9 +17,9 @@ describe('pageNameFromPath', () => {
   it.each([
     ['/', 'index.html'],
     ['', 'index.html'],
-    ['/PruebaMapJapan/', 'index.html'],
-    ['/PruebaMapJapan/index.html', 'index.html'],
-    ['/PruebaMapJapan/Dashboard.HTML', 'dashboard.html'],
+    ['/tplan/', 'index.html'],
+    ['/tplan/index.html', 'index.html'],
+    ['/tplan/Dashboard.HTML', 'dashboard.html'],
     ['/trip.html', 'trip.html'],
     ['/a/b/c/kyoto.html', 'kyoto.html'],
   ])('%s -> %s', (path, name) => {
@@ -29,18 +29,18 @@ describe('pageNameFromPath', () => {
 
 describe('pageKindFromPath', () => {
   it('every static city page and the landing are demo pages', () => {
-    for (const p of DEMO_PAGES) expect(pageKindFromPath(`/PruebaMapJapan/${p}`)).toBe('demo');
+    for (const p of DEMO_PAGES) expect(pageKindFromPath(`/tplan/${p}`)).toBe('demo');
     expect(DEMO_PAGES.size).toBe(9);
   });
 
   it('dashboard, trip view, trip editor and profile are account pages', () => {
-    for (const p of ACCOUNT_PAGES) expect(pageKindFromPath(`/PruebaMapJapan/${p}`)).toBe('account');
+    for (const p of ACCOUNT_PAGES) expect(pageKindFromPath(`/tplan/${p}`)).toBe('account');
     expect([...ACCOUNT_PAGES].sort()).toEqual(['dashboard.html', 'profile.html', 'trip-edit.html', 'trip.html']);
   });
 
   it('anything else (account recovery, unknown paths) is "other"', () => {
-    expect(pageKindFromPath('/PruebaMapJapan/recover.html')).toBe('other');
-    expect(pageKindFromPath('/PruebaMapJapan/nope.html')).toBe('other');
+    expect(pageKindFromPath('/tplan/recover.html')).toBe('other');
+    expect(pageKindFromPath('/tplan/nope.html')).toBe('other');
     expect(pageKindFromPath('/trip.html.bak')).toBe('other');
   });
 
@@ -90,8 +90,8 @@ describe('scopeFallback', () => {
 
 describe('currentTripIdFromLocation', () => {
   it('reads tripId on the trip view and the editor', () => {
-    expect(currentTripIdFromLocation('/PruebaMapJapan/trip.html', '?tripId=42')).toBe('42');
-    expect(currentTripIdFromLocation('/PruebaMapJapan/trip-edit.html', '?x=1&tripId=abc-def')).toBe('abc-def');
+    expect(currentTripIdFromLocation('/tplan/trip.html', '?tripId=42')).toBe('42');
+    expect(currentTripIdFromLocation('/tplan/trip-edit.html', '?x=1&tripId=abc-def')).toBe('abc-def');
   });
 
   it('ignores it elsewhere and when blank/missing', () => {

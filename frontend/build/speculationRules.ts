@@ -44,7 +44,7 @@ export interface SpeculationRules {
   }>;
 }
 
-/** The rules for a site served under `base` (`/PruebaMapJapan/` or `/`). */
+/** The rules for a site served under `base` (`/tplan/` or `/`). */
 export function speculationRules(base: string): SpeculationRules {
   const root = base.endsWith('/') ? base : `${base}/`;
   return {

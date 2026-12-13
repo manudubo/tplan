@@ -30,7 +30,7 @@ describe('SEC-16 / INFRA-06: service worker', () => {
   const src = read('public/sw.js');
 
   it('derives CACHE_NAME from a build-time placeholder and drops EXTERNAL_ASSETS', () => {
-    expect(src).toMatch(/const CACHE_NAME = 'japan-trip-__BUILD_VERSION__'/);
+    expect(src).toMatch(/const CACHE_NAME = 'tplan-__BUILD_VERSION__'/);
     expect(src).not.toContain('EXTERNAL_ASSETS');
     expect(src).not.toContain('unpkg.com');
   });
@@ -72,20 +72,20 @@ describe('SEC-16 / INFRA-06: service worker', () => {
   it('uses a different cache name per build version and purges old caches on activate', async () => {
     const a = loadSw('aaa');
     await a.listeners['install']!({ waitUntil: (p: Promise<unknown>) => p });
-    expect([...a.cacheStore.keys()]).toEqual(['japan-trip-aaa']);
+    expect([...a.cacheStore.keys()]).toEqual(['tplan-aaa']);
 
-    a.cacheStore.set('japan-trip-old', new Map());
+    a.cacheStore.set('tplan-old', new Map());
     let activated: Promise<unknown> = Promise.resolve();
     a.listeners['activate']!({ waitUntil: (p: Promise<unknown>) => (activated = p) });
     await activated;
-    expect(a.cacheStore.has('japan-trip-old')).toBe(false);
+    expect(a.cacheStore.has('tplan-old')).toBe(false);
   });
 
   it('serves navigations network-first and falls back to cache offline', async () => {
     const { listeners, cacheStore, fetchMock } = loadSw('bbb');
     const req = { url: 'https://x.test/tokyo.html', method: 'GET', mode: 'navigate' };
     const stale = { ok: true, tag: 'stale' };
-    cacheStore.set('japan-trip-bbb', new Map([[req.url, stale]]));
+    cacheStore.set('tplan-bbb', new Map([[req.url, stale]]));
 
     // Online: fresh network response wins over the cached copy.
     const fresh = { ok: true, type: 'basic', tag: 'fresh', clone: () => ({ tag: 'clone' }) };

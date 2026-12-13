@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL ?? 'http://localhost:8080';
 const REALM = process.env.KEYCLOAK_REALM ?? 'japan-trip';
-const REDIRECT_URI = 'http://localhost:5173/PruebaMapJapan/dashboard.html';
+const REDIRECT_URI = 'http://localhost:5173/tplan/dashboard.html';
 const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 const PASSWORD = 'Passkey-Last-Test-1!';

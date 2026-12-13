@@ -69,7 +69,7 @@ for _ in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$P/nothing
 
 # --- the registration form, fetched through the proxy (a cookie jar per client)
 CH="E2E-signup-throttle-challenge-0123456789abcdefg"
-FORM_URL="$P/auth/realms/$KC_REALM/protocol/openid-connect/registrations?client_id=japan-trip-frontend&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2FPruebaMapJapan%2Fdashboard.html&code_challenge=$CH&code_challenge_method=S256"
+FORM_URL="$P/auth/realms/$KC_REALM/protocol/openid-connect/registrations?client_id=japan-trip-frontend&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2Ftplan%2Fdashboard.html&code_challenge=$CH&code_challenge_method=S256"
 fetch_form() { # jar xff -> action URL (HTML-unescaped) on stdout
   local jar="$1" xff="${2:-}" html
   html="$(curl -s -c "$jar" -b "$jar" ${xff:+-H "X-Forwarded-For: $xff"} -L "$FORM_URL")"

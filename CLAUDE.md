@@ -6,7 +6,7 @@ Tool-neutral entry point: `AGENTS.md`. Standing rules live in `docs/practices/` 
 ## What this is
 Generic trip planner (TPlan) with a multi-page PWA demo: a 30-day Japan trip (Feb–Mar 2026).
 One HTML file per city, all sharing a single TypeScript entry point via Vite.
-Served from the owner's server (`FRONTEND_MODE=selfhost`); GitHub Pages at `/PruebaMapJapan/` is the fallback.
+Served from the owner's server (`FRONTEND_MODE=selfhost`); GitHub Pages at `/tplan/` is the fallback.
 
 ## Commands
 ```bash
@@ -80,7 +80,7 @@ Always run `npm run typecheck && npm run test:run` before committing.
 
 ## Deployment
 - GitHub Actions deploys `dist/` to GitHub Pages on push to `main` (fallback host); CI runs on self-hosted runners chosen by the `RUNNER` / `RUNNER_LIGHT` variables (`docs/CI-COST.md`)
-- Base URL default must stay `/PruebaMapJapan/` until the repo rename in `docs/design/ux-redesign-v4/05-generic-naming-and-repo-rename.md` is carried out (`DEFAULT_BASE` in `frontend/build/basePath.ts`); `VITE_BASE=/` is only for the self-hosted frontend (`FRONTEND_MODE=selfhost`, docs/design/FRONTEND-SAME-ORIGIN.md)
+- Base URL default is `/tplan/` (`DEFAULT_BASE` in `frontend/build/basePath.ts`), the GitHub Pages path of the renamed repo (runbook: `docs/design/ux-redesign-v4/05-generic-naming-and-repo-rename.md`); `VITE_BASE=/` is only for the self-hosted frontend (`FRONTEND_MODE=selfhost`, docs/design/FRONTEND-SAME-ORIGIN.md)
 - Node 22 required (see `engines` in package.json)
 
 ## External APIs (no keys required)

@@ -34,7 +34,7 @@ KEYCLOAK_TS = os.environ.get("FAKE_KEYCLOAK_TS", os.path.join(REPO, "frontend/sr
 MSG = os.path.join(REPO, "keycloak/themes/japan-trip/login/messages")
 SELFHOST = os.environ.get("FAKE_SELFHOST") == "1"
 EXTRA_URLS = os.environ.get("FAKE_EXTRA_URLS", "").split()
-BASE_PATH = "" if SELFHOST else "/PruebaMapJapan"
+BASE_PATH = "" if SELFHOST else "/tplan"
 STATE = {"hits": {}, "dropped": 0, "challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
 LOCK = threading.Lock()
 

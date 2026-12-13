@@ -16,7 +16,7 @@ async function getToken(page: Page): Promise<string> {
       r.url().includes('/api/') &&
       (r.headers()['authorization'] ?? '').startsWith('Bearer ')
     ),
-    page.goto(`${FRONTEND_URL}/PruebaMapJapan/dashboard.html`),
+    page.goto(`${FRONTEND_URL}/tplan/dashboard.html`),
   ]);
   return req.headers()['authorization'].slice('Bearer '.length);
 }

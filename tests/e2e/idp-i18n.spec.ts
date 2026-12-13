@@ -28,7 +28,7 @@ const MAILPIT_URL = (process.env.MAILPIT_URL ?? 'http://localhost:8025').replace
 const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 const APP_ORIGIN = process.env.E2E_APP_ORIGIN ?? 'https://manudubo.github.io';
-const APP_REDIRECT = `${APP_ORIGIN}/PruebaMapJapan/dashboard.html`;
+const APP_REDIRECT = `${APP_ORIGIN}/tplan/dashboard.html`;
 const CHALLENGE = crypto.createHash('sha256').update('i18n-verifier-value-0000000000000000000000000').digest('base64url');
 const PASSWORD = 'I18n-Test-Pw-2026!aA1';
 

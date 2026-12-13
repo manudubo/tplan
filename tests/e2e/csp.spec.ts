@@ -156,8 +156,8 @@ test.describe('Content-Security-Policy is enforced without violations', () => {
     const probe = await armPage(page, 'out');
     await page.goto('index.html');
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
-    // The scope is the app's base path: /PruebaMapJapan/ on Pages, / when served by the kit (E2E_BASE_PATH).
-    expect(new URL(scope).pathname).toBe(process.env.E2E_BASE_PATH ?? '/PruebaMapJapan/');
+    // The scope is the app's base path: /tplan/ on Pages, / when served by the kit (E2E_BASE_PATH).
+    expect(new URL(scope).pathname).toBe(process.env.E2E_BASE_PATH ?? '/tplan/');
     expect(await probe.violations()).toEqual([]);
   });
 });

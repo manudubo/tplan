@@ -91,7 +91,7 @@ beforeEach(() => {
   api.getTrip.mockReset();
   useTrips(sampleTrips());
   invalidateUserSearchIndex();
-  goto('/PruebaMapJapan/dashboard.html');
+  goto('/tplan/dashboard.html');
 });
 
 afterEach(() => {
@@ -105,7 +105,7 @@ describe('scope: which data the box searches', () => {
   it.each(['index.html', 'tokyo.html', 'kyoto.html', 'tokyo2.html'])(
     'the demo page %s searches the demo even when signed in, and never calls the API',
     async (page) => {
-      goto(`/PruebaMapJapan/${page}`);
+      goto(`/tplan/${page}`);
       await mount();
       expect(input().placeholder).toBe('Search the demo');
       expect(q('.search-container')!.dataset['scope']).toBe('demo');
@@ -117,7 +117,7 @@ describe('scope: which data the box searches', () => {
   );
 
   it('the landing demo anchor (index.html#demo) is still the demo', async () => {
-    goto('/PruebaMapJapan/index.html#demo');
+    goto('/tplan/index.html#demo');
     await mount();
     expect(input().placeholder).toBe('Search the demo');
   });
@@ -125,7 +125,7 @@ describe('scope: which data the box searches', () => {
   it.each(['dashboard.html', 'trip.html?tripId=t-spring', 'trip-edit.html?tripId=t-spring', 'profile.html'])(
     'the account page %s searches the signed-in user\'s trips, not the demo',
     async (page) => {
-      goto(`/PruebaMapJapan/${page}`);
+      goto(`/tplan/${page}`);
       await mount();
       expect(input().placeholder).toBe('Search your trips');
       expect(input().getAttribute('aria-label')).toMatch(/your trips/i);
@@ -297,7 +297,7 @@ describe('user scope: states', () => {
   });
 
   it('offers the user\'s trips as suggestions on focus, the current trip first', async () => {
-    goto('/PruebaMapJapan/trip.html?tripId=t-winter');
+    goto('/tplan/trip.html?tripId=t-winter');
     await mount();
     await focusEmpty();
     expect(q('.section-header')!.textContent).toBe('Your trips');
@@ -328,7 +328,7 @@ describe('user scope: states', () => {
 
 describe('user scope: results', () => {
   it('on a trip page, that trip is listed first under "This trip", the others under "Other trips"', async () => {
-    goto('/PruebaMapJapan/trip.html?tripId=t-winter');
+    goto('/tplan/trip.html?tripId=t-winter');
     await mount();
     await typeQuery('ramen');
     expect(qa('.section-header').map((h) => h.textContent)).toEqual(['This trip', 'Other trips']);
@@ -379,7 +379,7 @@ describe('user scope: results', () => {
   });
 
   it('keyboard: arrows move across group headers, Enter opens the selected result', async () => {
-    goto('/PruebaMapJapan/trip.html?tripId=t-winter');
+    goto('/tplan/trip.html?tripId=t-winter');
     await mount();
     await typeQuery('ramen');
     const open = vi.fn();
@@ -635,7 +635,7 @@ describe('user scope: hostile data and queries', () => {
 // ---------------------------------------------------------------------------
 
 describe('demo scope is unchanged', () => {
-  beforeEach(() => goto('/PruebaMapJapan/index.html'));
+  beforeEach(() => goto('/tplan/index.html'));
 
   it('focus offers the demo cities', async () => {
     await mount();

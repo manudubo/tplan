@@ -26,7 +26,7 @@ SECRET='AABBCC-registration-token-DO-NOT-PRINT'
 out="$(DRY_RUN=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
 expect_eq "install dry-run exits 0" 0 "$rc"
 expect_not_has "install dry-run never prints the token" "$SECRET" "$out"
-expect_has "dry-run registers on the repository only" "--url https://github.com/manudubo/PruebaMapJapan" "$out"
+expect_has "dry-run registers on the repository only" "--url https://github.com/manudubo/tplan" "$out"
 expect_has "dry-run pins the checksum-verified download" "actions-runner-linux-x64-" "$out"
 expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger kit-test-user" "$out"
 expect_not_has "dry-run unit does not use InaccessiblePaths (ENOSYS on file creation, measured on the server)" "InaccessiblePaths=" "$out"

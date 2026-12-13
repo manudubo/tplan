@@ -26,7 +26,7 @@ if (!chromium) {
   throw new Error('Could not locate @playwright/test in root or tests/node_modules.');
 }
 
-const BASE_URL = (process.env.QA_BASE_URL || 'https://manudubo.github.io/PruebaMapJapan/').replace(/\/?$/, '/');
+const BASE_URL = (process.env.QA_BASE_URL || 'https://manudubo.github.io/tplan/').replace(/\/?$/, '/');
 const RUN_DATE = process.env.QA_RUN_DATE || new Date().toISOString().slice(0, 10);
 const OUT_DIR = path.resolve(process.env.QA_OUT_DIR || path.join('qa-artifacts', RUN_DATE));
 const SCREENSHOTS_DIR = path.join(OUT_DIR, 'screenshots');

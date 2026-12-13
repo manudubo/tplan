@@ -41,7 +41,7 @@ async function freshAuth(): Promise<Auth> {
 }
 
 function visit(path: string, hash = ''): void {
-  window.history.replaceState(null, '', `/PruebaMapJapan/${path}${hash}`);
+  window.history.replaceState(null, '', `/tplan/${path}${hash}`);
 }
 
 beforeEach(() => {
@@ -83,7 +83,7 @@ describe('initKeycloakForNav: anonymous public page', () => {
   it('pressing Sign in loads keycloak-js, wires the adapter (init) and then logs in', async () => {
     const auth = await freshAuth();
     await auth.initKeycloakForNav();
-    await auth.login('https://app.test/PruebaMapJapan/dashboard.html');
+    await auth.login('https://app.test/tplan/dashboard.html');
     expect(h.loads).toBe(1);
     expect(h.instances).toHaveLength(1);
     expect(h.instances[0]!.init).toHaveBeenCalledTimes(1);
@@ -97,7 +97,7 @@ describe('initKeycloakForNav: anonymous public page', () => {
   it('Sign up on a skipped page asks Keycloak first (prompt=none): a live SSO session must not reach the registration form', async () => {
     const auth = await freshAuth();
     await auth.initKeycloakForNav();
-    await auth.register('https://app.test/PruebaMapJapan/dashboard.html');
+    await auth.register('https://app.test/tplan/dashboard.html');
     expect(h.instances[0]!.login).toHaveBeenCalledTimes(1);
     expect(h.instances[0]!.login.mock.calls[0]![0]).toMatchObject({ prompt: 'none' });
     expect(h.instances[0]!.register).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe('initKeycloakForNav: anonymous public page', () => {
   it('Sign up goes straight to the form when the session check did run and found nobody', async () => {
     const auth = await freshAuth();
     await auth.initKeycloak();
-    await auth.register('https://app.test/PruebaMapJapan/dashboard.html');
+    await auth.register('https://app.test/tplan/dashboard.html');
     expect(h.instances[0]!.register).toHaveBeenCalledTimes(1);
   });
 });

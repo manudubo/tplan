@@ -27,7 +27,7 @@ const text = (el: Element | null | undefined): string => (el?.textContent ?? '')
 
 beforeEach(() => {
   setLocale('es');
-  window.history.pushState({}, '', '/PruebaMapJapan/dashboard.html');
+  window.history.pushState({}, '', '/tplan/dashboard.html');
 });
 afterEach(() => {
   document.body.innerHTML = '';

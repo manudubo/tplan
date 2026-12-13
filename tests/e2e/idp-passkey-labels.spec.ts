@@ -17,7 +17,7 @@ import { clearRequiredActions, createUser, deleteUser, getUserCredentialLabels }
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL ?? 'http://localhost:8080';
 const REALM = process.env.KEYCLOAK_REALM ?? 'japan-trip';
-const APP = 'http://localhost:5173/PruebaMapJapan/';
+const APP = 'http://localhost:5173/tplan/';
 const REDIRECT_URI = `${APP}dashboard.html`;
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';

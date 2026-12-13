@@ -1,3 +1,5 @@
+> **Superseded 2026-12-11.** This roadmap stops at v4.2. The current one is `docs/design/ux-redesign-v4/07-roadmap-v5.md`.
+
 # Roadmap: TravelMap
 
 > **Resuming from any session? Start with [`NEXT-STEPS.md`](NEXT-STEPS.md)**: current status, order of work, owner decisions and working lessons.

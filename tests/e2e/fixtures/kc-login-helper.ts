@@ -4,7 +4,7 @@ const FRONTEND_URL = process.env.FRONTEND_URL ?? 'http://localhost:5173';
 
 /** Drive the KC browser login form. Ends when the app URL is restored. Callers own post-login state. */
 export async function loginViaKcForm(page: Page, username: string, password: string): Promise<void> {
-  await page.goto(`${FRONTEND_URL}/PruebaMapJapan/dashboard.html`);
+  await page.goto(`${FRONTEND_URL}/tplan/dashboard.html`);
 
   const loginPromptBtn = page.locator('#auth-login-prompt-btn');
   // Use waitFor (polls until visible) rather than isVisible (checks current state only).

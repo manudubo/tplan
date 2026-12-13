@@ -13,7 +13,7 @@ const CODE_CHALLENGE = crypto
 const AUTH_BASE =
   `${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/auth` +
   '?client_id=japan-trip-frontend' +
-  '&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2FPruebaMapJapan%2Fdashboard.html' +
+  '&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2Ftplan%2Fdashboard.html' +
   '&response_type=code' +
   '&scope=openid' +
   '&ui_locales=en' +
@@ -56,7 +56,7 @@ test.describe('Keycloak theme', () => {
     await expect(exitAction).toBeVisible();
     await expect(exitAction).toContainText('Back to');
     // the client's Base URL, never a theme default (production once linked to localhost)
-    await expect(exitAction).toHaveAttribute('href', /\/PruebaMapJapan\/?$/);
+    await expect(exitAction).toHaveAttribute('href', /\/tplan\/?$/);
     await expect(exitAction).not.toHaveAttribute('href', /protocol\/openid-connect\/logout/);
 
     const styles = await exitAction.evaluate((el) => {
@@ -102,7 +102,7 @@ test.describe('Keycloak theme', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText("We couldn't start the sign-in");
     await expect(page.locator('#kc-error-message')).toBeVisible();
     await expect(page.locator('.jp-alert')).toHaveCount(0);
-    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', /\/PruebaMapJapan\/?$/); // the client's Base URL
+    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', /\/tplan\/?$/); // the client's Base URL
     await expect(page.locator('#jp-error-original')).toBeHidden(); // inside a closed <details>
     expect(await page.locator('main').innerText()).not.toContain('Invalid parameter');
   });
@@ -114,7 +114,7 @@ test.describe('Keycloak theme', () => {
     await page.locator('#kc-login').click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link has expired');
     await expect(page.locator('#jp-error-action')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
-    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', /\/PruebaMapJapan\/?$/);
+    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', /\/tplan\/?$/);
     await expect(page.locator('.jp-idp-exit')).toHaveCount(0);
   });
 

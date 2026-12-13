@@ -118,7 +118,7 @@ cmd_start() {
        VITE_KEYCLOAK_REALM=japan-trip VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend npm run build >"$KC_WORK/frontend-build.log" 2>&1 ) \
     || { tail -n 30 "$KC_WORK/frontend-build.log" >&2; die "frontend build failed"; }
   ( cd "$REPO/frontend" && exec setsid npx vite preview --port 5173 --strictPort >"$KC_WORK/preview.log" 2>&1 & echo $! > "$KC_WORK/preview.pid" )
-  wait_http_200 "http://localhost:5173/PruebaMapJapan/dashboard.html" 30 || { tail -n 20 "$KC_WORK/preview.log" >&2; die "frontend preview did not start"; }
+  wait_http_200 "http://localhost:5173/tplan/dashboard.html" 30 || { tail -n 20 "$KC_WORK/preview.log" >&2; die "frontend preview did not start"; }
 
   # Same mode-600 file as the other throwaway secrets. POSTGRES_URL: specs that back-date rows
   # (registration-verify-edge.spec.ts: an expired sign-up code) reach the database directly.

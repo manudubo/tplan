@@ -59,7 +59,7 @@ The `backend/.env` file is pre-configured with local credentials — no setup ne
 ```bash
 # From project root — open a new terminal
 npm run dev:frontend
-# → http://localhost:5173/PruebaMapJapan/
+# → http://localhost:5173/tplan/
 ```
 
 The `frontend/.env` file is pre-configured to point at the local backend and Keycloak.
@@ -73,7 +73,7 @@ curl http://localhost:8787/api/health
 curl http://localhost:8787/api/public/trips/1
 
 # Frontend
-open http://localhost:5173/PruebaMapJapan/
+open http://localhost:5173/tplan/
 ```
 
 ### Stop everything
@@ -152,7 +152,7 @@ To enable passkeys for a test user:
 1. Log in to the admin console
 2. Go to **Users → Add user**, fill in email/username
 3. Go to **Credentials → Set password**
-4. Log in as that user at http://localhost:5173/PruebaMapJapan/dashboard.html
+4. Log in as that user at http://localhost:5173/tplan/dashboard.html
 5. Keycloak will prompt to register a passkey on first login
 
 ### Running tests
@@ -264,7 +264,7 @@ npm run test:all
 4. Push to `main` — the `deploy-frontend.yml` workflow deploys automatically.
 5. Update Keycloak client redirect URIs to include your GitHub Pages URL:
    - In Keycloak admin → Clients → `japan-trip-frontend`
-   - Add: `https://<username>.github.io/PruebaMapJapan/*`
+   - Add: `https://<username>.github.io/tplan/*`
 
 ### Step 5 — Cloudflare Workers auto-deploy
 

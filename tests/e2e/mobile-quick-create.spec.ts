@@ -214,7 +214,8 @@ test.describe('date shortcuts', () => {
       const chips = [...document.querySelectorAll<HTMLElement>('#create-trip-overlay .qd-chip, #create-trip-overlay .qd-days-input')];
       const dlg = document.querySelector<HTMLElement>('#create-trip-overlay')!;
       return {
-        small: chips.filter((c) => c.getBoundingClientRect().height < 43.5).length,
+        // offsetHeight is the layout height: getBoundingClientRect() includes the dialog's entrance scale (a 44 px chip read 42.7 mid-transition).
+        small: chips.filter((c) => c.offsetHeight < 44).map((c) => `${(c.textContent || c.getAttribute('aria-label') || c.id).trim()} ${c.offsetHeight}px`),
         round: chips.filter((c) => parseFloat(getComputedStyle(c).borderTopLeftRadius) > 0).length,
         count: chips.length,
         over: dlg.scrollWidth - dlg.clientWidth,
@@ -222,7 +223,7 @@ test.describe('date shortcuts', () => {
       };
     });
     expect(m.count).toBe(8); // 3 lengths, Pick dates, 3 starts, typed days
-    expect(m.small).toBe(0);
+    expect(m.small, 'shortcuts under 44 px').toEqual([]);
     expect(m.round).toBe(0);
     expect(m.over).toBeLessThanOrEqual(0);
     expect(m.page).toBeLessThanOrEqual(0);

@@ -51,7 +51,7 @@ function prefetches(base: string, path: string): boolean {
 
 describe('the rules', () => {
   it('are prefetch only, moderate, with no prerender anywhere', () => {
-    for (const base of ['/PruebaMapJapan/', '/']) {
+    for (const base of ['/tplan/', '/']) {
       const rules = speculationRules(base) as unknown as Record<string, Array<{ eagerness: string }>>;
       expect(Object.keys(rules)).toEqual(['prefetch']);
       expect(rules['prefetch']!.every((r) => r.eagerness === 'moderate')).toBe(true);
@@ -60,14 +60,14 @@ describe('the rules', () => {
   });
 
   it('target the landing page and the nine city pages, on both hosts (GitHub Pages path and root)', () => {
-    for (const base of ['/PruebaMapJapan/', '/']) {
+    for (const base of ['/tplan/', '/']) {
       for (const page of SPECULATION_PAGES) expect(prefetches(base, `${base}${page}.html`), `${base}${page}`).toBe(true);
     }
     expect(SPECULATION_PAGES).toHaveLength(9);
   });
 
   it('never reach /api, /auth, login or a signed-in page', () => {
-    for (const base of ['/PruebaMapJapan/', '/']) {
+    for (const base of ['/tplan/', '/']) {
       for (const bad of ['/api/trips', '/api/me', '/auth/realms/japan-trip/protocol/openid-connect/auth', '/auth/', `${base}api/x`, `${base}auth/x`, `${base}login`]) {
         expect(prefetches(base, bad), bad).toBe(false);
       }
@@ -78,13 +78,13 @@ describe('the rules', () => {
     expect(SPECULATION_EXCLUDED_PATHS).toEqual(['/api/*', '/auth/*']);
     for (const page of PRIVATE_PAGES) expect(SPECULATION_PAGES as readonly string[]).not.toContain(page);
     // the exclusions are in the rule text itself, not only in the allow-list
-    const json = speculationRulesJson('/PruebaMapJapan/');
+    const json = speculationRulesJson('/tplan/');
     expect(json).toContain('/api/*');
     expect(json).toContain('/auth/*');
   });
 
   it('are same-origin: a pathname pattern with no host, scheme or port, so the document origin is inherited', () => {
-    const json = speculationRulesJson('/PruebaMapJapan/');
+    const json = speculationRulesJson('/tplan/');
     expect(json).not.toMatch(/hostname|protocol|port|https?:\/\//);
     expect(json).not.toMatch(/"urls"/); // list rules would name absolute URLs
   });
@@ -95,13 +95,13 @@ describe('the rules', () => {
 });
 
 describe('the injected block', () => {
-  const out = injectSpeculationRules(PAGE, '/PruebaMapJapan/');
+  const out = injectSpeculationRules(PAGE, '/tplan/');
 
   it('puts the data block and the loader in <head>, once', () => {
     expect(out.indexOf(`id="${RULES_ELEMENT_ID}"`)).toBeGreaterThan(-1);
     expect(out.indexOf(`id="${RULES_ELEMENT_ID}"`)).toBeLessThan(out.indexOf('</head>'));
-    expect(injectSpeculationRules(out, '/PruebaMapJapan/')).toBe(out);
-    expect(speculationRuleBodies(out)).toEqual([speculationRulesJson('/PruebaMapJapan/')]);
+    expect(injectSpeculationRules(out, '/tplan/')).toBe(out);
+    expect(speculationRuleBodies(out)).toEqual([speculationRulesJson('/tplan/')]);
   });
 
   it('the data block is inert JSON, not an executable or speculation script (nothing speculates before the loader allows it)', () => {
@@ -120,7 +120,7 @@ describe('the injected block', () => {
   it('the loader behaves: no element under Save-Data, one element otherwise', () => {
     const run = (connection: unknown, supports: boolean): string[] => {
       const created: Array<{ type: string; textContent: string }> = [];
-      const data = { textContent: speculationRulesJson('/PruebaMapJapan/') };
+      const data = { textContent: speculationRulesJson('/tplan/') };
       const doc = {
         getElementById: (id: string) => (id === RULES_ELEMENT_ID ? data : null),
         createElement: () => { const el = { type: '', textContent: '' }; created.push(el); return el; },
@@ -132,7 +132,7 @@ describe('the injected block', () => {
     };
     expect(run({ saveData: true }, true)).toEqual([]);
     expect(run({ saveData: false }, false)).toEqual([]);
-    expect(run(undefined, true)).toEqual([`speculationrules:${speculationRulesJson('/PruebaMapJapan/')}`]);
+    expect(run(undefined, true)).toEqual([`speculationrules:${speculationRulesJson('/tplan/')}`]);
     expect(run({ saveData: false }, true)).toHaveLength(1);
   });
 });
@@ -157,12 +157,12 @@ describe('which pages carry it', () => {
 });
 
 describe('the CSP', () => {
-  const html = injectSpeculationRules(PAGE, '/PruebaMapJapan/');
+  const html = injectSpeculationRules(PAGE, '/tplan/');
 
   it('hashes the loader and the rules text, with no unsafe-inline and no new keyword', () => {
     const hashes = inlineScriptHashes(html);
     expect(hashes).toContain(scriptHashSource(LOADER));
-    expect(hashes).toContain(scriptHashSource(speculationRulesJson('/PruebaMapJapan/')));
+    expect(hashes).toContain(scriptHashSource(speculationRulesJson('/tplan/')));
   });
 
   it('cspPlugin puts both hashes in script-src of a page that has the block, and none for a page without', () => {
@@ -175,7 +175,7 @@ describe('the CSP', () => {
     const scriptSrc = (c: string) => /script-src ([^;]*)/.exec(c)![1]!;
     const withBlock = scriptSrc(csp(html));
     expect(withBlock).toContain(scriptHashSource(LOADER));
-    expect(withBlock).toContain(scriptHashSource(speculationRulesJson('/PruebaMapJapan/')));
+    expect(withBlock).toContain(scriptHashSource(speculationRulesJson('/tplan/')));
     expect(withBlock).not.toMatch(/unsafe-inline|unsafe-eval|inline-speculation-rules/);
     expect(scriptSrc(csp(PAGE))).toBe("'self'");
   });

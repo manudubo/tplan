@@ -759,7 +759,18 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   // Printing prints the plan (modules/printDoc.ts), laid out like the trip page, never the app: the document is built from the
   // trip as it is when printing starts, so unsaved edits are on the paper too.
-  const printDoc = mountPrintDoc(() => store.trip);
+  const printDoc = mountPrintDoc(() => {
+    const trip = store.trip;
+    if (!trip) return null;
+    // The editor holds a leg's stops by client key; the document places a leg by the id of the stop it arrives at.
+    const idOf = new Map(trip.destinations.map((d) => [d._key, d.id] as const));
+    const transits = trip.transits.flatMap((l) => {
+      const from = idOf.get(l.from_key);
+      const to = idOf.get(l.to_key);
+      return from === undefined || to === undefined ? [] : [{ ...l, from_destination_id: from, to_destination_id: to }];
+    });
+    return { ...trip, transits };
+  });
 
 
   function dispose(): void {

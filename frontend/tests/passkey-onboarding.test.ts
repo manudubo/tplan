@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth/keycloak', () => ({
   hasSessionHint: () => true,
   keycloak: { login: h.login },
-  loginRedirectUri: () => 'https://app.test/PruebaMapJapan/dashboard.html',
+  loginRedirectUri: () => 'https://app.test/tplan/dashboard.html',
   getToken: h.getToken,
   keycloakBaseUrl: (raw: string | undefined) => raw ?? 'http://kc.test',
   KEYCLOAK_REALM: 'japan-trip',
@@ -261,7 +261,7 @@ describe('runNewUserOnboarding', () => {
     await runNewUserOnboarding({ ...ctx, store: memoryStore() });
     expect(h.login).toHaveBeenLastCalledWith({
       action: 'webauthn-register-passwordless',
-      redirectUri: 'https://app.test/PruebaMapJapan/dashboard.html',
+      redirectUri: 'https://app.test/tplan/dashboard.html',
     });
     await runNewUserOnboarding({ ...ctx, supported: async () => false, store: memoryStore() });
     expect(h.login).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'UPDATE_PASSWORD' }));

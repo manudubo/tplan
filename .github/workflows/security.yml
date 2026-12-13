@@ -94,7 +94,7 @@ jobs:
       - name: Serve production build
         run: |
           npm run preview --workspace=frontend -- --port 4173 &
-          npx --yes wait-on@8.0.5 http://localhost:4173/PruebaMapJapan/index.html
+          npx --yes wait-on@8.0.5 http://localhost:4173/tplan/index.html
       - name: axe-core scan (fails on serious/critical, light + dark)
         run: node scripts/a11y-axe.mjs
       # A11Y-02: what the signed-out scan cannot reach, with sign-in and API mocked like the e2e job (no
@@ -121,8 +121,8 @@ jobs:
           sandbox_flag=""
           [ "$RUNNER_ENVIRONMENT" = "github-hosted" ] || sandbox_flag="--collect.settings.chromeFlags=--no-sandbox"
           npx --yes @lhci/cli@0.14.0 autorun $sandbox_flag \
-            --collect.url=http://localhost:4173/PruebaMapJapan/index.html \
-            --collect.url=http://localhost:4173/PruebaMapJapan/tokyo.html \
+            --collect.url=http://localhost:4173/tplan/index.html \
+            --collect.url=http://localhost:4173/tplan/tokyo.html \
             --collect.numberOfRuns=1 \
             --assert.assertions.categories:accessibility="error;minScore=0.95" \
             --assert.assertions.categories:performance="error;minScore=0.6" \

@@ -30,7 +30,7 @@ One document, `frontend/src/modules/printDoc.ts` + `frontend/src/styles/print-do
 ## Not done / unverified
 - Real printers, and Safari and Firefox print dialogs (Firefox and Safari ignore `@page` margin boxes in older versions; the content does not depend on them). Only Chromium was exercised.
 - Address of a place: the data model has no address field, so only name, time, note and link print.
-- Transit legs (flights, trains) are not in the printed document yet.
+- Transit legs (flights, trains): printed since V5 under "Getting here" in the city each leg arrives in (name, times, route, booking reference, notes; never the price, which is the owner's budget data). A leg whose arrival city no longer exists prints under "Other transport" after the last city. `frontend/tests/print-doc-transits.test.ts`. Not verified: a real printer, and the public trip page only shows legs when the API returns them for that viewer.
 - The "short URL" is the real public address (no shortener exists); the slug is a UUID, so the line is long but wraps.
 - The logo prints with an empty `alt` (decorative; the title carries the name). It is loaded when the page mounts so it is ready at print time; offline it relies on the service worker precache.
 - Unrelated failures in `npm run test:run` that exist without this change: `build-toolchain`, `workflows` (qa-continuous-audit.yml unpinned actions, workflow count).

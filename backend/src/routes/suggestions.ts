@@ -32,7 +32,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_RESULTS = 10;
 const CACHE_MAX_ENTRIES = 500;
 // Wikimedia asks API clients to identify themselves; the same contact the geocoder sends.
-const USER_AGENT = 'TPlan/1.0 (https://github.com/manudubo/PruebaMapJapan)';
+const USER_AGENT = 'TPlan/1.0 (https://github.com/manudubo/tplan)';
 
 // TODO: replace with a KV namespace when one is configured on the Workers
 //       environment (set SUGGESTIONS_KV binding).

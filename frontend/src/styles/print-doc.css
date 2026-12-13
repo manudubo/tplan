@@ -65,6 +65,11 @@
   .print-doc .pd-city-dates { font-size: var(--pd-fs); font-weight: 400; }
   .print-doc .pd-hotel { margin: 1.5mm 0 0; break-after: avoid; page-break-after: avoid; overflow-wrap: anywhere; }
 
+  .print-doc .pd-legs { margin: 2mm 0 0; break-inside: avoid; page-break-inside: avoid; }
+  .print-doc .pd-legs-title { font-size: var(--pd-fs-day); font-weight: 600; margin: 0 0 1mm; break-after: avoid; page-break-after: avoid; }
+  .print-doc .pd-leg { margin: 0 0 1.5mm; break-inside: avoid; page-break-inside: avoid; }
+  .print-doc .pd-leg-list { margin: 0; padding: 0; }
+
   .print-doc .pd-day { margin: 3mm 0 0; }
   .print-doc .pd-day-title {
     font-size: var(--pd-fs-day); font-weight: 600; margin: 0 0 1mm; text-transform: capitalize;

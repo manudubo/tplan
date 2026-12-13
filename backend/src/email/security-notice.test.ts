@@ -5,7 +5,7 @@ import { recoverPageUrl } from '../auth/security-notice';
 // PWD-NOTIFY-01: the "your password was changed" e-mail. Pure functions, no I/O.
 
 const AT = new Date('2026-10-15T14:03:12.456Z');
-const RECOVER = 'https://manudubo.github.io/PruebaMapJapan/recover.html';
+const RECOVER = 'https://manudubo.github.io/tplan/recover.html';
 
 describe('time', () => {
   it('ISO UTC without milliseconds', () => expect(isoUtc(AT)).toBe('2026-10-15T14:03:12Z'));
@@ -134,7 +134,7 @@ describe('recoverPageUrl', () => {
     expect(recoverPageUrl({})).toBe(RECOVER);
   });
   it('uses the first configured origin', () => {
-    expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://trip.example.org,https://other.example.org' })).toBe('https://trip.example.org/PruebaMapJapan/recover.html');
+    expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://trip.example.org,https://other.example.org' })).toBe('https://trip.example.org/tplan/recover.html');
   });
   it('APP_BASE_PATH moves the page (the self-hosted frontend is served at the root)', () => {
     expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://box.ts.net', APP_BASE_PATH: '/' })).toBe('https://box.ts.net/recover.html');

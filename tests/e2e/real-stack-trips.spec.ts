@@ -236,7 +236,7 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(`/api/trips/${doomed}`));
       await page.locator('#delete-trip-confirm').click();
       expect((await deleted).status()).toBe(200);
-      await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+      await page.waitForURL(/\/tplan\/dashboard\.html/);
       await expect(page.locator('.toast--success')).toContainText('Trip to delete');
       await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)')).toHaveCount(1);
       await expect(page.locator('#trips-grid')).toContainText('Trip to keep');
@@ -282,7 +282,7 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       await page.locator('#trip-end').fill('2026-08-05');
       api.length = 0;
       await page.locator('#create-trip-form [type="submit"]').dblclick();
-      await page.waitForURL(/\/PruebaMapJapan\/trip-edit\.html\?tripId=\d+/);
+      await page.waitForURL(/\/tplan\/trip-edit\.html\?tripId=\d+/);
       await stays(() => String(api.length), 6);
       const posts = api.filter((c) => c.method === 'POST' && c.path === '/api/trips');
       const list = ((await (await request.get(`${API_URL}/api/trips`, { headers: auth(await bearerOf(bearer)) })).json()) as Api<Row[]>).data!;

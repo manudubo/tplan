@@ -9,7 +9,7 @@ import { UNMODELLED_STATUS } from './fixtures/unmodelled';
  * backend/src/routes/trips.ts, so the unmodelled-route guard never fires for a page that uses them. Hermetic.
  */
 
-const HOST = 'http://localhost:5173/PruebaMapJapan/host.html';
+const HOST = 'http://localhost:5173/tplan/host.html';
 const API = 'http://localhost:8787/api';
 
 async function host(page: Page): Promise<void> {

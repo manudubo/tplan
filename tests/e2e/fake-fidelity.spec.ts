@@ -30,7 +30,7 @@ import * as path from 'node:path';
 
 const C = apiContract;
 /** Served by `vite preview` in CI, stubbed here: localhost origins only (a public origin may not frame or call localhost: LNA). */
-const BASE = 'http://localhost:5173/PruebaMapJapan';
+const BASE = 'http://localhost:5173/tplan';
 const HOST = `${BASE}/host.html`;
 const CALLBACK = `${BASE}/dashboard.html`;
 
@@ -38,7 +38,7 @@ const CALLBACK = `${BASE}/dashboard.html`;
 async function host(page: Page): Promise<void> {
   await page.route(HOST, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>host</title>' }));
   // The redirect target of the IdP is never served: only the redirect itself is observed.
-  await page.route(/localhost:5173\/PruebaMapJapan\/dashboard\.html/, (r) => r.abort());
+  await page.route(/localhost:5173\/tplan\/dashboard\.html/, (r) => r.abort());
   await page.goto(HOST);
 }
 
@@ -332,7 +332,7 @@ test.describe('IdP fakes follow contracts/idp-fidelity.json', () => {
 
   test('mockSessionIdp: logout follows Keycloak (hint ends the session, no hint asks, unregistered URI refused)', async ({ page }) => {
     await host(page);
-    const back = 'http://localhost:5173/PruebaMapJapan/index.html';
+    const back = 'http://localhost:5173/tplan/index.html';
     const idp = await mockSessionIdp(page.context(), { alive: true });
     const logout = (params: Record<string, string>): string => `${OIDC}/logout?${new URLSearchParams(params).toString()}`;
     /** The IdP's answer to a top-level logout navigation (the redirect target itself is never served). */

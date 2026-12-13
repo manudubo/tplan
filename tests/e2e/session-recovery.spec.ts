@@ -111,7 +111,7 @@ for (const viewport of VIEWPORTS) {
       await recoveryDone(page, idp, 1);
       await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
       // return-to preserved: the registered page was only the redirect URI
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/tplan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
       await expect.poll(() => idp.navigations, { timeout: 15_000 }).toEqual(['auth?prompt=none']); // one extra redirect, nothing else
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
       await expect(page.locator('#mock-kc')).toHaveCount(0);
@@ -124,7 +124,7 @@ for (const viewport of VIEWPORTS) {
       await page.reload();
       await recoveryDone(page, idp, 2);
       await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/tplan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
       await expect.poll(() => idp.navigations, { timeout: 15_000 }).toEqual(['auth?prompt=none', 'auth?prompt=none']);
     });
 
@@ -138,7 +138,7 @@ for (const viewport of VIEWPORTS) {
       await page.goto('dashboard.html');
       await expect(page.locator('#dashboard-login-prompt')).toBeVisible({ timeout: 15_000 });
       await expect(signInControl(page)).toBeVisible();
-      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+      expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
       expect(page.url()).not.toContain('error=');
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
       await expect(page.locator('#auth-unavailable')).toBeHidden();
@@ -180,7 +180,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator('#map')).toBeVisible();
       await expect(page.locator('travel-nav')).toBeAttached(); // app bootstrap done (networkidle never settles with live tiles)
       expect(idp.navigations).toEqual([]);
-      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/tokyo.html');
+      expect(new URL(page.url()).pathname).toBe('/tplan/tokyo.html');
     });
 
     test('Sign out then reload: no recovery, the user stays signed out', async ({ page, context }) => {
@@ -194,7 +194,7 @@ for (const viewport of VIEWPORTS) {
 
       // phones sign out from the account page, the desktop from the top bar
       const beforeSignOut = await signOutNow(page, idp);
-      await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+      await page.waitForURL(/\/tplan\/index\.html/);
       expect(idp.alive).toBe(false);
       await expect(signInControl(page)).toBeVisible();
 

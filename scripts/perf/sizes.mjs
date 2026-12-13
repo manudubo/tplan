@@ -15,9 +15,9 @@ const rows=[];
 for(const p of pages){
   const h=fs.readFileSync(path.join(dist,p),'utf8');
   const js=new Set(), css=new Set(), fonts=[];
-  for(const m of h.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)){ const f=m[1].replace(/^\/PruebaMapJapan\//,'').replace(/^\//,''); deps(f).forEach(x=>js.add(x)); }
-  for(const m of h.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)){ js.add(m[1].replace(/^\/PruebaMapJapan\//,'')); }
-  for(const m of h.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)){ css.add(m[1].replace(/^\/PruebaMapJapan\//,'')); }
+  for(const m of h.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)){ const f=m[1].replace(/^\/tplan\//,'').replace(/^\//,''); deps(f).forEach(x=>js.add(x)); }
+  for(const m of h.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)){ js.add(m[1].replace(/^\/tplan\//,'')); }
+  for(const m of h.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)){ css.add(m[1].replace(/^\/tplan\//,'')); }
   for(const m of h.matchAll(/<link[^>]*rel="preload"[^>]*href="([^"]+)"/g)){ fonts.push(m[1]); }
   const sum=(set)=>{let r=0,g=0,b=0;for(const f of set){const buf=fs.readFileSync(path.join(dist,f));r+=buf.length;g+=gz(buf);b+=br(buf);}return [r,g,b]};
   const hb=Buffer.from(h);

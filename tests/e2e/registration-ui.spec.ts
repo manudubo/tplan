@@ -83,7 +83,7 @@ test.describe('@qa-noauth sign-up entry points', () => {
     const redirectUri = new URL(url.searchParams.get('redirect_uri')!);
     expect(redirectUri.search, 'redirect_uri must not carry a query string').toBe('');
     expect(redirectUri.hash).toBe('');
-    expect(redirectUri.pathname).toMatch(/\/PruebaMapJapan\/(dashboard|profile|index)\.html$/);
+    expect(redirectUri.pathname).toMatch(/\/tplan\/(dashboard|profile|index)\.html$/);
     await expect(page.locator('#mock-kc')).toBeVisible();
   });
 
@@ -95,7 +95,7 @@ test.describe('@qa-noauth sign-up entry points', () => {
     await page.getByRole('button', { name: 'Sign up' }).first().click();
     const redirectUri = new URL(new URL((await registration).url()).searchParams.get('redirect_uri')!);
     expect(redirectUri.search).toBe('');
-    expect(redirectUri.pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(redirectUri.pathname).toBe('/tplan/dashboard.html');
   });
 
   test('dashboard prompt offers Sign up and Sign in, plus the recovery link', async ({ page }) => {
@@ -247,7 +247,7 @@ test.describe('@qa-noauth email verification screen', () => {
     await verify(page).other.click();
     const url = new URL((await logout).url());
     const target = url.searchParams.get('post_logout_redirect_uri') ?? url.searchParams.get('redirect_uri') ?? '';
-    expect(target).toMatch(/\/PruebaMapJapan\/index\.html$/);
+    expect(target).toMatch(/\/tplan\/index\.html$/);
   });
 
   test('two tabs: verifying in one clears the screen in the other', async ({ page, context }) => {

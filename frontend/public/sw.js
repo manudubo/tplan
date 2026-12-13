@@ -1,8 +1,14 @@
 // __BUILD_VERSION__ is replaced at build time by the swVersion Vite plugin
 // (hash of the emitted bundle), so every deploy rotates the cache.
-const CACHE_NAME = 'japan-trip-__BUILD_VERSION__';
-// Only caches with this prefix belong to this app (CacheStorage is shared per origin).
-const CACHE_PREFIX = 'japan-trip-';
+const CACHE_NAME = 'tplan-__BUILD_VERSION__';
+// Only caches with these prefixes belong to this app (CacheStorage is shared per origin).
+// 'japan-trip-' is the name before the rename to TPlan: caches written by an older build still
+// exist in users' browsers and must be retired too (keep this for at least two releases).
+const CACHE_PREFIX = 'tplan-';
+// Not a build cache: the page-side trip cover store (src/modules/coverCache.ts) shares the prefix and must
+// survive every activation.
+const COVER_CACHE = 'tplan-covers-v1';
+const LEGACY_CACHE_PREFIX = 'japan-trip-';
 
 const PRECACHE_ASSETS = [
   './',
@@ -148,7 +154,7 @@ self.addEventListener('activate', (event) => {
     // it (S5). caches.keys() lists in creation order, so the previous one is the last before
     // the current one.
     caches.keys().then(keys => {
-      const ours = keys.filter(key => key.startsWith(CACHE_PREFIX));
+      const ours = keys.filter(key => key !== COVER_CACHE && (key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_CACHE_PREFIX)));
       const current = ours.indexOf(CACHE_NAME);
       const older = current === -1 ? ours : ours.slice(0, current);
       const keep = older.length > 0 ? older[older.length - 1] : null;

@@ -9,7 +9,7 @@ on:
       base_url:
         description: 'Target URL to audit'
         required: false
-        default: 'https://manudubo.github.io/PruebaMapJapan/'
+        default: 'https://manudubo.github.io/tplan/'
 
 permissions:
   contents: write
@@ -55,7 +55,7 @@ jobs:
 
       - name: Run Playwright multi-resolution E2E audit (0 LLM tokens)
         env:
-          QA_BASE_URL: ${{ inputs.base_url || 'https://manudubo.github.io/PruebaMapJapan/' }}
+          QA_BASE_URL: ${{ inputs.base_url || 'https://manudubo.github.io/tplan/' }}
           QA_RUN_DATE: ${{ steps.meta.outputs.run_date }}
           QA_OUT_DIR: qa-artifacts/${{ steps.meta.outputs.run_date }}
           QA_USERNAME: ${{ secrets.QA_USERNAME }}

@@ -97,7 +97,7 @@ describe('loginRedirectUri: only registered pages go to Keycloak', () => {
   });
 
   it.each([
-    ['another origin', 'https://evil.example/PruebaMapJapan/trip.html?tripId=1'],
+    ['another origin', 'https://evil.example/tplan/trip.html?tripId=1'],
     ['a protocol-relative URL', '//evil.example/x'],
     ['a path outside the app', `${ORIGIN}/elsewhere/page.html?x=1`],
   ])('%s is never remembered (no open redirect): dashboard, nothing stored', (_l, target) => {
