@@ -61,7 +61,8 @@ async function loadPage(): Promise<typeof import('@/pages/dashboard')> {
 }
 
 /** What stays on the document after the page is gone, on purpose (the shell, not the page). */
-const DOCUMENT_LEVEL = /offlineBanner|storagePersist|swRegister|theme\.ts|toast\.ts|i18n|authStatusUI|crossTab|keycloak|sessionTiming|viewportKeyboard|inAppBanner|formNormalization|ai\/keyStore|installCapture|dashboard\.ts.*pageshow/;
+// commandPalette/launcher: the Ctrl/Cmd+K shortcut belongs to the shell (the top bar), it must survive a handoff between pages.
+const DOCUMENT_LEVEL = /offlineBanner|storagePersist|swRegister|theme\.ts|toast\.ts|i18n|authStatusUI|crossTab|keycloak|sessionTiming|viewportKeyboard|inAppBanner|formNormalization|ai\/keyStore|installCapture|commandPalette\/launcher|dashboard\.ts.*pageshow/;
 
 beforeEach(() => {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });

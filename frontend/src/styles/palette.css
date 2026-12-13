@@ -1,0 +1,73 @@
+/*
+ * Command palette (modules/commandPalette/palette.ts). Lazy: loaded with the palette chunk, not part of core.css.
+ * It sits in the Sheet frame (sheet.css owns width, header, padding, close button), so this file only styles the content:
+ * the field, the list and its rows. Square corners, tokens only (light and dark follow the theme), 44 px rows, no motion.
+ */
+
+.jp-palette {
+  display: grid;
+  gap: var(--jp-space-3, 12px);
+}
+
+.jp-palette__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--jp-control-h);
+  padding: 0 var(--jp-space-3, 12px);
+  font: inherit;
+  font-size: var(--jp-text-md);
+  color: var(--jp-text);
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+}
+
+.jp-palette__input:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+.jp-palette__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--jp-border);
+}
+
+.jp-palette__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--jp-space-3, 12px);
+  box-sizing: border-box;
+  min-height: var(--jp-control-h);
+  padding: 8px var(--jp-space-3, 12px);
+  font-size: var(--jp-text-md);
+  color: var(--jp-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.jp-palette__option + .jp-palette__option {
+  border-top: 1px solid var(--jp-border);
+}
+
+/* The highlighted row: a tint and a start-edge bar, so it never rests on colour alone (the row is also aria-selected). */
+.jp-palette__option.is-active {
+  background: var(--jp-accent-subtle);
+  box-shadow: inset 3px 0 0 var(--jp-accent-solid);
+}
+
+.jp-palette__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jp-palette__hint {
+  flex: none;
+  font-size: var(--jp-text-sm);
+  color: var(--jp-text-secondary);
+}

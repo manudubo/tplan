@@ -18,6 +18,9 @@ f9542984e041838350fc23a7740621ff46a183e4:backend/src/auth/keycloak.test.ts:gener
 # --- in a later commit and frontend/tests/fake-provider-keys.test.ts keeps it from coming back.
 b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
 
+# --- Fake registry token (tok.SECRET-123) inside a curl stub of the selfhost tests, flagged as generic-api-key.
+97f18a21529e8ac879d23f1f9c750dd2074e389d:deploy/selfhost/tests/scripts.test.sh:generic-api-key:2622
+
 # --- Historical: japan-trip-worker local KC client secret in docs (rotation required, see triage doc) ---
 44af50a97804769a367095bdcbc8e1f72845337d:.planning/phases/13-security-audit-documentation/13-03-PLAN.md:generic-api-key:81
 b2b4f6dd425a1ef7e6599127a1615033599193ad:.planning/phases/07-passkey-login-wire-browser-passkey-keycloak-flow-as-default-/07-08-SUMMARY.md:generic-api-key:38
@@ -50,3 +53,11 @@ b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-chan
 9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/recovery.test.ts:generic-api-key:893
 # WP-11: a made-up UUID used as the Idempotency-Key in the replay tests (never a real credential). Merge commits keep this hash stable.
 f138dfe8c0d4db96e4e24656d33ae3662b02310b:backend/src/routes/idempotency.test.ts:generic-api-key:33
+# Test fixtures in earlier commits of the command-palette branch, seen again once main was merged into it (2026-12-13): made-up Idempotency-Key UUID (location.test.ts), a fake AIza-shaped key in ai-planner-resume-stages.test.ts, and the literal 'key-12345678' stash key in two first-stop tests. None is a credential.
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:205
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:215
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/create-trip-destination-editor.test.ts:generic-api-key:225
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/first-stop-notice.test.ts:generic-api-key:10
+076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/first-stop-notice.test.ts:generic-api-key:21
+b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
+c808785e6a178e77c826c79782ca620096615098:backend/src/routes/location.test.ts:generic-api-key:21

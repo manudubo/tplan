@@ -133,7 +133,8 @@ async function loadPage(): Promise<typeof import('@/pages/tripDetail')> {
  * page: the offline banner, the theme, the global error handler, form normalisation, the AI key's pagehide wipe, the
  * session watchers, and the browser's install event, which fires once per document and must be held until the trip is saved.
  */
-const DOCUMENT_LEVEL = /offlineBanner|storagePersist|swRegister|theme\.ts|toast\.ts|i18n|authStatusUI|crossTab|keycloak|sessionTiming|viewportKeyboard|inAppBanner|formNormalization|ai\/keyStore|installCapture/;
+// commandPalette/launcher: the Ctrl/Cmd+K shortcut belongs to the shell (the top bar), it must survive a handoff between pages.
+const DOCUMENT_LEVEL = /offlineBanner|storagePersist|swRegister|theme\.ts|toast\.ts|i18n|authStatusUI|crossTab|keycloak|sessionTiming|viewportKeyboard|inAppBanner|formNormalization|ai\/keyStore|installCapture|commandPalette\/launcher/;
 
 beforeEach(() => {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
