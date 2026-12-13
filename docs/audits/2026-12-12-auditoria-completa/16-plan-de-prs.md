@@ -121,7 +121,9 @@ Qué hace el script, sin empujar nada:
 - Cualquier otro conflicto lo para con un mensaje y queda para resolver a mano.
 
 Probado en un clon aparte: los ocho paquetes se arman sin intervención y el árbol de cada uno es idéntico al de las
-ramas verificadas. El árbol del último coincide con la rama de la auditoría salvo el orden de esas dos claves.
+ramas verificadas. El árbol del último coincide con la rama de la auditoría salvo el orden de esas dos claves y los
+dos commits de documentos que cierran la ronda (este plan y el estado de la ronda 3), que quedan solo en la rama de la
+auditoría; si los querés en main, van con `git cherry-pick -x` al final de G.
 
 ## Verificación de cada paquete
 

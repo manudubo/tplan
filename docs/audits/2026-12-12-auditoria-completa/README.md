@@ -166,6 +166,8 @@ Experimentos fundamentados que usan el repo como laboratorio. Cada uno tiene bas
 | [13-ia-agentes-innovacion.md](13-ia-agentes-innovacion.md) | Agentes para el repo y el producto, MCP con Keycloak, programa de innovación |
 | [14-contraste-produccion.md](14-contraste-produccion.md) | Qué se reproduce en producción, qué versión corre y hallazgos nuevos |
 | [15-estado-ejecucion.md](15-estado-ejecucion.md) | Estado de ejecución del plan de acción: qué se hizo, qué quedó preparado y las acciones manuales del dueño |
+| [16-plan-de-prs.md](16-plan-de-prs.md) | La rama partida en ocho paquetes de PR: orden de merge, dependencias y cómo armar cada rama con `armar-paquete.sh` |
+| [17-estado-ronda-3.md](17-estado-ronda-3.md) | Estado de la ronda 3: ítems, hallazgos de la revisión, lo escrito sin correr, decisiones y acciones manuales |
 | [capturas/](capturas/) | 37 capturas del recorrido en mobile |
 
 Algunas citas web de los anexos 02 y 13 no se pudieron revalidar al final porque el entorno bloqueaba esos sitios; están marcadas en sus manifiestos. Las APIs de navegador citadas en 04 se pusieron sin consultar la web: conviene confirmar soporte antes de apoyarse en ellas.
