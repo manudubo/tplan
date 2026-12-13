@@ -87,7 +87,7 @@ describe('the editor opens an existing trip where it is being worked on', () => 
   afterEach(() => { app?.dispose(); app = null; document.body.innerHTML = ''; });
 
   it('a trip of one city opens on that city (no route of one stop)', () => {
-    window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=7');
+    window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=7');
     app = mountEditor({ trip: trip([KYOTO]) }, deps(trip([KYOTO])));
     expect(window.location.hash).toBe('#city/12');
     expect(document.getElementById('city-title')).not.toBeNull();
@@ -95,14 +95,14 @@ describe('the editor opens an existing trip where it is being worked on', () => 
 
   it('the day last edited here opens that city on that day', () => {
     window.localStorage.setItem(`${LAST_DAY_KEY_PREFIX}7`, '2027-03-09');
-    window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=7');
+    window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=7');
     app = mountEditor({ trip: trip([TOKYO, KYOTO, OSAKA]) }, deps(trip([TOKYO, KYOTO, OSAKA])));
     expect(window.location.hash).toBe('#city/13/2027-03-09');
   });
 
   it('an address that names a place is never overridden', () => {
     window.localStorage.setItem(`${LAST_DAY_KEY_PREFIX}7`, '2027-03-09');
-    window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=7#route');
+    window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=7#route');
     app = mountEditor({ trip: trip([KYOTO]) }, deps(trip([KYOTO])));
     expect(window.location.hash).toBe('#route');
     expect(document.getElementById('city-title')).toBeNull();

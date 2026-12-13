@@ -20,7 +20,7 @@
 # reaches the runner through ACTIONS_RUNNER_INPUT_JITCONFIG in the environment, not argv.
 #
 # Settings (environment, e.g. from the unit):
-#   RUNNER_REPO       owner/repo (default manudubo/PruebaMapJapan)
+#   RUNNER_REPO       owner/repo (default manudubo/tplan)
 #   RUNNER_USER       default gh-runner
 #   RUNNER_DIR        the installed runner folder (default /home/<user>/actions-runner)
 #   RUNNER_LABELS     comma-separated (default travelmap-ci); the workflows pick runners by vars.RUNNER*
@@ -30,7 +30,7 @@
 #   JIT_PAUSE         seconds between jobs and after an API error (default 15)
 set -uo pipefail
 
-RUNNER_REPO="${RUNNER_REPO:-manudubo/PruebaMapJapan}"
+RUNNER_REPO="${RUNNER_REPO:-manudubo/tplan}"
 RUNNER_USER="${RUNNER_USER:-gh-runner}"
 RUNNER_DIR="${RUNNER_DIR:-/home/$RUNNER_USER/actions-runner}"
 RUNNER_LABELS="${RUNNER_LABELS:-travelmap-ci}"

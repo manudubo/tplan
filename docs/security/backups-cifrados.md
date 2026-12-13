@@ -172,12 +172,12 @@ La clave privada viaja por la entrada estándar de `ssh` y no se escribe en el d
 
 ```bash
 # desde tu máquina
-ssh servidor 'cd ~/PruebaMapJapan/deploy/selfhost && ./scripts/restore.sh --drill --identity -' \
+ssh servidor 'cd ~/travelmap/deploy/selfhost && ./scripts/restore.sh --drill --identity -' \
   < ~/claves/travelmap-backup.txt
 
 # con la clave protegida por frase: la abrís en tu máquina y mandás el resultado
 age -d ~/claves/travelmap-backup.age \
-  | ssh servidor 'cd ~/PruebaMapJapan/deploy/selfhost && ./scripts/restore.sh --drill --identity -'
+  | ssh servidor 'cd ~/travelmap/deploy/selfhost && ./scripts/restore.sh --drill --identity -'
 ```
 
 (Ajustá la ruta del repo en el servidor.) El simulacro descifra en una copia privada, restaura en
@@ -190,7 +190,7 @@ pública del servidor: corregilo antes de necesitar un backup.
 Para confirmar además que el ledger está adentro:
 
 ```bash
-scp servidor:~/PruebaMapJapan/deploy/selfhost/backups/<fecha>/deletion-ledger.log.age /tmp/
+scp servidor:~/travelmap/deploy/selfhost/backups/<fecha>/deletion-ledger.log.age /tmp/
 age -d -i ~/claves/travelmap-backup.txt /tmp/deletion-ledger.log.age | wc -l   # una línea por cuenta borrada
 rm /tmp/deletion-ledger.log.age
 ```
@@ -200,7 +200,7 @@ rm /tmp/deletion-ledger.log.age
 ### En el mismo servidor
 
 ```bash
-ssh servidor 'cd ~/PruebaMapJapan/deploy/selfhost && ./scripts/restore.sh latest --yes --identity -' \
+ssh servidor 'cd ~/travelmap/deploy/selfhost && ./scripts/restore.sh latest --yes --identity -' \
   < ~/claves/travelmap-backup.txt
 ```
 
@@ -218,7 +218,7 @@ imprime el comando exacto para volver atrás, con `--identity`.
 3. Recuperar `.env` sin dejar la clave en el servidor:
 
    ```bash
-   ssh servidor 'cd ~/PruebaMapJapan/deploy/selfhost && umask 077 && age -d -i - -o .env backups/<fecha>/env.age' \
+   ssh servidor 'cd ~/travelmap/deploy/selfhost && umask 077 && age -d -i - -o .env backups/<fecha>/env.age' \
      < ~/claves/travelmap-backup.txt
    ```
 
