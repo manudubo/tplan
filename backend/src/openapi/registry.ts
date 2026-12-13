@@ -557,6 +557,13 @@ export const ROUTES: readonly RouteDoc[] = [
 
   // Planner agent (item 15, docs/design/agente-planner.md), off by default
   {
+    method: 'get',
+    path: '/api/agent/status',
+    summary: 'Whether the planner agent is on, its providers and the longest request. The editor shows its entry point only on this 200.',
+    tag: AGENT,
+    description: AGENT_OFF,
+  },
+  {
     method: 'post',
     path: '/api/agent/trips/{tripId}/runs',
     summary: 'Run the planner agent on a trip the caller can read, with their own model key. It reads the trip and proposes changes; it writes nothing.',
