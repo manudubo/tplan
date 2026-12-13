@@ -402,7 +402,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.diag.endpointPlain': 'sin transmisión',
   'ai.diag.size': 'Tamaño del pedido: {chars} caracteres; tope de salida {cap} tokens; nivel de razonamiento {level}',
   'ai.diag.notSent': 'no enviado',
-  'ai.diag.timeline': 'Cronología: pedido enviado 0.0 s; encabezados de la respuesta {headers}; primer byte del cuerpo {first}; último byte {last}; fin {ended}',
+  'ai.diag.timeline': 'Cronología: pedido enviado 0,0 s; encabezados de la respuesta {headers}; primer byte del cuerpo {first}; último byte {last}; fin {ended}',
   'ai.diag.wait': 'Tiempo máximo hasta el primer byte: {n} s',
   'ai.diag.status': 'Estado HTTP: {status}',
   'ai.diag.none': 'ninguno',

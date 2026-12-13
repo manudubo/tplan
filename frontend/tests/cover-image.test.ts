@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
+import { intlLocale } from '@/i18n/locale';
 import {
   ATTEMPTS,
   CENTER,
@@ -128,6 +129,13 @@ describe('formatBytes and uploadProblem', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(84_300)).toBe('84 KB');
     expect(formatBytes(1_250_000)).toBe('1.3 MB');
+  });
+
+  it('writes the decimal in the app\'s language: "1,3 MB" in Spanish', () => {
+    // The default is the app's own tag (intlLocale()); this file runs in node, without the storage that picks Spanish.
+    expect(formatBytes(1_250_000, intlLocale('es'))).toBe('1,3 MB');
+    expect(formatBytes(5_000_000, intlLocale('es'))).toBe('5,0 MB');
+    expect(formatBytes(5_000_000, intlLocale('en'))).toBe('5.0 MB');
   });
 
   it('maps the server refusals to the problem the person is told', () => {

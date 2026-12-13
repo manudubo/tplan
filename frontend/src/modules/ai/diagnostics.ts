@@ -8,7 +8,7 @@
  * key, never the prompt or any text of the answer. The text form is plain, for a "Copy details" button.
  */
 
-import { t } from '@/i18n';
+import { formatNumber, t } from '@/i18n';
 
 export type EndpointKind = 'stream' | 'non-stream';
 
@@ -75,7 +75,7 @@ export function newAttempt(init: Pick<AttemptTrace, 'stage' | 'model' | 'endpoin
   };
 }
 
-const secs = (ms: number | null): string => (ms === null ? t('ai.tech.never') : t('ai.tech.seconds', { n: (ms / 1000).toFixed(1) }));
+const secs = (ms: number | null): string => (ms === null ? t('ai.tech.never') : t('ai.tech.seconds', { n: formatNumber(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
 
 /** Plain text for one attempt (no key, no prompt). */
 export function formatAttempt(a: AttemptTrace, index: number, total: number): string {

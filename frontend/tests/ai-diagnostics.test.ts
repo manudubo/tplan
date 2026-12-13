@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { providerById } from '../src/data/aiProviders';
 import { AiProviderError, callProvider, setDiagnosticsSink, type FallbackInfo } from '../src/modules/ai/providers';
-import { formatDiagnostics, type CallDiagnostics } from '../src/modules/ai/diagnostics';
+import { formatAttempt, formatDiagnostics, newAttempt, type CallDiagnostics } from '../src/modules/ai/diagnostics';
+import { setLocale } from '@/i18n/locale';
+import { registerCatalog } from '@/i18n/registry';
+import { es as esAi } from '@/i18n/catalog/es/ai';
 import { stageModels, describeStageModels, detailsFirstByteMs, FIRST_BYTE_MS } from '../src/modules/ai/modelPolicy';
 import { isSlowRightNow, testConnection, verdictFor, type ProbeResult } from '../src/modules/ai/connectionTest';
 
@@ -409,5 +412,19 @@ describe('test the connection', () => {
     const fail = (kind: string, message: string): ProbeResult => ({ endpoint: 'stream', ok: false, headersS: null, firstByteS: null, totalS: 1, status: null, bytes: 0, errorKind: kind, errorMessage: message, timedOut: false });
     expect(verdictFor(fail('network', ''), { ...fail('network', ''), endpoint: 'non-stream' })).toContain('Could not reach the provider');
     expect(verdictFor(fail('model_unavailable', 'gone'), fail('model_unavailable', 'gone'))).toContain('does not offer this model');
+  });
+});
+
+describe('technical details in Spanish', () => {
+  it('seconds carry the Spanish decimal comma, not a fixed point', () => {
+    registerCatalog('es', esAi);
+    setLocale('es');
+    try {
+      const a = { ...newAttempt({ stage: 'route', model: 'm', endpoint: 'e', requestChars: 1, maxOutputTokens: 1, thinkingLevel: null, firstByteLimitMs: 1 } as never), headersMs: 1234, firstByteMs: 2500, lastByteMs: 9000, endedMs: 9100 };
+      const text = formatAttempt(a, 0, 1);
+      expect(text).toContain('pedido enviado 0,0 s; encabezados de la respuesta 1,2 s; primer byte del cuerpo 2,5 s; último byte 9,0 s; fin 9,1 s');
+    } finally {
+      setLocale('en');
+    }
   });
 });
