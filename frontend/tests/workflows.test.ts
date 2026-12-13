@@ -751,6 +751,12 @@ describe('ci: test-scripts job', () => {
     expect(src).toContain('docker-pull-retry.sh');
     expect(src).toContain('docker run --rm --pull never');
   });
+
+  it('lints and tests the local verification kit (only local targets, dry run by default)', () => {
+    expect(steps.some((s) => /^shellcheck .*scripts\/verify\/\*\.sh/.test(s.run ?? ''))).toBe(true);
+    expect(idx((s) => s.run === 'bash scripts/verify/local-verify.test.sh')).toBeGreaterThan(-1);
+    expect(idx((s) => s.run === 'node --test scripts/verify/*.test.mjs')).toBeGreaterThan(-1);
+  });
 });
 
 
