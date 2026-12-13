@@ -2,7 +2,7 @@
 
 This guide runs the backend, Keycloak (login) and Postgres on your own Ubuntu
 machine with Docker, reachable from the internet over HTTPS. The website itself
-stays on GitHub Pages (`https://manudubo.github.io/PruebaMapJapan/`) and calls
+stays on GitHub Pages (`https://manudubo.github.io/tplan/`) and calls
 your server in the default `FRONTEND_MODE=pages`; with `FRONTEND_MODE=selfhost` this server serves it too (same
 origin, see "Hosting the frontend on this server"). The diagram below shows the `pages` mode.
 
@@ -41,7 +41,7 @@ Default mode, **single-host** with Tailscale Funnel (no domain, no router ports)
 
 ```
  Phone / laptop browser
-   │  https://manudubo.github.io/PruebaMapJapan/   (GitHub Pages: HTML/JS only)
+   │  https://manudubo.github.io/tplan/   (GitHub Pages: HTML/JS only)
    │
    │  https://legion-server.tailad4a36.ts.net/api/...   and   .../auth/...
    ▼
@@ -241,7 +241,7 @@ may land in spam at first; mark it "not spam" once.
 
 ```bash
 cd ~
-git clone https://github.com/manudubo/PruebaMapJapan.git travelmap
+git clone https://github.com/manudubo/tplan.git travelmap
 cd ~/travelmap/deploy/selfhost
 ```
 
@@ -382,7 +382,7 @@ Notes:
   Cloudflare Workers (`deploy-backend.yml`). Without it that workflow skips itself.
 
 **Verify:** after the deploy finishes, open
-`https://manudubo.github.io/PruebaMapJapan/dashboard.html`, press *Sign in*; the
+`https://manudubo.github.io/tplan/dashboard.html`, press *Sign in*; the
 login page is served from `legion-server.tailad4a36.ts.net/auth/...`.
 
 ### 9. First account
@@ -392,7 +392,7 @@ There are two ways to get your first account. Pick one.
 **A. Sign up on the website** (needs `REGISTRATION_ENABLED=true` in `.env`, see
 [Open sign-up](#open-sign-up); with the default `false` the button is not shown
 and the realm refuses registration). Open
-`https://manudubo.github.io/PruebaMapJapan/`, press **Sign up**, type your email
+`https://manudubo.github.io/tplan/`, press **Sign up**, type your email
 (it becomes your username) and let the browser create a **passkey** (Face ID,
 Touch ID, Windows Hello, Android). You land on the dashboard, which asks for a
 **6-digit code** emailed to that address; type it and the app opens. No password
@@ -884,7 +884,7 @@ changes nothing. In `selfhost` mode (single-host only):
   itself stays the per-page `<meta>`, whose inline-script hashes a header cannot know).
 - Keycloak: `https://PUBLIC_HOST/` becomes the primary frontend (`base_url`, redirect URIs for every
   page in `LOGIN_REDIRECT_PAGES` plus `silent-check-sso.html`, post-logout URIs, web origin). The old
-  Pages site stays registered (its own base path `/PruebaMapJapan/`) and allowed by CORS while
+  Pages site stays registered (its own base path `/tplan/`) and allowed by CORS while
   `FRONTEND_PAGES_ALSO=true` (default). `FRONTEND_ORIGIN_EXTRA` registers further frontends: space or
   comma separated exact https URLs, optionally with a `/path/`, e.g. `https://a.example.org
   https://b.example.org/app/`. Anything else (wildcard, http, upper case, query, credentials) stops
@@ -1889,7 +1889,7 @@ and delete users and trips (with the Keycloak admin API), and some of them chang
 | Browser console: *blocked by CORS policy* | `FRONTEND_ORIGIN` must be exactly `https://manudubo.github.io` (no path, no trailing slash). Check: `curl -si -X OPTIONS https://<host>/api/trips -H 'Origin: https://manudubo.github.io' -H 'Access-Control-Request-Method: GET' \| grep -i access-control-allow-origin`. |
 | Browser console: *Refused to connect ... Content Security Policy* | The Pages build has old URLs baked in. Fix the `VITE_*` secrets and re-run the Pages deploy (step 8). |
 | Login page: *Invalid parameter: redirect_uri* | Realm not applied, or `FRONTEND_ORIGIN`/`FRONTEND_BASE_PATH` wrong: fix `.env`, `./scripts/keycloak-apply.sh`. |
-| Keycloak error page (e.g. *Registration not allowed*): *Back to application* goes to `http://localhost:5173/...` | The realm was applied before the client root/base URL came from `FRONTEND_ORIGIN`. Re-run `./scripts/keycloak-apply.sh`: the plan shows the `japan-trip-frontend` client changing `root_url`/`base_url` to `https://manudubo.github.io/PruebaMapJapan/`. |
+| Keycloak error page (e.g. *Registration not allowed*): *Back to application* goes to `http://localhost:5173/...` | The realm was applied before the client root/base URL came from `FRONTEND_ORIGIN`. Re-run `./scripts/keycloak-apply.sh`: the plan shows the `japan-trip-frontend` client changing `root_url`/`base_url` to `https://manudubo.github.io/tplan/`. |
 | Login page: *HTTPS required* | Keycloak reached without `X-Forwarded-Proto: https`. Only use the public URL; the proxy adds the header. |
 | API answers 401 right after a good login | Issuer mismatch: `KEYCLOAK_URL` must equal the public `.../auth` URL (the scripts derive it from `PUBLIC_HOST`). Also check the server clock: `timedatectl` must say *System clock synchronized: yes* (tokens live 5 minutes). |
 | Passkey: *operation not allowed* / not offered | The page host differs from the passkey rpId (`PUBLIC_HOST`). Renamed machine? See [Passkeys](#passkeys-and-the-host-name). |

@@ -69,7 +69,7 @@ variable "app_origins" {
 
 # HOST-FE-01: additional frontends registered next to app_origins[0] + app_base_path, each with its
 # own path: "https://<host>" (served at /) or "https://<host>/<path>/" (trailing slash). Used while
-# moving the site between GitHub Pages (https://<user>.github.io/PruebaMapJapan/) and the server
+# moving the site between GitHub Pages (https://<user>.github.io/tplan/) and the server
 # (https://<host>/). They get exact redirect URIs for every login page, post-logout URIs and a web
 # origin, nothing wider. The kit fills it from FRONTEND_ORIGIN_EXTRA / FRONTEND_PAGES_ALSO.
 variable "extra_app_urls" {
@@ -97,7 +97,7 @@ variable "app_base_path" {
 
   validation {
     condition     = var.app_base_path == null ? true : can(regex("^/([A-Za-z0-9._-]+/)*$", var.app_base_path))
-    error_message = "app_base_path must start and end with / (e.g. /PruebaMapJapan/)."
+    error_message = "app_base_path must start and end with / (e.g. /tplan/)."
   }
 }
 

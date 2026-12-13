@@ -301,13 +301,13 @@ run "local_without_test_passwords_fails" {
 }
 
 # --- Client root/base URL: the "Back to application" link (error pages, login footer) ---
-# Bug: "Registration not allowed" linked to http://localhost:5173/PruebaMapJapan/ in production.
+# Bug: "Registration not allowed" linked to http://localhost:5173/tplan/ in production.
 
 run "production_client_urls_come_from_deploy_defaults" {
   command = plan
 
   assert {
-    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "https://manudubo.github.io/PruebaMapJapan/"
+    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "https://manudubo.github.io/tplan/"
     error_message = "production base_url must be pagesOrigin + appBasePath from config/deploy-defaults.json"
   }
   assert {
@@ -380,7 +380,7 @@ run "local_profile_keeps_localhost_client_urls" {
   }
 
   assert {
-    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "http://localhost:5173/PruebaMapJapan/"
+    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "http://localhost:5173/tplan/"
     error_message = "local profile keeps the Vite dev origin as base_url"
   }
 }

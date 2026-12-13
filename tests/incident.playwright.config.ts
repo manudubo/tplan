@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: 'line',
   outputDir: '../test-results/mobile-incident',
   use: {
-    baseURL: 'http://localhost:5173/PruebaMapJapan/',
+    baseURL: 'http://localhost:5173/tplan/',
     serviceWorkers: 'block',
     screenshot: 'only-on-failure',
     trace: 'off',

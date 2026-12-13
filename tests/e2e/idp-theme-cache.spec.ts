@@ -112,7 +112,7 @@ test.describe('live Keycloak', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('the login page links the stylesheet with ?v=, and that URL serves the current file', async ({ request }) => {
-    const page = await request.get(`${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/auth?client_id=japan-trip-frontend&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2FPruebaMapJapan%2Fdashboard.html&response_type=code&scope=openid&ui_locales=en&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`, { timeout: 5000 }).catch(() => null);
+    const page = await request.get(`${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/auth?client_id=japan-trip-frontend&redirect_uri=http%3A%2F%2Flocalhost%3A5173%2Ftplan%2Fdashboard.html&response_type=code&scope=openid&ui_locales=en&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`, { timeout: 5000 }).catch(() => null);
     test.fixme(!page?.ok(), 'requires a Keycloak with the japan-trip realm (scripts/ci/keycloak-flow.sh)');
     const html = await page!.text();
     const href = /<link href="([^"]*japan-trip\/css\/login\.css\?v=[0-9a-f]+)"/.exec(html)?.[1];

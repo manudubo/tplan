@@ -36,8 +36,8 @@ describe('live tile provider (opt-in)', () => {
     const url = tileUrl(cfg.tileUrl);
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'TravelMap-tile-check/1.0 (+https://github.com/manudubo/PruebaMapJapan)',
-        Referer: 'https://manudubo.github.io/PruebaMapJapan/',
+        'User-Agent': 'TravelMap-tile-check/1.0 (+https://github.com/manudubo/tplan)',
+        Referer: 'https://manudubo.github.io/tplan/',
       },
     });
     expect(res.status, `${theme}: ${url}`).toBe(200);

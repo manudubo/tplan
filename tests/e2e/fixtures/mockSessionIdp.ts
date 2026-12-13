@@ -127,7 +127,7 @@ function answer(idp: SessionIdp, req: IdpRequest): IdpAnswer {
     const confirmation = html('<h1>Do you want to log out?</h1>', idpContract.logout.noParamsStatus);
     if (!back) return confirmation;
     // Only URIs registered on the client are honoured (terraform post_logout_uris: <origin><base>index.html and <origin>/).
-    if (!/^http:\/\/localhost:\d+(\/PruebaMapJapan\/index\.html|\/)$/.test(back)) {
+    if (!/^http:\/\/localhost:\d+(\/tplan\/index\.html|\/)$/.test(back)) {
       return html('<h1>Invalid redirect uri</h1>', idpContract.logout.unregisteredRedirectStatus);
     }
     // Without id_token_hint a live session is NOT ended silently: Keycloak asks the user first.

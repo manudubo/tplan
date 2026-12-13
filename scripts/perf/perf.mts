@@ -1,4 +1,4 @@
-// Usage: node scripts/perf/server.mjs & PERF_BASE=http://localhost:4175/PruebaMapJapan/ npx tsx scripts/perf/perf.mts out.json [slow4g|cpuonly] [reps] [landing,city-tokyo,dashboard,trip]
+// Usage: node scripts/perf/server.mjs & PERF_BASE=http://localhost:4175/tplan/ npx tsx scripts/perf/perf.mts out.json [slow4g|cpuonly] [reps] [landing,city-tokyo,dashboard,trip]
 // Core Web Vitals sweep (FCP, LCP, CLS, TBT, INP, bytes) on an emulated Pixel 7, cold and warm (service worker). Env: CHROMIUM_PATH to use a specific browser, WAIT (ms), SHOT (screenshot path).
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -11,7 +11,7 @@ const { mockApi } = await import(F + 'mockApi.ts');
 const { stubMapThirdParty, stubWidgetApis } = await import(F + 'mockThirdParty.ts');
 const { japanTrip, routeOwnerTrip } = await import(F + 'mockTripView.ts');
 
-const BASE = process.env.PERF_BASE ?? 'http://localhost:4175/PruebaMapJapan/';
+const BASE = process.env.PERF_BASE ?? 'http://localhost:4175/tplan/';
 const OUT = process.argv[2];
 const PROFILE = process.argv[3] || 'slow4g'; // slow4g | cpuonly
 const REPS = +(process.argv[4] || 3);

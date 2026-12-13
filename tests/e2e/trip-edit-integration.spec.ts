@@ -26,7 +26,7 @@ const sessionEntries: [string, string][] = (() => {
   }
 })();
 
-const FRONTEND_BASE = 'http://localhost:5173/PruebaMapJapan';
+const FRONTEND_BASE = 'http://localhost:5173/tplan';
 const API_BASE = 'http://localhost:8787/api';
 
 // Trips created by this file, deleted in afterAll so repeated runs do not pile up rows.

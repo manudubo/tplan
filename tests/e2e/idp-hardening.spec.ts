@@ -24,7 +24,7 @@ import { FailurePacer } from './fixtures/kc-pacing';
 const KEYCLOAK_URL = (process.env.KEYCLOAK_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
 const PROFILE = process.env.E2E_KC_PROFILE ?? 'local';
 const APP_ORIGIN = process.env.E2E_APP_ORIGIN ?? 'https://manudubo.github.io';
-const APP_REDIRECT = `${APP_ORIGIN}/PruebaMapJapan/dashboard.html`;
+const APP_REDIRECT = `${APP_ORIGIN}/tplan/dashboard.html`;
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 const ISSUER = process.env.E2E_KC_ISSUER ?? `${KEYCLOAK_URL}/realms/japan-trip`;
 const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
@@ -124,17 +124,17 @@ test.describe('Keycloak internet-exposure hardening', () => {
 
   test.describe('redirect_uri allow-list is exact', () => {
     const bad: Array<[string, string]> = [
-      ['foreign origin', 'https://evil.example/PruebaMapJapan/dashboard.html'],
-      ['another github.io user', 'https://attacker.github.io/PruebaMapJapan/dashboard.html'],
-      ['suffix look-alike host', `${APP_ORIGIN}.evil.test/PruebaMapJapan/dashboard.html`],
+      ['foreign origin', 'https://evil.example/tplan/dashboard.html'],
+      ['another github.io user', 'https://attacker.github.io/tplan/dashboard.html'],
+      ['suffix look-alike host', `${APP_ORIGIN}.evil.test/tplan/dashboard.html`],
       ['http downgrade', APP_REDIRECT.replace('https://', 'http://')],
-      ['unlisted page on the right origin', `${APP_ORIGIN}/PruebaMapJapan/evil.html`],
-      ['path traversal', `${APP_ORIGIN}/PruebaMapJapan/../evil/dashboard.html`],
-      ['encoded traversal', `${APP_ORIGIN}/PruebaMapJapan/%2e%2e/evil/dashboard.html`],
-      ['userinfo trick', `https://manudubo.github.io@evil.example/PruebaMapJapan/dashboard.html`],
+      ['unlisted page on the right origin', `${APP_ORIGIN}/tplan/evil.html`],
+      ['path traversal', `${APP_ORIGIN}/tplan/../evil/dashboard.html`],
+      ['encoded traversal', `${APP_ORIGIN}/tplan/%2e%2e/evil/dashboard.html`],
+      ['userinfo trick', `https://manudubo.github.io@evil.example/tplan/dashboard.html`],
       ['fragment smuggling', `${APP_REDIRECT}#@evil.example`],
     ];
-    if (PROFILE === 'production') bad.push(['localhost in production', 'http://localhost:5173/PruebaMapJapan/dashboard.html']);
+    if (PROFILE === 'production') bad.push(['localhost in production', 'http://localhost:5173/tplan/dashboard.html']);
 
     for (const [label, uri] of bad) {
       test(`${label} → no redirect`, async ({ request }) => {

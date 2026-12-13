@@ -123,7 +123,7 @@ export async function signUp(page: Page, email: string, beforePasskey?: () => Pr
   await expect(page.locator('#registerWebAuthn')).toBeEnabled();
   await beforePasskey?.();
   await page.locator('#registerWebAuthn').click();
-  await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+  await page.waitForURL(/\/tplan\/dashboard\.html/);
 }
 
 /**

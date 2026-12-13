@@ -7,7 +7,7 @@
  *
  * Usage (env):
  *   PUBLIC_URL=https://host  KC_PATH=/auth  REALM=japan-trip
- *   CLIENT_ID=japan-trip-frontend  REDIRECT_URI=https://manudubo.github.io/PruebaMapJapan/dashboard.html
+ *   CLIENT_ID=japan-trip-frontend  REDIRECT_URI=https://manudubo.github.io/tplan/dashboard.html
  *   ORIGIN=https://manudubo.github.io  USERNAME=...  PASSWORD=...
  *   API_URL=https://host/api   (default PUBLIC_URL/api)
  *   NODE_EXTRA_CA_CERTS=root.crt  for a test CA
@@ -21,7 +21,7 @@ const PUBLIC_URL = env.PUBLIC_URL;
 const KC = `${PUBLIC_URL}${env.KC_PATH ?? '/auth'}`;
 const REALM = env.REALM ?? 'japan-trip';
 const CLIENT_ID = env.CLIENT_ID ?? 'japan-trip-frontend';
-const REDIRECT_URI = env.REDIRECT_URI ?? 'https://manudubo.github.io/PruebaMapJapan/dashboard.html';
+const REDIRECT_URI = env.REDIRECT_URI ?? 'https://manudubo.github.io/tplan/dashboard.html';
 const ORIGIN = env.ORIGIN ?? 'https://manudubo.github.io';
 const API_URL = env.API_URL ?? `${PUBLIC_URL}/api`;
 

@@ -57,12 +57,12 @@ describe('service worker precache stamping', () => {
       'assets/inter-latin-400-a1.woff2': 'f', 'assets/inter-latin-600-a2.woff2': 'f',
       'assets/inter-latin-500-a3.woff2': 'f', 'assets/inter-latin-ext-400-a4.woff2': 'f', 'assets/img/x-1.png': 'd',
       'index.html': [
-        '<script type="module" crossorigin src="/PruebaMapJapan/assets/main-abc.js"></script>',
-        '<link rel="modulepreload" crossorigin href="/PruebaMapJapan/assets/Navbar-xyz.js">',
-        '<link rel="stylesheet" crossorigin href="/PruebaMapJapan/assets/Navbar-ghi.css">',
-        '<link rel="icon" href="/PruebaMapJapan/assets/img/x-1.png">',
+        '<script type="module" crossorigin src="/tplan/assets/main-abc.js"></script>',
+        '<link rel="modulepreload" crossorigin href="/tplan/assets/Navbar-xyz.js">',
+        '<link rel="stylesheet" crossorigin href="/tplan/assets/Navbar-ghi.css">',
+        '<link rel="icon" href="/tplan/assets/img/x-1.png">',
       ].join('\n'),
-      'trip-edit.html': '<script type="module" src="/PruebaMapJapan/assets/trip-edit-2.js"></script>',
+      'trip-edit.html': '<script type="module" src="/tplan/assets/trip-edit-2.js"></script>',
     });
     const sw = stamp(out);
     expect(sw).not.toContain('__BUILD_ASSETS__');

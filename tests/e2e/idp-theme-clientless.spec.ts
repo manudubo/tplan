@@ -24,7 +24,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/deploy-defaults.json'), 'utf8')) as { pagesOrigin: string; appBasePath: string };
 const APP_URL = `${DEFAULTS.pagesOrigin.replace(/\/+$/, '')}/${DEFAULTS.appBasePath.replace(/^\/+/, '')}`;
 const APP_ORIGIN = new URL(APP_URL).origin;
-const REDIRECT = 'http://localhost:5173/PruebaMapJapan/dashboard.html';
+const REDIRECT = 'http://localhost:5173/tplan/dashboard.html';
 const AUTH =
   `${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/auth?client_id=japan-trip-frontend` +
   `&redirect_uri=${encodeURIComponent(REDIRECT)}&response_type=code&scope=openid&ui_locales=en` +

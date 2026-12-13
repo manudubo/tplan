@@ -61,9 +61,9 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
 
     // The old code called login() at once; wait long enough for it to have happened.
     await settle(page);
-    expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
     expect(idp.navigations).toEqual([]);
-    expect(visited).toEqual(['/PruebaMapJapan/dashboard.html']);
+    expect(visited).toEqual(['/tplan/dashboard.html']);
 
     // Revalidated (a forced refresh) and retried, nothing more: bounded requests, no loop.
     expect(idp.refreshRequests).toBeGreaterThanOrEqual(1);
@@ -89,7 +89,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     for (let load = 0; load < 3; load++) {
       await (load === 0 ? page.goto('dashboard.html') : page.reload());
       await expect(page.locator(NOTICE)).toBeVisible({ timeout: 15_000 });
-      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+      expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
     }
     await settle(page);
     expect(idp.navigations).toEqual([]);
@@ -106,7 +106,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     const authorize = page.waitForRequest(isAuthorizeNavigation);
     await notice.getByRole('button', { name: 'Sign in' }).click();
     const authorizeUrl = new URL((await authorize).url());
-    expect(new URL(authorizeUrl.searchParams.get('redirect_uri')!).pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(new URL(authorizeUrl.searchParams.get('redirect_uri')!).pathname).toBe('/tplan/dashboard.html');
     expect(idp.navigations).toEqual(['auth']);
   });
 
@@ -127,7 +127,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     expect(idp.refreshRequests).toBeGreaterThanOrEqual(1);
     await expect(page.locator(NOTICE)).toHaveCount(0);
     expect(idp.navigations).toEqual([]);
-    expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
   });
 
   test('Spanish browsers get the Spanish notice', async ({ browser }) => {

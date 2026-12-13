@@ -37,7 +37,7 @@ describe('Pages origin: single source of truth', () => {
   it('is a bare https origin of the owner account', () => {
     expect(PAGES_ORIGIN).toBe('https://manudubo.github.io');
     expect(new URL(PAGES_ORIGIN).origin).toBe(PAGES_ORIGIN);
-    expect(APP_BASE_PATH).toBe('/PruebaMapJapan/');
+    expect(APP_BASE_PATH).toBe('/tplan/');
   });
 
   it('vite default base path matches APP_BASE_PATH (VITE_BASE overrides it: frontend/build/basePath.ts)', () => {

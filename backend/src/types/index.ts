@@ -69,7 +69,7 @@ export interface Env {
    */
   ALLOWED_ORIGINS?: string;
   /**
-   * Path the frontend is served under, "/" or e.g. "/PruebaMapJapan/" (default: config/deploy-defaults.json
+   * Path the frontend is served under, "/" or e.g. "/tplan/" (default: config/deploy-defaults.json
    * appBasePath). Only used to link the recover page from e-mails: the self-hosted frontend lives at "/".
    */
   APP_BASE_PATH?: string;

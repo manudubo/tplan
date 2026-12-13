@@ -24,8 +24,8 @@ export const API_URL = process.env.E2E_API_URL ?? '';
 export const APP_ORIGIN = process.env.E2E_APP_ORIGIN ?? 'http://localhost:5173';
 // A registered redirect page that runs no app code (it only forwards the fragment to its parent):
 // the preview server of CI serves it, and nothing calls the API behind the test's back.
-export const REDIRECT_URI = `${APP_ORIGIN}/PruebaMapJapan/silent-check-sso.html`;
-export const LOGOUT_REDIRECT_URI = `${APP_ORIGIN}/PruebaMapJapan/index.html`;
+export const REDIRECT_URI = `${APP_ORIGIN}/tplan/silent-check-sso.html`;
+export const LOGOUT_REDIRECT_URI = `${APP_ORIGIN}/tplan/index.html`;
 export const CLIENT_ID = 'japan-trip-frontend';
 export const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
 export const REQUIRE_BACKEND = process.env.CI_BACKEND === '1';

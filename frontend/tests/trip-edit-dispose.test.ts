@@ -34,7 +34,7 @@ const live = (): PageListener[] => tracker.live();
 
 beforeEach(() => {
   document.body.innerHTML = BODY;
-  window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=1#route');
+  window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=1#route');
   tracker = trackPageListeners();
 });
 
@@ -78,7 +78,7 @@ describe('mountEditor().dispose()', () => {
     const app = mountEditor({ trip }, deps());
     const go = vi.spyOn(app, 'go');
     app.dispose();
-    window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=1#share');
+    window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=1#share');
     window.dispatchEvent(new PopStateEvent('popstate'));
     expect(go).not.toHaveBeenCalled();
   });

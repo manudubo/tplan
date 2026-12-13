@@ -329,7 +329,7 @@ test.describe('theme render: screen specifics', () => {
     await expect(page.locator('#backToApplication')).toHaveCount(0);
     // the back button replaces the footer link: one way back, and it is the (captured) client's Base URL
     await expect(page.locator('a.jp-idp-exit')).toHaveCount(0);
-    expect(await page.locator('main a, footer a').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href')))).toEqual(['http://localhost:5173/PruebaMapJapan/']);
+    expect(await page.locator('main a, footer a').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href')))).toEqual(['http://localhost:5173/tplan/']);
     // the raw Keycloak sentence is there for support, collapsed
     await expect(page.locator('#jp-error-details')).not.toHaveAttribute('open', /.*/);
     await expect(page.locator('#jp-error-original')).toHaveText('Invalid parameter: redirect_uri');
@@ -351,7 +351,7 @@ test.describe('theme render: screen specifics', () => {
     await expect(page.locator('h1')).toHaveText('This link has expired');
     await expect(page.locator('#kc-page-subtitle')).toContainText('Go back to Japan Trip and sign in again');
     await expect(page.locator('#jp-error-action')).toHaveText('Back to Japan Trip');
-    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', 'http://localhost:5173/PruebaMapJapan/');
+    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', 'http://localhost:5173/tplan/');
     await expect(page.locator('a.jp-idp-exit')).toHaveCount(0);
     await expect(page.locator('#jp-error-original')).toContainText('Your sign-in session expired');
   });

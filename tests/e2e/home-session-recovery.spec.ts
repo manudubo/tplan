@@ -47,7 +47,7 @@ test.describe('@qa-noauth Home with a recovered session (iframe blocked)', () =>
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 15_000 });
       await page.locator('travel-nav .nav-brand').click();
       await expect(page.locator('#landing-login-btn')).toHaveText('Go to dashboard', { timeout: 15_000 });
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/index\.html\?home(#.*)?$/);
+      await expect(page).toHaveURL(/\/tplan\/index\.html\?home(#.*)?$/);
       await expect(page.locator('#landing-hero')).toBeVisible();
       await expect(page).toHaveURL(/index\.html\?home/);
       expect(idp.navigations.filter((n) => n !== 'auth?prompt=none')).toEqual([]);

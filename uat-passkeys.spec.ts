@@ -6,7 +6,7 @@
 import { test, expect, chromium } from '@playwright/test';
 
 const KC_URL = 'http://localhost:8080';
-const FRONTEND_BASE = 'http://localhost:5173/PruebaMapJapan';
+const FRONTEND_BASE = 'http://localhost:5173/tplan';
 // Master-realm admin of the local dev Keycloak (keycloak/docker-compose.yml bootstrap admin).
 const KC_ADMIN_USER = process.env.KC_ADMIN_USER ?? 'admin';
 const KC_ADMIN_PASS = process.env.KC_ADMIN_PASS ?? 'admin';
@@ -113,7 +113,7 @@ test('UAT-2 & UAT-3: register passkey via virtual authenticator, verify list, ca
   await page.fill('#password', TEST_PASS);
   await page.click('#kc-login');
 
-  await page.waitForURL(/PruebaMapJapan/, { timeout: 20000 });
+  await page.waitForURL(/tplan/, { timeout: 20000 });
   // Wait for the dashboard KC adapter to complete the token exchange so the
   // session cookie and sessionStorage tokens are written before navigating away
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
@@ -144,7 +144,7 @@ test('UAT-2 & UAT-3: register passkey via virtual authenticator, verify list, ca
   await registerBtn.click();
 
   // KC processes the credential and redirects back
-  await page.waitForURL(/PruebaMapJapan/, { timeout: 30000 });
+  await page.waitForURL(/tplan/, { timeout: 30000 });
   console.log('Back at frontend after registration:', page.url());
 
   if (!page.url().includes('profile.html')) {

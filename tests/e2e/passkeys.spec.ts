@@ -95,7 +95,7 @@ test.describe('Passkey flows', () => {
   });
 
   test('register passkey via CDP Virtual Authenticator', async ({ page }) => {
-    await page.goto(`${FRONTEND_URL}/PruebaMapJapan/profile.html`);
+    await page.goto(`${FRONTEND_URL}/tplan/profile.html`);
     await waitForProfileReady(page);
 
     const cdp = await page.context().newCDPSession(page);
@@ -125,7 +125,7 @@ test.describe('Passkey flows', () => {
 
   test('login with passkey via KC login form', async ({ page, browser }) => {
     // Step 1: Register a passkey in the authenticated session
-    await page.goto(`${FRONTEND_URL}/PruebaMapJapan/profile.html`);
+    await page.goto(`${FRONTEND_URL}/tplan/profile.html`);
     await waitForProfileReady(page);
 
     const cdpAuth = await page.context().newCDPSession(page);
@@ -183,7 +183,7 @@ test.describe('Passkey flows', () => {
     await cleanContext.clearCookies();
 
     // Step 5: Navigate to dashboard — check-sso now fails → guest mode
-    await cleanPage.goto(`${FRONTEND_URL}/PruebaMapJapan/dashboard.html`);
+    await cleanPage.goto(`${FRONTEND_URL}/tplan/dashboard.html`);
     await cleanPage.waitForLoadState('networkidle');
 
     // Step 6: Guest-mode login prompt
@@ -214,7 +214,7 @@ test.describe('Passkey flows', () => {
   });
 
   test('delete passkey is blocked when it is the last credential', async ({ page }) => {
-    await page.goto(`${FRONTEND_URL}/PruebaMapJapan/profile.html`);
+    await page.goto(`${FRONTEND_URL}/tplan/profile.html`);
     await waitForProfileReady(page);
 
     const cdp = await page.context().newCDPSession(page);

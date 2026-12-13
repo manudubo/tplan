@@ -273,7 +273,7 @@ expect_has "  and is only a dry run" "Dry run" "$out"
 expect_eq "tfvars: remember_me defaults to false" false "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["remember_me"]).lower())' "$tfvars")"
 expect_eq "tfvars: no session lifetimes unless set in .env" 0 "$(grep -c sso_session "$tfvars")"
 expect_eq "tfvars: app_origins and base path come from config/deploy-defaults.json" \
-  "https://manudubo.github.io /PruebaMapJapan/" \
+  "https://manudubo.github.io /tplan/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"])' "$tfvars")"
 
 apply_stubbed REMEMBER_ME=true SSO_SESSION_IDLE_REMEMBER_ME=720h SSO_SESSION_MAX_REMEMBER_ME=2160h SSO_SESSION_IDLE_TIMEOUT=1h
@@ -639,7 +639,7 @@ printf '{"pagesOrigin":"","appBasePath":"/x/"}' > "$WORK/empty.json"
 expect_has "an empty value fails" 'non-empty string "pagesOrigin"' "$(frontend DEPLOY_DEFAULTS_FILE="$WORK/empty.json")"
 printf '[1]' > "$WORK/arr.json"
 expect_has "a non-object JSON fails" "not valid JSON" "$(frontend DEPLOY_DEFAULTS_FILE="$WORK/arr.json")"
-if grep -n 'manudubo.github.io\|PruebaMapJapan' "$SCRIPTS/lib/common.sh" | grep -v '^[0-9]*:\s*#' | grep -q .; then
+if grep -n 'manudubo.github.io\|tplan' "$SCRIPTS/lib/common.sh" | grep -v '^[0-9]*:\s*#' | grep -q .; then
   t_fail "common.sh hard-codes no frontend origin/path"
 else
   t_ok "common.sh hard-codes no frontend origin/path"
@@ -1048,9 +1048,9 @@ SELF=https://legion-server.tailad4a36.ts.net
 PAGES=https://manudubo.github.io
 SELFHOST_ROOT="$(cd "$HERE/.." && pwd)"
 expect_eq "FRONTEND_MODE defaults to pages: nothing about the frontend changes" \
-  "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy" "$(fe)"
+  "pages|$PAGES|/tplan|||$PAGES||local-proxy" "$(fe)"
 expect_eq "selfhost: the server is primary at /, the old Pages site stays registered and CORS-allowed" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
 fe_child() { # same as fe, but the config is loaded twice: once here, once in a child that inherits the exports
   (
     for kv in "$@"; do export "${kv?}"; done
@@ -1063,7 +1063,7 @@ fe_child() { # same as fe, but the config is loaded twice: once here, once in a 
   ) 2>&1
 }
 expect_eq "a child script that inherits the derived values still keeps the old Pages site (update.sh -> keycloak-apply.sh)" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
 fe_twice() { # same as fe, but load_config runs twice in the same shell
   (
     for kv in "$@"; do export "${kv?}"; done
@@ -1076,7 +1076,7 @@ fe_twice() { # same as fe, but load_config runs twice in the same shell
   ) 2>&1
 }
 expect_eq "the same twice in one shell is idempotent" \
-  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
+  "selfhost|$SELF||$PAGES/tplan/|$PAGES/tplan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
 expect_eq "selfhost + FRONTEND_PAGES_ALSO=false: only the server" \
   "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false)"
 expect_eq "selfhost with FRONTEND_ORIGIN already the server: no duplicate extra" \
@@ -1085,10 +1085,10 @@ expect_eq "selfhost uses a custom old Pages site from FRONTEND_ORIGIN / FRONTEND
   "selfhost|$SELF||https://u.github.io/site/|https://u.github.io/site/|$SELF,https://u.github.io|/|local-proxy" \
   "$(fe FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://u.github.io FRONTEND_BASE_PATH=/site)"
 expect_eq "pages + FRONTEND_ORIGIN_EXTRA registers the server before the switch (served at /)" \
-  "pages|$PAGES|/PruebaMapJapan|$SELF/||$PAGES,$SELF||local-proxy" "$(fe FRONTEND_ORIGIN_EXTRA=$SELF)"
+  "pages|$PAGES|/tplan|$SELF/||$PAGES,$SELF||local-proxy" "$(fe FRONTEND_ORIGIN_EXTRA=$SELF)"
 expect_eq "extras: commas or spaces, paths kept, duplicates and the primary dropped, CORS origins listed once" \
-  "pages|$PAGES|/PruebaMapJapan|$SELF/ https://b.example.org/app/||$PAGES,$SELF,https://b.example.org||local-proxy" \
-  "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF, https://b.example.org/app/ $SELF/ $PAGES/PruebaMapJapan/")"
+  "pages|$PAGES|/tplan|$SELF/ https://b.example.org/app/||$PAGES,$SELF,https://b.example.org||local-proxy" \
+  "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF, https://b.example.org/app/ $SELF/ $PAGES/tplan/")"
 expect_eq "an explicit ALLOWED_ORIGINS still wins" "https://only.example.org" \
   "$(fe FRONTEND_MODE=selfhost ALLOWED_ORIGINS=https://only.example.org | cut -d'|' -f6)"
 for bad in 'https://*.example.org' 'https://*' 'http://box.example.org' 'https://Box.example.org' 'https://box.example.org/app' \
@@ -1102,7 +1102,7 @@ expect_has "FRONTEND_MODE must be pages or selfhost" "FRONTEND_MODE must be page
 expect_has "FRONTEND_PAGES_ALSO must be true or false" "FRONTEND_PAGES_ALSO must be true or false" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=yes)"
 expect_has "selfhost needs single-host (one origin)" "FRONTEND_MODE=selfhost needs HOST_MODE=single-host" \
   "$(fe FRONTEND_MODE=selfhost HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
-expect_eq "subdomains + pages is untouched" "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy,cloudflared" \
+expect_eq "subdomains + pages is untouched" "pages|$PAGES|/tplan|||$PAGES||local-proxy,cloudflared" \
   "$(fe HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
 
 # Keycloak registration: the realm gets both sites, each with its own base path.
@@ -1110,14 +1110,14 @@ plan_json keycloak_realm.japan_trip=update
 apply_stubbed FRONTEND_MODE=selfhost
 expect_eq "keycloak-apply.sh in selfhost mode plans" 0 "$rc"
 expect_eq "tfvars: the server is primary at / and Pages is an extra with its own base path" \
-  "$SELF /|$PAGES/PruebaMapJapan/" \
+  "$SELF /|$PAGES/tplan/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
 apply_stubbed FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false
 expect_eq "tfvars: FRONTEND_PAGES_ALSO=false leaves no extra" "[]" \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["extra_app_urls"])' "$tfvars")"
 apply_stubbed FRONTEND_ORIGIN_EXTRA="$SELF https://b.example.org/app/"
 expect_eq "tfvars: pages mode + FRONTEND_ORIGIN_EXTRA keeps Pages primary and lists the extras" \
-  "$PAGES /PruebaMapJapan/|$SELF/,https://b.example.org/app/" \
+  "$PAGES /tplan/|$SELF/,https://b.example.org/app/" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
 apply_stubbed
 expect_eq "tfvars: default has no extra frontends (today's realm)" "[]" \
@@ -1591,7 +1591,7 @@ expect_has "  the local proxy fails too" "local proxy /api/health/ready: 503" "$
 smoke_fails "a missing CSP on the Pages" no_csp "CSP missing"
 smoke_fails "unsafe-inline in script-src" csp_inline "CSP unsafe-inline"
 smoke_fails "no HSTS on the API" no_api_hsts "public API is missing: Strict-Transport-Security"
-smoke_fails "no HSTS on the Pages" no_pages_hsts "Pages (http://127.0.0.1:$SP/PruebaMapJapan) sends no Strict-Transport-Security"
+smoke_fails "no HSTS on the Pages" no_pages_hsts "Pages (http://127.0.0.1:$SP/tplan) sends no Strict-Transport-Security"
 smoke_fails "a wildcard CORS answer" cors_wildcard "CORS preflight from https://evil.example got Access-Control-Allow-Origin '*'"
 expect_has "  also for the real origin (must be exact)" "CORS preflight from http://127.0.0.1:$SP: Access-Control-Allow-Origin '*'" "$out"
 smoke_fails "step 6 with a wrong password" none "step 6: sign-in as the smoke user did not reach the app" SMOKE_PASSWORD=Wr0ng-Passw0rd-XYZ
@@ -1621,7 +1621,7 @@ expect_has "smoke: unknown argument is refused" "unknown argument" "$("$SCRIPTS/
 # FRONTEND_MODE=selfhost: the same checks against a fake that plays the kit's own frontend at the root
 # of the API/Keycloak origin, with the old Pages site registered as an extra frontend.
 SF="$WORK/smokefe"; mkdir -p "$SF"; : > "$SF/flags"; rm -f "$SF/port"
-FAKE_SELFHOST=1 FAKE_EXTRA_URLS="https://old.example.org/PruebaMapJapan/" python3 -I "$HERE/smoke-fake-server.py" "$SF/port" "$SF/flags" "$REPO" &
+FAKE_SELFHOST=1 FAKE_EXTRA_URLS="https://old.example.org/tplan/" python3 -I "$HERE/smoke-fake-server.py" "$SF/port" "$SF/flags" "$REPO" &
 smoke_fe_srv=$!
 trap 'kill "$smoke_srv" "$smoke_fe_srv" 2>/dev/null; rm -rf "$WORK"' EXIT
 for _ in $(seq 50); do [ -s "$SF/port" ] && break; sleep 0.1; done
@@ -1631,7 +1631,7 @@ smoke_fe() { # FLAGS... -- [VAR=value...]
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SF/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost \
-    FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan PROXY_PORT="$SFP" SMOKE_TIMEOUT=5 \
+    FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/tplan PROXY_PORT="$SFP" SMOKE_TIMEOUT=5 \
     SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 }
 smoke_fe_fails() { # name flag expected-text [VAR=value...]
@@ -1644,7 +1644,7 @@ smoke_fe_fails() { # name flag expected-text [VAR=value...]
 smoke_fe --
 expect_eq "smoke (selfhost): healthy stack passes (exit 0)" 0 "$rc"
 expect_has "  the login redirect check uses the same-origin pages" "login page served for 5 of 5 redirect pages: dashboard.html profile.html index.html trip.html trip-edit.html" "$out"
-expect_has "  the old Pages site is accepted too, with its own base path" "login also accepted from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html" "$out"
+expect_has "  the old Pages site is accepted too, with its own base path" "login also accepted from the extra frontend https://old.example.org/tplan/dashboard.html" "$out"
 expect_has "  frontend headers are checked as the frontend's" "Frontend: Strict-Transport-Security present" "$out"
 expect_has "  nosniff is required, not just noted" "Frontend: X-Content-Type-Options nosniff" "$out"
 expect_has "  home page, hashed bundle, sw.js, manifest, trip-edit.html and 404 are checked" "Frontend (self-hosted): home page, hashed bundle (/assets/index-abc123.js), sw.js, manifest, trip-edit.html and 404 behave" "$out"
@@ -1662,13 +1662,13 @@ smoke_fe_fails "an SPA fallback (unknown paths answer 200)" spa_fallback "an unk
 smoke_fe_fails "no clickjacking protection" no_frame_ancestors "without CSP frame-ancestors 'none'"
 smoke_fe_fails "no nosniff" no_nosniff "Frontend (http://127.0.0.1:$SFP) sends no X-Content-Type-Options: nosniff"
 smoke_fe_fails "no page CSP" no_csp "Frontend: "
-smoke_fe_fails "the old Pages site missing from Keycloak" missing_extra "login from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html would fail"
+smoke_fe_fails "the old Pages site missing from Keycloak" missing_extra "login from the extra frontend https://old.example.org/tplan/dashboard.html would fail"
 smoke_fe_fails "the old Pages site missing from CORS" no_extra_cors "CORS preflight from the other frontend https://old.example.org"
 smoke_fe_fails "no HSTS on the frontend" no_pages_hsts "Frontend (http://127.0.0.1:$SFP) sends no Strict-Transport-Security"
 smoke_fe_fails "a redirect page missing in Keycloak" missing_page=trip-edit.html "login from trip-edit.html would fail"
 # --public-only: the mode comes from the environment, no .env needed.
 : > "$SF/flags"
-out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan \
+out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/tplan \
   SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
 expect_eq "smoke --public-only (selfhost) passes" 0 "$rc"
 expect_has "  and checks the self-hosted frontend" "Frontend (self-hosted):" "$out"

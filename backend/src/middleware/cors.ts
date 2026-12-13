@@ -99,7 +99,7 @@ export function allowedOrigins(environment: AppEnvironment, configured?: string)
 }
 
 /**
- * CORS for the PruebaMapJapan frontend. The API authenticates with bearer
+ * CORS for the tplan frontend. The API authenticates with bearer
  * tokens only, so credentials mode is never enabled
  * (no Access-Control-Allow-Credentials), and an unlisted, absent or literal
  * "null" origin gets no Access-Control-Allow-Origin (never "*").

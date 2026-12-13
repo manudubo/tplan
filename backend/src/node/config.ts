@@ -267,7 +267,7 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
   // Where the frontend lives (links in e-mails). Empty = the default of config/deploy-defaults.json.
   const appBasePath = trimmed(raw, 'APP_BASE_PATH');
   if (appBasePath !== '' && !isAppBasePath(appBasePath)) {
-    problems.push(`APP_BASE_PATH must be "/" or a path that starts and ends with "/" like /PruebaMapJapan/ (got "${appBasePath}")`);
+    problems.push(`APP_BASE_PATH must be "/" or a path that starts and ends with "/" like /tplan/ (got "${appBasePath}")`);
   }
 
   // Log threshold for the app's structured logger.

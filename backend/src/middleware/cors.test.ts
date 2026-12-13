@@ -108,7 +108,7 @@ describe('CORS middleware — production (SEC-23)', () => {
     ['other github.io user', 'https://attacker.github.io'],
     ['explicit port', 'https://manudubo.github.io:443'],
     ['trailing slash', 'https://manudubo.github.io/'],
-    ['with path', 'https://manudubo.github.io/PruebaMapJapan'],
+    ['with path', 'https://manudubo.github.io/tplan'],
     ['upper-case host', 'https://MANUDUBO.github.io'],
     ['wildcard', '*'],
     ['loopback IP', 'http://127.0.0.1:5173'],

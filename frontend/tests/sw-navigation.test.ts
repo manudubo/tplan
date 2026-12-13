@@ -6,7 +6,7 @@ import { resolve } from 'path';
 import vm from 'vm';
 
 const SRC = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8').replace(/__BUILD_VERSION__/g, 'v1');
-const SCOPE = 'https://x.test/PruebaMapJapan/';
+const SCOPE = 'https://x.test/tplan/';
 
 type Listener = (e: unknown) => void;
 

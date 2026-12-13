@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth/keycloak', () => ({
   forceRefreshToken: h.refresh,
   logout: h.logout,
-  appPageUrl: (p: string) => `https://app.test/PruebaMapJapan/${p}`,
+  appPageUrl: (p: string) => `https://app.test/tplan/${p}`,
 }));
 vi.mock('@/modules/toast', () => ({ showToast: h.toast }));
 vi.mock('@/api/authFlows', async (orig) => ({
@@ -273,7 +273,7 @@ describe('email verification screen', () => {
     btn.click();
     btn.click();
     expect(h.logout).toHaveBeenCalledTimes(1);
-    expect(h.logout).toHaveBeenCalledWith('https://app.test/PruebaMapJapan/index.html');
+    expect(h.logout).toHaveBeenCalledWith('https://app.test/tplan/index.html');
     expect(btn.disabled).toBe(true);
   });
 

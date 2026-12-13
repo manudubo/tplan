@@ -8,7 +8,7 @@ import vm from 'vm';
 
 const SRC = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8').replace(/__BUILD_VERSION__/g, 'v1');
 const ORIGIN = 'https://x.test';
-const SCOPE = `${ORIGIN}/PruebaMapJapan/`;
+const SCOPE = `${ORIGIN}/tplan/`;
 
 type Key = string | { url: string };
 const keyUrl = (k: Key): string => new URL(typeof k === 'string' ? k : k.url, SCOPE).href;

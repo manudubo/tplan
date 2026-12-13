@@ -754,7 +754,7 @@ describe('security notice after a successful change (PWD-NOTIFY-01)', () => {
     expect(Date.parse(stamp)).toBeLessThanOrEqual(Date.now() + 2000);
     expect(text).toContain('Se cerraron todas tus otras sesiones');
     expect(text).toContain('Si no fuiste vos, actuá ahora:');
-    expect(text).toContain('https://manudubo.github.io/PruebaMapJapan/recover.html');
+    expect(text).toContain('https://manudubo.github.io/tplan/recover.html');
     expect(text).toContain('Recuperar mi cuenta');
     expect(kc.endedSessions).toHaveLength(2);
     // The branded HTML part rides along (multipart/alternative).

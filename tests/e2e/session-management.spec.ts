@@ -26,7 +26,7 @@ import * as path from 'path';
 dotenv.config({ path: path.join(__dirname, '../.env.test') });
 
 const FRONTEND = process.env.FRONTEND_URL ?? 'http://localhost:5173';
-const BASE = `${FRONTEND}/PruebaMapJapan`;
+const BASE = `${FRONTEND}/tplan`;
 
 // ---------------------------------------------------------------------------
 // Suite setup

@@ -1101,7 +1101,7 @@ describe('security notice after a successful recovery (PWD-NOTIFY-01)', () => {
     expect(notice!.text).toContain('Se restableció tu contraseña');
     expect(notice!.text).toMatch(/Cuándo: \d{1,2} de \w+ de 20\d\d, \d\d:\d\d UTC \(20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ\)\./);
     expect(notice!.text).toContain('con el código de recuperación enviado a esta dirección');
-    expect(notice!.text).toContain('https://manudubo.github.io/PruebaMapJapan/recover.html');
+    expect(notice!.text).toContain('https://manudubo.github.io/tplan/recover.html');
     expect(notice!.text).toContain('Si no fuiste vos, actuá ahora:');
     // Recovery does not end other sessions of a verified account, so the mail does not claim it.
     expect(notice!.text).not.toMatch(/sesiones/);

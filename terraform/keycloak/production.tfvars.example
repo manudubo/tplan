@@ -22,7 +22,7 @@ webauthn_rp_id = "REPLACE.tailnet.ts.net"
 # Optional: realm frontendUrl when KC_HOSTNAME is not set on the server.
 # frontend_url = "https://REPLACE.tailnet.ts.net/auth"
 
-# Defaults come from config/deploy-defaults.json (https://manudubo.github.io, /PruebaMapJapan/).
+# Defaults come from config/deploy-defaults.json (https://manudubo.github.io, /tplan/).
 # app_origins = ["https://manudubo.github.io"]
 
 # Self-service sign-up stays off unless you want strangers to create accounts

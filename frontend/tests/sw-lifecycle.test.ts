@@ -7,7 +7,7 @@ import { resolve } from 'path';
 import vm from 'vm';
 
 const RAW = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
-const SCOPE = 'https://x.test/PruebaMapJapan/';
+const SCOPE = 'https://x.test/tplan/';
 
 function load(opts: { assets?: string[]; failing?: string[]; existing?: string[]; registration?: unknown } = {}) {
   const src = RAW.replace(/__BUILD_VERSION__/g, 'new').replace('[] /* __BUILD_ASSETS__ */', JSON.stringify(opts.assets ?? []));

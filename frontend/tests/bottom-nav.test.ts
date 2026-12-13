@@ -34,7 +34,7 @@ function stubMedia(state: { phone: boolean; shortLandscape: boolean }): () => vo
   return () => listeners.slice().forEach((fn) => fn());
 }
 
-async function mount(path = '/PruebaMapJapan/dashboard.html'): Promise<HTMLElement> {
+async function mount(path = '/tplan/dashboard.html'): Promise<HTMLElement> {
   window.history.replaceState({}, '', path);
   await import('@/components/BottomNav');
   const el = document.createElement('bottom-nav');
@@ -64,7 +64,7 @@ describe('bottom-nav', () => {
 
   it('marks the current page with aria-current, plus a bar and bold weight in CSS', async () => {
     stubMedia({ phone: true, shortLandscape: false });
-    const el = await mount('/PruebaMapJapan/dashboard.html');
+    const el = await mount('/tplan/dashboard.html');
     const current = items(el).filter((i) => i.getAttribute('aria-current') === 'page');
     expect(current).toHaveLength(1);
     expect(current[0]!.textContent).toContain('My Trips');
@@ -76,7 +76,7 @@ describe('bottom-nav', () => {
 
   it('has no active destination on a page that is none of them', async () => {
     stubMedia({ phone: true, shortLandscape: false });
-    const el = await mount('/PruebaMapJapan/tokyo.html');
+    const el = await mount('/tplan/tokyo.html');
     expect(el.shadowRoot!.querySelector('[aria-current]')).toBeNull();
   });
 

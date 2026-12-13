@@ -423,7 +423,7 @@ test.describe('trip view', () => {
     await expectInThumbZone(page, '#trip-problem .failure-actions a');
     await expectNoSideScroll(page, 'trip view session ended');
     // The bar's Sign in brings the person back to THIS page (not the dashboard): their place is not lost.
-    expect((await signInFromBar(page)).pathname).toBe('/PruebaMapJapan/trip.html');
+    expect((await signInFromBar(page)).pathname).toBe('/tplan/trip.html');
   });
 });
 
@@ -532,12 +532,12 @@ test.describe('editor, session ended while editing', () => {
         const box = (await notice.boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual((await navTop(page))! + 1);
         // The bar's Sign in returns to the editor (F2: the typed text is offered back there), not to the dashboard.
-        expect((await signInFromBar(page)).pathname).toBe('/PruebaMapJapan/trip-edit.html');
+        expect((await signInFromBar(page)).pathname).toBe('/tplan/trip-edit.html');
         return;
       } else {
         await expect(notice.getByRole('button', { name: 'Sign in' })).toBeVisible();
       }
-      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/trip-edit.html');
+      expect(new URL(page.url()).pathname).toBe('/tplan/trip-edit.html');
     });
   }
 });

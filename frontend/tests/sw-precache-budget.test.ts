@@ -13,11 +13,11 @@ describe('htmlAssetRefs', () => {
   it('collects module scripts, modulepreload and stylesheet links under assets/, with or without a base', () => {
     const html = `
       <script>window.x = "assets/not-a-ref.js"</script>
-      <script type="module" crossorigin src="/PruebaMapJapan/assets/a-1.js"></script>
+      <script type="module" crossorigin src="/tplan/assets/a-1.js"></script>
       <link rel="modulepreload" crossorigin href="assets/b-2.js">
       <link rel="stylesheet" crossorigin href="/assets/c-3.css?v=1">
-      <link rel="icon" href="/PruebaMapJapan/icons/icon-192.png">
-      <link rel="preload" as="font" href="/PruebaMapJapan/assets/inter-latin-400-x.woff2">
+      <link rel="icon" href="/tplan/icons/icon-192.png">
+      <link rel="preload" as="font" href="/tplan/assets/inter-latin-400-x.woff2">
       <link rel="manifest" href="manifest.json">`;
     expect(htmlAssetRefs(html)).toEqual(['./assets/a-1.js', './assets/b-2.js', './assets/c-3.css']);
   });

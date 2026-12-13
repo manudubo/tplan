@@ -23,7 +23,7 @@ Moving parts:
 
 | Piece | Where |
 |-------|-------|
-| Build base and URLs | `frontend/build/basePath.ts` (`VITE_BASE`, default `/PruebaMapJapan/`), `frontend/src/config/configUrl.ts` (root-relative `/api`, `/auth` resolved against `window.location.origin`) |
+| Build base and URLs | `frontend/build/basePath.ts` (`VITE_BASE`, default `/tplan/`), `frontend/src/config/configUrl.ts` (root-relative `/api`, `/auth` resolved against `window.location.origin`) |
 | Image | `deploy/selfhost/frontend/Dockerfile` (target `proxy` = Caddy + `/srv/frontend`), `docker-compose.frontend.yml` (read only in selfhost mode) |
 | Serving rules | `deploy/selfhost/caddy/frontend-selfhost.caddy`, picked by `FRONTEND_MODE` in `single-host.Caddyfile` |
 | Realm | `terraform/keycloak` `extra_app_urls`; `derive_frontend` in `scripts/lib/common.sh` |
