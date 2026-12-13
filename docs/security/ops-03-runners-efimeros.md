@@ -264,9 +264,11 @@ pull, y el manifiesto queda en `state/release/failed/`. Vuelta atrás: `RELEASE_
   digests los escribe el paso 1 (necesita los registros, no se resuelven desde el repo).
 - **Imágenes del entorno de desarrollo** (`keycloak/docker-compose.yml`, `npm run dev`): quedan por tag a
   propósito; corren en la máquina de quien desarrolla, nunca en un runner ni en el servidor.
-- **Aislamiento fuerte.** El runner JIT sigue compartiendo el kernel del host. El destino es una microVM
-  (Firecracker) o un contenedor gVisor por job con salida sólo a GitHub, npm y los registros, como describe
-  la propuesta 1 de la auditoría.
+- **Aislamiento fuerte.** El runner JIT sigue compartiendo el kernel del host. Decisión y pasos en
+  `docs/security/ops-03-runner-microvm.md`: primero el modelo pull (ningún runner en el servidor); si se
+  mantienen runners propios, una VM KVM descartable por job (libvirt, overlay sobre imagen base, red con
+  salida sólo a Internet). Firecracker y gVisor quedan descartados por ahora, con las condiciones para
+  revisarlo.
 
 ## Verificaciones automáticas
 
