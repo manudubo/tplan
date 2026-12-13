@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describeStatus } from '@/pages/trip-edit/status';
+import { dateLocale } from '@/i18n';
 import type { QueueSnapshot } from '@/pages/trip-edit/saveQueue';
 
 /** V4-04: the save state is a live region of its own, in words, and nothing from the map hint or the undo bar can leak into it. */
@@ -23,6 +24,14 @@ describe('save status words (V4-04)', () => {
   it('carries the time of the last save for the tooltip and the description', () => {
     expect(describeStatus(snap({ lastSavedAt: Date.UTC(2026, 11, 7, 14, 5) })).when).toMatch(/^Last saved at /);
     expect(describeStatus(snap()).when).toBe('Nothing changed yet in this session');
+  });
+
+  it('writes the time in the app\'s language, not the browser\'s (FP-37)', () => {
+    const at = new Date(2026, 11, 7, 21, 41).getTime();
+    const expected = new Date(at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+    expect(describeStatus(snap({ lastSavedAt: at })).when).toBe(`Last saved at ${expected}`);
+    // The app's English is en-GB: a 24 h clock, whatever the device's default (en-US here would say 09:41 PM).
+    expect(expected).toBe('21:41');
   });
 });
 
