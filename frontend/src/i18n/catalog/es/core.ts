@@ -119,4 +119,8 @@ export const es: CatalogOf<typeof en> = {
   'print.emptyDay': 'Nada planificado',
   'print.empty': 'Todavía no hay ciudades en este viaje.',
   'print.mapLink': 'Mapa',
+  'print.gettingHere': 'Cómo llegar',
+  'print.otherTransport': 'Otros traslados',
+  'print.legRoute': '{from} a {to}',
+  'print.legReference': 'Código de reserva: {code}',
 };

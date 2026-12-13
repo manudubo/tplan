@@ -122,4 +122,8 @@ export const en = {
   'print.emptyDay': 'Nothing planned',
   'print.empty': 'No cities in this trip yet.',
   'print.mapLink': 'Map',
+  'print.gettingHere': 'Getting here',
+  'print.otherTransport': 'Other transport',
+  'print.legRoute': '{from} to {to}',
+  'print.legReference': 'Booking reference: {code}',
 } as const satisfies Record<string, CatalogValue>;

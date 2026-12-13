@@ -16,6 +16,8 @@ import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { formatIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { safeHttpUrl } from '@/modules/tripAdapter';
+import { describeTransitName, describeTransitTimes, sortTransits } from '@/modules/transits';
+import type { ApiTransit } from '@/types';
 
 export interface PrintActivity {
   name: string;
@@ -38,7 +40,11 @@ export interface PrintHotel {
   check_in_date: string | null;
   check_out_date: string | null;
 }
+/** A transit leg as the document needs it: the ApiTransit fields, nothing of its price (that is the owner's budget data). */
+export type PrintTransit = Pick<ApiTransit, 'id' | 'from_destination_id' | 'to_destination_id' | 'mode' | 'carrier' | 'number' | 'from_place' | 'to_place' | 'depart_at' | 'arrive_at' | 'reference_code' | 'notes' | 'order_index'>;
 export interface PrintDestination {
+  /** Needed to place the legs that arrive here; absent on the demo. */
+  id?: string;
   city_name: string;
   start_date: string | null;
   end_date: string | null;
@@ -54,6 +60,7 @@ export interface PrintTrip {
   is_public: boolean;
   public_slug: string | null;
   destinations: readonly PrintDestination[];
+  transits?: readonly PrintTransit[];
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -118,6 +125,23 @@ function buildRow(a: PrintActivity): HTMLLIElement {
   return li;
 }
 
+/** One leg: what it is, when, where from and to, the booking reference and the notes. */
+function buildLeg(leg: PrintTransit, cityOf: ReadonlyMap<string, string>): HTMLLIElement {
+  const li = el('li', 'pd-leg');
+  const head = el('p', 'pd-line');
+  head.appendChild(el('strong', 'pd-name', describeTransitName(leg)));
+  const when = describeTransitTimes(leg);
+  if (when) head.append(` \u00b7 ${when}`);
+  li.appendChild(head);
+  const from = leg.from_place?.trim() || cityOf.get(String(leg.from_destination_id)) || '';
+  const to = leg.to_place?.trim() || cityOf.get(String(leg.to_destination_id)) || '';
+  if (from && to) li.appendChild(el('p', 'pd-meta', t('print.legRoute', { from, to })));
+  const ref = leg.reference_code?.trim();
+  if (ref) li.appendChild(el('p', 'pd-meta', t('print.legReference', { code: ref })));
+  if (leg.notes?.trim()) li.appendChild(el('p', 'pd-note', leg.notes.trim()));
+  return li;
+}
+
 function buildDay(day: PrintDay): HTMLElement {
   const section = el('section', 'pd-day');
   const title = formatIsoDate(day.date, { weekday: 'long', day: 'numeric', month: 'long' }, intlLocale()) || day.label || day.date;
@@ -130,7 +154,7 @@ function buildDay(day: PrintDay): HTMLElement {
   return section;
 }
 
-function buildCity(dest: PrintDestination): HTMLElement {
+function buildCity(dest: PrintDestination, legs: readonly PrintTransit[], cityOf: ReadonlyMap<string, string>): HTMLElement {
   const section = el('section', 'pd-city');
   const head = el('h2', 'pd-city-title');
   head.appendChild(el('span', 'pd-city-name', dest.city_name));
@@ -143,6 +167,14 @@ function buildCity(dest: PrintDestination): HTMLElement {
     if (hotel.check_in_date) parts.push(t('print.checkIn', { date: short(hotel.check_in_date) }));
     if (hotel.check_out_date) parts.push(t('print.checkOut', { date: short(hotel.check_out_date) }));
     section.appendChild(el('p', 'pd-hotel', parts.join(' \u00b7 ')));
+  }
+  if (legs.length > 0) {
+    const block = el('div', 'pd-legs');
+    block.appendChild(el('h3', 'pd-legs-title', t('print.gettingHere')));
+    const list = el('ul', 'pd-leg-list');
+    for (const leg of legs) list.appendChild(buildLeg(leg, cityOf));
+    block.appendChild(list);
+    section.appendChild(block);
   }
   const days = dest.days.slice().sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.order_index - y.order_index));
   for (const day of days) section.appendChild(buildDay(day));
@@ -166,7 +198,25 @@ export function buildPrintContent(trip: PrintTrip, base?: string): DocumentFragm
   frag.appendChild(cover);
 
   if (destinations.length === 0) frag.appendChild(el('p', 'pd-empty', t('print.empty')));
-  for (const dest of destinations) frag.appendChild(buildCity(dest));
+  const cityOf = new Map<string, string>();
+  for (const d of destinations) if (d.id !== undefined) cityOf.set(String(d.id), d.city_name);
+  // Every leg is printed once, in the city it arrives in; a leg whose arrival city is gone goes after the last city.
+  const legs = sortTransits(trip.transits ?? []);
+  const placed = new Set<string>();
+  for (const dest of destinations) {
+    const here = dest.id === undefined ? [] : legs.filter((l) => String(l.to_destination_id) === String(dest.id));
+    here.forEach((l) => placed.add(String(l.id)));
+    frag.appendChild(buildCity(dest, here, cityOf));
+  }
+  const loose = legs.filter((l) => !placed.has(String(l.id)));
+  if (loose.length > 0) {
+    const block = el('section', 'pd-city');
+    block.appendChild(el('h2', 'pd-city-title', t('print.otherTransport')));
+    const list = el('ul', 'pd-leg-list');
+    for (const leg of loose) list.appendChild(buildLeg(leg, cityOf));
+    block.appendChild(list);
+    frag.appendChild(block);
+  }
   return frag;
 }
 
