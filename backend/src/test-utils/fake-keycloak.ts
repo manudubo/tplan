@@ -17,9 +17,12 @@ export interface FakeKeycloak {
   users: Map<string, { id: string; enabled: boolean }>;
   calls: { stage: Stage; method: string; id?: string }[];
   /** Credentials per user id (ID-D05): the admin `GET /users/{id}/credentials` and `DELETE .../credentials/{credId}`. */
-  credentials: Map<string, { id: string; type: string }[]>;
-  /** Give the user a credential of `type` ('webauthn-passwordless', 'password'); returns its id. */
-  addCredential(userId: string, type: string): string;
+  credentials: Map<string, { id: string; type: string; [field: string]: unknown }[]>;
+  /**
+   * Give the user a credential of `type` ('webauthn-passwordless', 'password'); returns its id. `extra` overrides or adds
+   * fields of the representation Keycloak answers (userLabel, createdDate, credentialData...).
+   */
+  addCredential(userId: string, type: string, extra?: Record<string, unknown>): string;
   /** Ids whose sessions were ended. */
   loggedOut: string[];
   /** Fail the next `times` calls of `stage` (default: every call until `heal`). */
@@ -45,7 +48,7 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
     loggedOut: [] as string[],
   };
   const unlisted = new Set<string>();
-  const credentials = new Map<string, { id: string; type: string }[]>();
+  const credentials = new Map<string, { id: string; type: string; [field: string]: unknown }[]>();
   let credSeq = 0;
   const failures = new Map<Stage, { mode: FailMode; times: number }>();
   const prior = globalThis.fetch;
@@ -96,7 +99,7 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
       const own = credentials.get(owner) ?? [];
       if (method === 'GET' && !cm[2]) {
         record('credentials', owner);
-        return injected('credentials') ?? json(200, own.map((c) => ({ ...c, createdDate: 1, userLabel: 'secret-label' })));
+        return injected('credentials') ?? json(200, own.map((c) => ({ createdDate: 1, userLabel: 'secret-label', ...c })));
       }
       if (method === 'DELETE' && cm[2]) {
         record('credential_delete', owner);
@@ -149,9 +152,9 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
     env,
     unlisted,
     credentials,
-    addCredential: (userId, type) => {
+    addCredential: (userId, type, extra = {}) => {
       const id = `11111111-1111-4111-8111-${String(++credSeq).padStart(12, '0')}`;
-      credentials.set(userId, [...(credentials.get(userId) ?? []), { id, type }]);
+      credentials.set(userId, [...(credentials.get(userId) ?? []), { ...extra, id, type }]);
       return id;
     },
     fail: (stage, mode, times = Number.POSITIVE_INFINITY) => void failures.set(stage, { mode, times }),

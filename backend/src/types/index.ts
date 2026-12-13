@@ -37,6 +37,12 @@ export interface Env {
    * HTTP statuses. Off by default; the owner turns it on after the frontend that accepts both is deployed.
    */
   API_STATUS_V2?: string;
+  /**
+   * IDP-03 v2 (docs/security/api-audience-and-scopes.md): "true" or "1" serves GET /api/users/me/passkeys, the account's
+   * passkeys read through the service account, so the SPA no longer needs manage-account to list them. Off by default:
+   * the route answers 404 and the SPA reads the Account REST API as before.
+   */
+  PASSKEYS_FROM_BACKEND?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"

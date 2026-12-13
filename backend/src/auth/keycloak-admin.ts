@@ -590,6 +590,48 @@ export async function listKeycloakCredentials(env: AdminEnv, userId: string): Pr
   return out;
 }
 
+/**
+ * One passkey of the user as the account page may show it: id, type, the label the user gave it and when it was
+ * registered (ms since the epoch). Nothing else of Keycloak's representation (credentialData, secretData, priority) leaves
+ * this function.
+ */
+export interface KeycloakPasskey {
+  id: string;
+  type: string;
+  userLabel: string | null;
+  createdDate: number | null;
+}
+
+/**
+ * The passkeys Keycloak holds for the user, in Keycloak's order (IDP-03 v2: the SPA token may lose manage-account, so the profile
+ * page reads its list here instead of from the Account REST API). Same failures as listKeycloakCredentials.
+ */
+export async function listKeycloakPasskeys(env: AdminEnv, userId: string): Promise<KeycloakPasskey[]> {
+  if (!UUID_RE.test(userId)) throw new KeycloakAdminError('user_not_found');
+  const { admin, auth } = await prepare(env);
+  noteRecoveryClientUse(env, { operation: 'passkey_list', clientId: recoveryClientConfig(env)?.clientId ?? DEFAULT_RECOVERY_CLIENT_ID, userId });
+  const res = await send('list_passkeys', `${admin}/users/${userId}/credentials`, { method: 'GET', headers: auth });
+  if (res.status === 404) throw new KeycloakAdminError('user_not_found');
+  if (res.status !== 200) {
+    log.error('passkey_list.keycloak_failed', { stage: 'list_credentials', status: res.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  const body = parseJson('list_passkeys', res.text);
+  if (!Array.isArray(body)) throw new KeycloakAdminError('unavailable');
+  const out: KeycloakPasskey[] = [];
+  for (const c of body) {
+    const { id, type, userLabel, createdDate } = (c ?? {}) as { id?: unknown; type?: unknown; userLabel?: unknown; createdDate?: unknown };
+    if (typeof id !== 'string' || !UUID_RE.test(id) || type !== PASSKEY_CREDENTIAL_TYPE) continue;
+    out.push({
+      id,
+      type,
+      userLabel: typeof userLabel === 'string' ? userLabel.slice(0, 255) : null,
+      createdDate: typeof createdDate === 'number' && Number.isFinite(createdDate) ? createdDate : null,
+    });
+  }
+  return out;
+}
+
 /** Delete one credential of the user. 204 is 'deleted'; 404 is 'gone' (already removed: the result is the same). */
 export async function deleteKeycloakCredential(env: AdminEnv, userId: string, credentialId: string): Promise<'deleted' | 'gone'> {
   if (!UUID_RE.test(userId) || !UUID_RE.test(credentialId)) return 'gone';

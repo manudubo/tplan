@@ -28,7 +28,7 @@ import type { Env } from '../types';
  *                              hour per IP, so a few uses an hour is a real person.
  *   RECOVERY_ALERT_WINDOW_MIN  sliding window in minutes (default 60, 1 to 1440)
  */
-export type RecoveryOperation = 'account_recovery' | 'password_change' | 'passkey_delete';
+export type RecoveryOperation = 'account_recovery' | 'password_change' | 'passkey_delete' | 'passkey_list';
 
 export const DEFAULT_RECOVERY_ALERT_THRESHOLD = 5;
 export const DEFAULT_RECOVERY_ALERT_WINDOW_MIN = 60;
@@ -66,7 +66,7 @@ let lastAnomalyAt = -Infinity;
 const counters: RecoveryUsageCounters = {
   total: 0,
   anomalies: 0,
-  byOperation: { account_recovery: 0, password_change: 0, passkey_delete: 0 },
+  byOperation: { account_recovery: 0, password_change: 0, passkey_delete: 0, passkey_list: 0 },
 };
 
 /** Snapshot of the in-process counters (a copy). */
@@ -80,7 +80,7 @@ export function __resetRecoveryUsageForTests(): void {
   lastAnomalyAt = -Infinity;
   counters.total = 0;
   counters.anomalies = 0;
-  counters.byOperation = { account_recovery: 0, password_change: 0, passkey_delete: 0 };
+  counters.byOperation = { account_recovery: 0, password_change: 0, passkey_delete: 0, passkey_list: 0 };
 }
 
 export interface RecoveryUse {

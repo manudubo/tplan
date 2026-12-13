@@ -405,6 +405,29 @@ export async function deleteMyAccount(confirm: string): Promise<{ state: 'delete
   return request<{ state: 'deleted' | 'deleting' }>('/users/me', { method: 'DELETE', body: { confirm }, auth: true });
 }
 
+/** One passkey as GET /users/me/passkeys answers it (backend/src/auth/keycloak-admin.ts, KeycloakPasskey). */
+export interface ApiPasskey {
+  id: string;
+  type: string;
+  userLabel: string | null;
+  createdDate: number | null;
+}
+
+/**
+ * The caller's passkeys read by the backend (GET /users/me/passkeys, IDP-03 v2), or null when this backend does not
+ * serve that list (404: PASSKEYS_FROM_BACKEND is off) and the page reads Keycloak's Account REST API instead. Any other
+ * failure throws, like the Keycloak read it replaces.
+ */
+export async function listMyPasskeys(): Promise<ApiPasskey[] | null> {
+  try {
+    const list = await request<ApiPasskey[]>('/users/me/passkeys', { auth: true });
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 /**
  * Delete one of the caller's passkeys (DELETE /users/me/passkeys/:id, ID-D05). Needs a sign-in no older than 5
  * minutes (403 `reauth_required`); 409 `last_passkey` when it is the only one of an account without a password;

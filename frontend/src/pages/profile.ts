@@ -26,6 +26,7 @@ import { confirmSignOut } from '@/auth/signOutGuard';
 import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
+import { readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
@@ -83,7 +84,7 @@ function showStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Passkeys (via Keycloak account REST API v1)
+// Passkeys (the backend when it serves the list, else Keycloak's account REST API v1)
 // ---------------------------------------------------------------------------
 
 // KC 26 Account API returns credential types with nested userCredentialMetadatas
@@ -92,8 +93,16 @@ interface CredentialTypeResponse {
   userCredentialMetadatas: Array<{ credential: PasskeyCredential }>;
 }
 
-/** The passkeys Keycloak holds for this account right now (throws on any failure). */
-async function fetchPasskeys(): Promise<PasskeyCredential[]> {
+/**
+ * The passkeys of this account right now (throws on any failure): from the backend when it serves the list (IDP-03 v2,
+ * PASSKEYS_FROM_BACKEND), else from Keycloak's Account REST API.
+ */
+function fetchPasskeys(): Promise<PasskeyCredential[]> {
+  return readAccountPasskeys(fetchPasskeysFromKeycloak);
+}
+
+/** The passkeys Keycloak's Account REST API lists for this account (throws on any failure). */
+async function fetchPasskeysFromKeycloak(): Promise<PasskeyCredential[]> {
   const token = keycloak.token;
   const res = await fetch(
     `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/account/credentials?type=webauthn-passwordless`,

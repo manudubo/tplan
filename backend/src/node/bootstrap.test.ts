@@ -66,6 +66,7 @@ const SELFHOST: RawEnv = {
   ACCOUNT_SWEEP_INTERVAL_MIN: '15',
   OTP_TOKEN_HEADER: '1',
   API_STATUS_V2: 'false',
+  PASSKEYS_FROM_BACKEND: 'false',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',
