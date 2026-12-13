@@ -203,7 +203,8 @@ cuenta borra las corridas y propuestas de la persona. Las corridas no entran en 
 ## Cómo prenderlo (decisión y acción del dueño)
 
 1. Aplicar la migración 0038 en el servidor (`npm run db:migrate` con el resto).
-2. Poner `AI_AGENT_ENABLED=true` en el entorno del backend. Nada en el repo lo prende.
+2. Poner `AI_AGENT_ENABLED=true` en el entorno del backend (en el server propio, en `deploy/selfhost/.env`; el compose
+   lo pasa al contenedor con `false` por defecto). Nada en el repo lo prende.
 3. Probar una corrida por proveedor con una clave propia.
 4. Construir la pantalla de revisión (no hecha): mostrar la propuesta como diff, mandar la clave sólo en esa
    corrida (`runPlannerAgent` y `acceptAgentProposal` en `frontend/src/api/client.ts` ya existen y nadie los usa).

@@ -169,6 +169,8 @@ services:
       LOG_REQUESTS: ${LOG_REQUESTS:-false}
       API_STATUS_V2: ${API_STATUS_V2:-false}
       PASSKEYS_FROM_BACKEND: ${PASSKEYS_FROM_BACKEND:-false}
+      # Planner agent (docs/design/agente-planner.md): off unless "true"; the key is each person's own (X-AI-Key).
+      AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       NODE_OPTIONS: --max-old-space-size=192
