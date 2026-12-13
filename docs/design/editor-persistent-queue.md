@@ -37,7 +37,10 @@ que se construyó, las decisiones tomadas y lo que queda fuera.
 2. **Referencias que sobreviven a la recarga.** `c#id`, `d#id`, `a#id` para filas del servidor; `n:<Idempotency-Key>`
    para filas creadas en el dispositivo y aún sin confirmar. Al confirmarse una alta, `rebind` cambia `n:` por la
    referencia real en las entradas que esperan. La alta reenviada lleva la misma `Idempotency-Key` (FP-03), así que
-   nunca duplica; si ya había llegado, la fila "gemela" se une a la existente.
+   nunca duplica; si ya había llegado, la fila "gemela" se une a la existente. La alta de un lugar se reenvía aunque el
+   lugar se haya quitado después (revisión ronda 3, punto 3): pudo haber llegado antes de que se cerrara la pestaña, y el
+   borrado que espera detrás necesita el id y la versión que contesta la alta para su If-Match. Antes se salteaban los
+   dos y el lugar quedaba en el servidor.
 3. **If-Match se conserva.** Cada entrada guarda la versión con la que se armó. Al reenviar, la primera entrada de cada
    fila pone esa versión en la fila: si otra persona guardó en el medio, el servidor responde 409 (o 412) y se muestra
    el conflicto. Nunca se pisa en silencio. Para que los guardados seguidos del mismo dispositivo no choquen entre sí,
