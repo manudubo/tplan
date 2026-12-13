@@ -39,6 +39,17 @@ describe('release-images.yml: built on GitHub, deployed by digest (OPS-01, OPS-0
     expect(checkout?.with?.['persist-credentials']).toBe(false);
   });
 
+  it('runs the builder on a BuildKit image pinned by digest or listed for pin-image-digests.sh --write (OPS-03)', () => {
+    const step = build.steps.find((s) => (s.run ?? '').includes('docker buildx create'));
+    expect(step?.run).toContain('--driver-opt "image=$BUILDKIT_IMAGE"');
+    const image = String(step?.env?.['BUILDKIT_IMAGE'] ?? '');
+    expect(image).toMatch(/^moby\/buildkit:[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?$/);
+    if (!image.includes('@sha256:')) {
+      const pending = read('deploy/selfhost/image-digests.pending').split('\n').map((l) => l.replace(/#.*/, '').trim());
+      expect(pending).toContain(image);
+    }
+  });
+
   it('logs in to GHCR with the job token on stdin and uses no other secret', () => {
     expect(runOf(build)).toContain('docker login ghcr.io -u "$GHCR_USER" --password-stdin');
     expect([...RAW.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1])).toEqual(['GITHUB_TOKEN']);

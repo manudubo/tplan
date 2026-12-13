@@ -2353,17 +2353,45 @@ pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
   for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile image-digests.pending; do
     cp "$HERE/../$f" "$PD/$f"
   done
+  # What CI runs, as a repository root of its own (PIN_REPO_ROOT): every workflow, the scanned CI scripts,
+  # and a test fixture that mentions images but is never rewritten.
+  mkdir -p "$PD/_repo/.github/workflows" "$PD/_repo/scripts/ci"
+  cp "$HERE"/../../../.github/workflows/*.yml "$PD/_repo/.github/workflows/"
+  for f in keycloak-flow.sh registration-stack.sh docker-pull-retry.test.sh; do cp "$HERE/../../../scripts/ci/$f" "$PD/_repo/scripts/ci/"; done
+  export PIN_REPO_ROOT="$PD/_repo"
 }
 pin_fixture
 expect_has "pin --list: finds the Caddy default of the production compose" "docker-compose.prod.yml:" "$(PIN_ROOT="$PD" "$PIN" --list | grep 'caddy:')"
 expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
 expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
+pin_listed="$(PIN_ROOT="$PD" "$PIN" --list)"
+expect_has "pin --list: finds the Postgres service of the CI workflow" ".github/workflows/ci.yml:" "$(grep 'postgres:16.15-alpine' <<<"$pin_listed")"
+expect_has "pin --list: finds the BuildKit image of the release builder" ".github/workflows/release-images.yml:" "$(grep 'moby/buildkit:' <<<"$pin_listed")"
+expect_has "pin --list: finds the Keycloak and Mailpit images of scripts/ci/keycloak-flow.sh" "scripts/ci/keycloak-flow.sh:" "$(grep 'mailpit:' <<<"$pin_listed")"
+expect_has "pin --list: finds the Postgres image of scripts/ci/registration-stack.sh" "scripts/ci/registration-stack.sh:" "$pin_listed"
+expect_eq "pin --list: GitHub expressions and env that are not images are skipped" 0 "$(grep -cE '\$\{\{|docker-images' <<<"$pin_listed")"
 printf '  redis:\n    image: docker.io/library/redis:7-alpine\n' >> "$PD/tests/compose.test.yml"
 out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
 expect_eq "pin --check: a new image referenced by tag only fails" 1 "$rc"
 expect_has "  naming the image and the file" "docker.io/library/redis:7-alpine (tests/compose.test.yml:" "$out"
 printf 'FROM public.ecr.aws/docker/library/alpine:3.22 AS extra\nFROM extra\n' >> "$PD/backend/Dockerfile"
 expect_has "pin --check: a literal FROM by tag only fails too" "alpine:3.22 (backend/Dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"
+pin_fixture
+printf '  extra:\n    runs-on: ubuntu-latest\n    services:\n      redis:\n        image: redis:7-alpine\n' >> "$PD/_repo/.github/workflows/ci.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a CI service image by tag only fails" 1 "$rc"
+expect_has "  naming the workflow" "redis:7-alpine (.github/workflows/ci.yml:" "$out"
+pin_fixture
+printf 'jobs:\n  x:\n    runs-on: ubuntu-latest\n    container: node:22\n    steps:\n      - uses: docker://alpine:3.22\n' > "$PD/_repo/.github/workflows/new.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a job container and a docker:// step by tag only fail, in a new workflow too" 1 "$rc"
+expect_has "  (container)" "node:22 (.github/workflows/new.yml:4)" "$out"
+expect_has "  (docker:// step)" "alpine:3.22 (.github/workflows/new.yml:6)" "$out"
+pin_fixture
+sed -i 's|^MAILPIT_IMAGE=.*|MAILPIT_IMAGE="ghcr.io/axllent/mailpit:v1.99"|' "$PD/_repo/scripts/ci/keycloak-flow.sh"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a CI script image by tag only fails (and the old pending line is stale)" 1 "$rc"
+expect_has "  naming the script" "ghcr.io/axllent/mailpit:v1.99 (scripts/ci/keycloak-flow.sh:" "$out"
 pin_fixture
 printf 'example.org/gone/image:1\n' >> "$PD/image-digests.pending"
 out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
@@ -2382,6 +2410,13 @@ caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpi
 expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
 expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
 expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
+expect_has "  the CI Postgres service" "image: postgres:16.15-alpine@sha256:" "$(cat "$PD/_repo/.github/workflows/ci.yml")"
+expect_has "  the BuildKit image of the release builder" "BUILDKIT_IMAGE: moby/buildkit:buildx-stable-1@sha256:" "$(cat "$PD/_repo/.github/workflows/release-images.yml")"
+expect_has "  the Keycloak image of scripts/ci/keycloak-flow.sh" 'KC_IMAGE="quay.io/keycloak/keycloak:26.8.1@sha256:' "$(cat "$PD/_repo/scripts/ci/keycloak-flow.sh")"
+expect_eq "  a test fixture that only mentions an image is left alone" "" "$(diff "$HERE/../../../scripts/ci/docker-pull-retry.test.sh" "$PD/_repo/scripts/ci/docker-pull-retry.test.sh")"
+expect_eq "  local-real-stack.sh still reads the Keycloak version (tag, without the digest)" "26.8.1" "$(
+  REPO="$PD/_repo"; eval "$(grep '^KC_VERSION=' "$HERE/../../../scripts/ci/local-real-stack.sh")"; printf '%s' "$KC_VERSION")"
+expect_eq "  the release builder still parses as YAML" "ok" "$(python3 -I -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1])); print("ok")' "$PD/_repo/.github/workflows/release-images.yml")"
 expect_eq "  image-digests.pending keeps only its comments" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$PD/image-digests.pending")"
 expect_eq "  every listed reference now carries a digest" 0 "$(PIN_ROOT="$PD" "$PIN" --list | cut -f2 | grep -cv '@sha256:[0-9a-f]\{64\}$')"
 expect_eq "  the compose files are still valid YAML with the same services" "ok" "$(python3 -I - "$PD" "$HERE/.." <<'PY'
@@ -2393,7 +2428,8 @@ for f in ("docker-compose.prod.yml", "docker-compose.frontend.yml", "tests/compo
 print("ok")
 PY
 )"
-changed="$(for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done | grep '^>' || true)"
+changed="$({ for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done
+  for f in .github/workflows/ci.yml .github/workflows/release-images.yml scripts/ci/keycloak-flow.sh scripts/ci/registration-stack.sh; do diff "$HERE/../../../$f" "$PD/_repo/$f"; done; } | grep '^>' || true)"
 expect_eq "  the diff touches only image references" 0 "$(printf '%s\n' "$changed" | grep -v '^$' | grep -cv '@sha256:')"
 before="$(cat "$PD/docker-compose.prod.yml")"
 PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write >/dev/null 2>&1

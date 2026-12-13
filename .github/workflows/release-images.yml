@@ -66,8 +66,13 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
-      - name: Builder with attestation support (docker-container driver)
-        run: docker buildx create --name release --driver docker-container --use
+      - name: Builder with attestation support (docker-container driver, BuildKit image pinned)
+        env:
+          # The BuildKit image the builder container runs (buildx's own default tag). Third-party: listed
+          # in deploy/selfhost/image-digests.pending until the owner pins it with
+          # deploy/selfhost/scripts/pin-image-digests.sh --write, which adds @sha256:<digest> here.
+          BUILDKIT_IMAGE: moby/buildkit:buildx-stable-1
+        run: docker buildx create --name release --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --use
 
       - name: Log in to GHCR with the job token (stdin, never on the command line)
         env:

@@ -12,7 +12,7 @@ del repositorio ni el DNS. Hasta que hagas los pasos de abajo, el comportamiento
 
 | Pieza | Archivo | Qué hace | Se activa con |
 |---|---|---|---|
-| Digests de imágenes de terceros | `deploy/selfhost/scripts/pin-image-digests.sh`, `deploy/selfhost/image-digests.pending` | Lista cada imagen de terceros de los compose y Dockerfiles; `--write` escribe `nombre:tag@sha256:<digest>`; `--check` (en `scripts.test.sh`) falla con una imagen nueva sin digest | Paso 1 |
+| Digests de imágenes de terceros | `deploy/selfhost/scripts/pin-image-digests.sh`, `deploy/selfhost/image-digests.pending` | Lista cada imagen de terceros de los compose, los Dockerfiles y el CI (servicios y contenedores de los workflows, el BuildKit del builder de releases, `scripts/ci/keycloak-flow.sh` y `registration-stack.sh`); `--write` escribe `nombre:tag@sha256:<digest>`; `--check` (en `scripts.test.sh`) falla con una imagen nueva sin digest | Paso 1 |
 | Reuso verificado en CI | `scripts/ci/docker-pull-retry.sh` | Una imagen fijada por digest sólo se reusa si su RepoDigest coincide; si no, se baja de nuevo | Ya activo para imágenes fijadas (hoy ninguna de CI) |
 | Limpieza entre jobs | `deploy/selfhost/runner/job-cleanup.sh`, `job-cleanup.conf.example` | Vacía `_work`, `_diag` y `~/.cache`, poda Docker con retención y avisa de unidades de usuario raras | Paso 2 |
 | Red cortada por usuario de runner | `deploy/selfhost/runner/nftables-runner.sh` | Tabla nftables por UID: sin puertos de producción en loopback, sin tailnet, LAN ni metadata | Paso 3 |
@@ -31,11 +31,20 @@ En tu máquina (o en el servidor), con red y con `crane`, `docker buildx` o `sko
 
 ```bash
 cd deploy/selfhost
-./scripts/pin-image-digests.sh --list      # las 7 referencias de image-digests.pending
+./scripts/pin-image-digests.sh --list      # las 9 referencias de image-digests.pending, con archivo y línea
 ./scripts/pin-image-digests.sh --write     # resuelve cada una y la reescribe con @sha256:...
-git diff                                   # sólo cambian líneas de imagen; image-digests.pending queda con comentarios
+git -C ../.. diff                          # sólo cambian líneas de imagen, también en .github/workflows y scripts/ci;
+                                           # image-digests.pending queda con comentarios
 ./scripts/pin-image-digests.sh --check     # "every third-party image is pinned by digest"
 ```
+
+Un solo comando cubre también lo que corre el CI: el servicio Postgres de `ci.yml`
+(`postgres:16.15-alpine`), la imagen de BuildKit del builder de `release-images.yml`
+(`BUILDKIT_IMAGE`, hoy `moby/buildkit:buildx-stable-1`, el tag que buildx usa por defecto, pasado con
+`--driver-opt image=`) y las imágenes de Keycloak, Mailpit y Postgres de `scripts/ci/keycloak-flow.sh` y
+`registration-stack.sh`. Cualquier workflow nuevo con un `image:`, `container:` o `docker://` sólo por tag
+hace fallar `--check`. `docker-pull-retry.sh` ya verifica el RepoDigest de una imagen fijada antes de
+reusarla, y `local-real-stack.sh` sigue leyendo la versión de Keycloak (el tag, sin el digest).
 
 El digest es el del índice multi-arquitectura (el mismo que resuelve `docker pull nombre:tag`), así que
 sirve en amd64 y arm64. El tag queda al lado para leerlo y para Dependabot. Subilo en un PR: el CI corre
@@ -247,10 +256,10 @@ pull, y el manifiesto queda en `state/release/failed/`. Vuelta atrás: `RELEASE_
 
 - **cosign.** Las attestations de GitHub ya cubren la provenance; cosign sólo sumaría una firma con clave
   propia, que no hace falta mientras la identidad sea el workflow de este repositorio.
-- **El builder de BuildKit** (`docker buildx create --driver docker-container`) baja `moby/buildkit` por tag
-  en el runner de GitHub. Se puede fijar con `--driver-opt image=moby/buildkit:<versión>@sha256:<digest>`.
-- **Imágenes de CI** (`scripts/ci/keycloak-flow.sh`, `registration-stack.sh`) siguen por tag:
-  `docker-pull-retry.sh` ya verifica el digest cuando lo tengan.
+- **Digests reales.** BuildKit y las imágenes de CI ya están en la lista de `pin-image-digests.sh`; los
+  digests los escribe el paso 1 (necesita los registros, no se resuelven desde el repo).
+- **Imágenes del entorno de desarrollo** (`keycloak/docker-compose.yml`, `npm run dev`): quedan por tag a
+  propósito; corren en la máquina de quien desarrolla, nunca en un runner ni en el servidor.
 - **Aislamiento fuerte.** El runner JIT sigue compartiendo el kernel del host. El destino es una microVM
   (Firecracker) o un contenedor gVisor por job con salida sólo a GitHub, npm y los registros, como describe
   la propuesta 1 de la auditoría.
@@ -259,7 +268,8 @@ pull, y el manifiesto queda en `state/release/failed/`. Vuelta atrás: `RELEASE_
 
 | Qué | Dónde |
 |---|---|
-| Ninguna imagen de terceros nueva sin digest; escritura todo o nada; sólo cambian líneas de imagen | `deploy/selfhost/tests/scripts.test.sh` (pin) |
+| Ninguna imagen de terceros nueva sin digest (kit, workflows, scripts de CI); escritura todo o nada; sólo cambian líneas de imagen | `deploy/selfhost/tests/scripts.test.sh` (pin) |
+| El builder de releases corre la imagen de BuildKit fijada o pendiente de fijar | `frontend/tests/workflows-release-images.test.ts` |
 | Manifiesto: claves, prefijo, digest, commit de main sin downgrade, args del frontend; override de imágenes en compose | `deploy/selfhost/tests/scripts.test.sh` (deploy-release) |
 | Con `MAIN_BUILD_ON_GITHUB=true` ningún job de `main` cae en el host salvo la entrega; ningún PR llega al host | `frontend/tests/workflows-runner-trust.test.ts` |
 | Permisos, secretos, provenance, SBOM, attestation por imagen y el job del host sin token ni instalación | `frontend/tests/workflows-release-images.test.ts` |
