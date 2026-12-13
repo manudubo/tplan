@@ -298,6 +298,40 @@ describe('POST /api/agent/trips/:tripId/runs', () => {
   });
 });
 
+describe('daily run limit under parallel requests', () => {
+  it(`parallel runs one short of ${AGENT_DAILY_RUN_LIMIT} let exactly one through; the others get 429 before the model`, async () => {
+    const w = await world();
+    await testPool().query(
+      `INSERT INTO agent_runs (user_id, trip_id, provider, model, status, steps, request_chars, context_chars)
+       SELECT $1, $2, 'gemini', 'm', 'done', 1, 1, 1 FROM generate_series(1, ${AGENT_DAILY_RUN_LIMIT - 1})`,
+      [w.owner.id, w.trip.id],
+    );
+    // Every model call answers with a final text after a pause, so each run that gets through makes exactly one call
+    // and is still running while the other requests count the day's runs (the window the reservation closes).
+    const fetchMock = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      return gemini([{ text: 'Nada que cambiar.' }]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const results = await Promise.all(Array.from({ length: 6 }, () => runAs('owner', w)));
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 429, 429, 429, 429, 429]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const { rows } = await testPool().query('SELECT status, count(*)::int AS n FROM agent_runs WHERE user_id = $1 GROUP BY status', [w.owner.id]);
+    expect(rows).toEqual([{ status: 'done', n: AGENT_DAILY_RUN_LIMIT }]);
+  });
+
+  it('the row reserved before the run is rewritten with its outcome (one row per run)', async () => {
+    const w = await world();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('boom'); }));
+    // A network failure is a finished run (provider_error / network): the reserved row is rewritten with it.
+    const res = await runAs('owner', w);
+    expect(res.status).toBe(502);
+    const { rows } = await testPool().query('SELECT status, error_kind FROM agent_runs WHERE user_id = $1', [w.owner.id]);
+    expect(rows).toEqual([{ status: 'provider_error', error_kind: 'network' }]);
+  });
+});
+
 describe('GET /api/agent/status', () => {
   it('on: 200 with the providers and the request limit, for a signed-in person; 401 without a token; calls nothing', async () => {
     await person('owner');

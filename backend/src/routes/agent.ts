@@ -15,15 +15,14 @@ import { AgentRunRequestSchema } from '../agent/http-schemas';
 import { MAX_REQUEST_CHARS, runPlannerAgent } from '../agent/loop';
 import { AGENT_PROVIDER_IDS, API_KEY, createProvider, DEFAULT_MODELS, modelHoldsKey } from '../agent/providers';
 import {
-  AGENT_DAILY_RUN_LIMIT,
   claimProposal,
+  finishRun,
   getProposalForUser,
   getRunForUser,
   insertProposal,
-  insertRun,
   markProposalStale,
   pruneAgentRecords,
-  runsInLastDay,
+  reserveRun,
   type StoredProposal,
 } from '../agent/records';
 import { dbTripReader } from '../agent/trip-view';
@@ -123,7 +122,10 @@ agentRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'read');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    if ((await runsInLastDay(db, userId)) >= AGENT_DAILY_RUN_LIMIT) {
+    // The count and the audit row are one reserved step (records.ts reserveRun), so parallel requests cannot all pass
+    // the count before any of them is recorded.
+    const runId = await reserveRun(db, { userId, tripId, provider: body.provider, model, requestChars: body.request.length });
+    if (runId === null) {
       return problem(c, 429, 'agent_daily_limit', { error: 'Too many planner runs today', retryAfter: 3_600 });
     }
 
@@ -138,7 +140,7 @@ agentRoute.post(
     }
 
     const proposal = result.proposal ? await insertProposal(db, userId, result.proposal) : null;
-    const runId = await insertRun(db, {
+    await finishRun(db, runId, {
       userId,
       tripId,
       provider: body.provider,
