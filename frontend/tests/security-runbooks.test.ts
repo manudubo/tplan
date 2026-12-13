@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '..', '..');
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf8');
-const RUNBOOKS = ['docs/security/ops-03-runners-efimeros.md', 'docs/security/pull-deploy-sin-runner.md'];
+const RUNBOOKS = ['docs/security/ops-03-runners-efimeros.md', 'docs/security/pull-deploy-sin-runner.md', 'docs/security/ops-03-runner-microvm.md'];
 
 // Backticked repo paths (deploy/..., docs/..., scripts/..., .github/..., frontend/...), braces expanded.
 function repoPaths(md: string): string[] {
@@ -40,6 +40,22 @@ describe('security runbooks (OPS-01, OPS-03)', () => {
     // The example units and the switch it tells the owner to use are the ones in the kit.
     expect(md).toContain('RELEASE_PULL_ENABLED');
     expect(read('deploy/selfhost/.env.example')).toContain('# RELEASE_PULL_ENABLED=false');
+  });
+
+  it('the microVM runbook takes a decision, says why, and orders the steps with a way back', () => {
+    const md = read('docs/security/ops-03-runner-microvm.md');
+    expect(md).toContain('## Decisión');
+    // Every option it weighed has a verdict, and the ones not taken say when to revisit them.
+    for (const option of ['VM KVM descartable', 'Firecracker', 'gVisor', 'Kata Containers']) expect(md).toContain(`| ${option}`);
+    expect(md).toContain('**Elegida.**');
+    expect(md).toContain('## Cuándo revisar');
+    const pasos = md.slice(md.indexOf('## Pasos'), md.indexOf('## Qué no cambia'));
+    expect([...pasos.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(pasos).toContain('Cómo verificás');
+    expect(pasos).toContain('Vuelta atrás');
+    // The API token stays on the host; only the one-job JIT config goes into the VM, never on argv.
+    expect(md).toContain('nunca entra a la VM');
+    expect(read('docs/security/ops-03-runners-efimeros.md')).toContain('`docs/security/ops-03-runner-microvm.md`');
   });
 
   it('the OPS-03 runbook points to the pull model', () => {
