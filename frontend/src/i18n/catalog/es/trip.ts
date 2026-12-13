@@ -123,6 +123,8 @@ export const es: CatalogOf<typeof en> = {
   'todayNow.diffMin': '{m} min',
   'transit.arriving': 'Llegada: ',
   'transit.leaving': 'Salida: ',
+  // FM2-13: a leg's stops and its places, in the page's language (was a fixed English "to").
+  'transit.route': '{from} a {to}',
   'transit.reference': 'Código de reserva {code}',
 
   // Weather card
