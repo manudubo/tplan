@@ -3,7 +3,7 @@
  * Pure: the DOM side only renders what these return.
  */
 
-import { plural, t } from '@/i18n';
+import { dateLocale, plural, t } from '@/i18n';
 import type { QueueSnapshot } from './saveQueue';
 
 export type StatusState = 'idle' | 'saved' | 'saving' | 'error' | 'offline';
@@ -17,7 +17,8 @@ export interface StatusView {
 
 function whenText(at: number | null): string {
   if (at === null) return t('editor.status.neverSaved');
-  const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  // FP-37: the app's language, never the browser's ("Guardado a las 9:41 PM" in a Spanish page).
+  const time = new Date(at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
   return t('editor.status.lastSaved', { time });
 }
 
