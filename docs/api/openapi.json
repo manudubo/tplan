@@ -243,6 +243,68 @@
         }
       }
     },
+    "/api/agent/status": {
+      "get": {
+        "operationId": "getAgentStatus",
+        "summary": "Whether the planner agent is on, its providers and the longest request. The editor shows its entry point only on this 200.",
+        "tags": [
+          "Planner agent"
+        ],
+        "description": "Off unless the server runs with AI_AGENT_ENABLED=true: then every /api/agent path is the plain 404 of a route that does not exist.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: email_not_verified, insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/agent/trips/{tripId}/runs": {
       "post": {
         "operationId": "postAgentTripsTripIdRuns",

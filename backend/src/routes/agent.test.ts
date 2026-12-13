@@ -135,6 +135,13 @@ describe('off by default (AI_AGENT_ENABLED unset)', () => {
     expect((await testPool().query('SELECT count(*)::int AS n FROM agent_runs')).rows[0].n).toBe(0);
   });
 
+  it('the status probe is the same 404 while off, so the editor shows no entry point', async () => {
+    const missing = await call('GET', '/api/no-such-route', { sub: 'owner' });
+    const off = await call('GET', '/api/agent/status', { sub: 'owner' });
+    expect(off.status).toBe(404);
+    expect(off.body).toEqual(missing.body);
+  });
+
   it('"false", "0" or anything else is off too', async () => {
     for (const v of ['false', '0', 'yes', '']) {
       const res = await call('GET', '/api/agent/runs/1', { sub: 'owner', env: testEnv({ AI_AGENT_ENABLED: v }) });
@@ -288,6 +295,19 @@ describe('POST /api/agent/trips/:tripId/runs', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     // Another person is not affected.
     expect((await runAs('editor', w)).status).toBe(201);
+  });
+});
+
+describe('GET /api/agent/status', () => {
+  it('on: 200 with the providers and the request limit, for a signed-in person; 401 without a token; calls nothing', async () => {
+    await person('owner');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await call('GET', '/api/agent/status', { sub: 'owner', env: ON });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { available: true, providers: ['gemini', 'openai', 'openrouter'], max_request_chars: 1_500 } });
+    expect((await call('GET', '/api/agent/status', { env: ON })).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

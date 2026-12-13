@@ -171,6 +171,7 @@ Va bajo `/api/agent` y no bajo `/api/trips/:id` para no cambiar la matriz de col
 
 | Ruta | Quién | Qué |
 |---|---|---|
+| `GET /api/agent/status` | cualquier persona con sesión | 200 con los proveedores y el largo máximo del pedido; el editor muestra su entrada sólo con este 200 |
 | `POST /api/agent/trips/:tripId/runs` `{ provider, model?, request }` + `X-AI-Key` | quien puede leer el viaje (también lector) | corre el agente; 201 con la corrida y la propuesta |
 | `GET /api/agent/runs/:runId` | sólo quien la corrió | la corrida y su propuesta |
 | `POST /api/agent/proposals/:proposalId/accept` | sólo quien la pidió, y con permiso de escritura al aceptar | aplica la propuesta |
