@@ -2628,7 +2628,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$url" in
-  */token\?*) [ -f "$REG_DIR/no-token" ] && exit 22; printf '{"token":"tok.SECRET-123"}\n' ;;
+  */token\?*) [ -f "$REG_DIR/no-token" ] && exit 22; printf '{"token":"tok-fake-fake"}\n' ;;
   */manifests/*) cp "$REG_DIR/manifest.json" "$o"; printf 'HTTP/2 200\r\ndocker-content-digest: %s\r\n\r\n' "$(cat "$REG_DIR/digest")" > "$d" ;;
   */blobs/*) cp "$REG_DIR/config.json" "$o" ;;
   *) exit 22 ;;
@@ -2689,7 +2689,7 @@ pull "${PULL_ON[@]}" "$PR"
 expect_eq "pull-release: a new release pointer is deployed through deploy-release" 0 "$rc"
 expect_eq "  the pointer is ghcr.io/owner/travelmap-release:main, read anonymously" 1 "$(grep -c '^curl .*https://ghcr.io/token?scope=repository:owner/travelmap-release:pull' "$PULL_LOG")"
 expect_has "  the manifest by tag" "https://ghcr.io/v2/owner/travelmap-release/manifests/main" "$(cat "$PULL_LOG")"
-expect_eq "  the pull token never appears on a command line" 0 "$(grep -c 'SECRET-123' "$PULL_LOG")"
+expect_eq "  the pull token never appears on a command line" 0 "$(grep -c 'tok-fake-fake' "$PULL_LOG")"
 expect_has "  main is fetched first, so the commit can be checked" "git -C" "$(grep '^git' "$PULL_LOG")"
 expect_eq "  the manifest handed over is exactly the release's" "$(cat "$WORK/rel/pull.env")" "$(cat "$PULL_LOG.manifest" 2>/dev/null)"
 expect_eq "  the pointer digest is recorded" "$(cat "$REG_DIR/digest")" "$(cat "$WORK/pull-state/pull/last-digest" 2>/dev/null)"
