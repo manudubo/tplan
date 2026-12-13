@@ -18,6 +18,9 @@ f9542984e041838350fc23a7740621ff46a183e4:backend/src/auth/keycloak.test.ts:gener
 # --- in a later commit and frontend/tests/fake-provider-keys.test.ts keeps it from coming back.
 b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
 
+# --- Fake registry token (tok.SECRET-123) inside a curl stub of the selfhost tests, flagged as generic-api-key.
+97f18a21529e8ac879d23f1f9c750dd2074e389d:deploy/selfhost/tests/scripts.test.sh:generic-api-key:2622
+
 # --- Historical: japan-trip-worker local KC client secret in docs (rotation required, see triage doc) ---
 44af50a97804769a367095bdcbc8e1f72845337d:.planning/phases/13-security-audit-documentation/13-03-PLAN.md:generic-api-key:81
 b2b4f6dd425a1ef7e6599127a1615033599193ad:.planning/phases/07-passkey-login-wire-browser-passkey-keycloak-flow-as-default-/07-08-SUMMARY.md:generic-api-key:38
