@@ -10,6 +10,8 @@ import {
   inviteByEmail,
   isOwnAddress,
   invitationLimitReached,
+  limitMaximum,
+  type LimitReached,
   listCollaboratorsForOwner,
   listMembersForMember,
   updateCollaboratorRole,
@@ -1389,6 +1391,18 @@ tripsRoute.get('/:tripId/collaborators', async (c) => {
 });
 
 /**
+ * The 409 of an invitation refused by a ceiling: `limit` says which one (`trip_members`: this trip's people and pending
+ * invitations; `pending_invitations`: the owner's live pending invitations across all trips) and `maximum` its number.
+ * About the owner's own list, never about the address.
+ */
+function limitProblem(c: Context, limit: LimitReached): Response {
+  return problem(c, 409, 'collaborator_limit', {
+    error: 'Invitation limit reached',
+    extensions: { limit, maximum: limitMaximum(limit) },
+  });
+}
+
+/**
  * POST /api/trips/:tripId/collaborators   { email, role }
  * Owner only. Invites a registered, e-mail-verified account that has signed in at least once (the app row in
  * `users` is created at the first signed-in request, and an invitation points at that row). The answer is the same
@@ -1414,13 +1428,11 @@ tripsRoute.post(
     if ('error' in access) return denied(c, access, 'Trip not found');
 
     // SV-03: the ceilings are counted and the invitation written under the trip's write lock, so two invitations sent at
-    // once cannot both pass the last free place of the trip. (The owner-wide pending ceiling spans trips: two trips
-    // locked at once can still each take the owner's last place.)
+    // once cannot both pass the last free place of the trip; invitationLimitReached also takes the owner's invitation
+    // lock, so two invitations on two different trips cannot both take the owner's last place.
     const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | { id: number } | undefined> => {
       const limit = await invitationLimitReached(t, tripId, userId);
-      if (limit) {
-        return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
-      }
+      if (limit) return limitProblem(c, limit);
       // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
       if (await isOwnAddress(t, userId, body.email)) {
         return problem(c, 422, 'invite_self', { error: 'You cannot invite yourself' });
@@ -1485,12 +1497,16 @@ tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLIC
   const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
   if ('error' in access) return denied(c, access, 'Trip not found');
 
-  const limit = await invitationLimitReached(db, tripId, userId, { renewing: true });
-  if (limit) {
-    return problem(c, 409, 'collaborator_limit', { error: 'Invitation limit reached', extensions: { limit } });
-  }
-
-  const renewed = await resendInvitation(db, tripId, collaboratorId);
+  // Under the trip's write lock and the owner's invitation lock, like a new invitation: Resends of expired rows on
+  // several trips sent at once cannot each take the owner's last live place.
+  const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | { id: number; expires_at: Date } | undefined> => {
+    const limit = await invitationLimitReached(t, tripId, userId, { renewing: true });
+    if (limit) return limitProblem(c, limit);
+    return resendInvitation(t, tripId, collaboratorId);
+  });
+  if (out.kind !== 'ok') return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
+  if (out.value instanceof Response) return out.value;
+  const renewed = out.value;
   if (!renewed) {
     return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }

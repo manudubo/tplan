@@ -133,6 +133,23 @@ export function tripQuotaOf(body: { code?: unknown; resource?: unknown; maximum?
   return { resource, maximum };
 }
 
+/** The extension members of a 409 `collaborator_limit` (backend/src/routes/trips.ts, limitProblem). */
+export interface CollaboratorLimit {
+  /** `trip_members`: this trip's people and pending invitations; `pending_invitations`: the owner's across all trips. */
+  limit: 'trip_members' | 'pending_invitations';
+  /** The ceiling; null from a server that does not send it yet. */
+  maximum: number | null;
+}
+
+/** Which invitation ceiling a 409 names, only when `limit` is one of the two known values (the body is not trusted). */
+export function collaboratorLimitOf(body: { code?: unknown; limit?: unknown; maximum?: unknown } | null): CollaboratorLimit | null {
+  if (body?.code !== 'collaborator_limit') return null;
+  const { limit, maximum } = body;
+  if (limit !== 'trip_members' && limit !== 'pending_invitations') return null;
+  const max = typeof maximum === 'number' && Number.isInteger(maximum) && maximum >= 1 ? maximum : null;
+  return { limit, maximum: max };
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -144,6 +161,8 @@ export class ApiError extends Error {
     public readonly retryAfterSec: number | null = null,
     /** A 422 `trip_quota_exceeded` (SV-03): which rows the trip is full of and its maximum, from the problem's own members. */
     public readonly quota: TripQuota | null = null,
+    /** A 409 `collaborator_limit`: which invitation ceiling was reached and its number. */
+    public readonly collaboratorLimit: CollaboratorLimit | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -223,7 +242,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -256,6 +275,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
       tripQuotaOf(failedEnvelope),
+      collaboratorLimitOf(failedEnvelope),
     );
   }
 
