@@ -163,6 +163,8 @@ export class ApiError extends Error {
     public readonly quota: TripQuota | null = null,
     /** A 409 `collaborator_limit`: which invitation ceiling was reached and its number. */
     public readonly collaboratorLimit: CollaboratorLimit | null = null,
+    /** The problem's `reason` member when it is a bare word (the planner agent's 502: `auth`, `rate_limit`...), or null. */
+    public readonly reason: string | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -242,7 +244,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -276,6 +278,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
       tripQuotaOf(failedEnvelope),
       collaboratorLimitOf(failedEnvelope),
+      typeof failedEnvelope?.reason === 'string' && /^[a-z_]{1,40}$/.test(failedEnvelope.reason) ? failedEnvelope.reason : null,
     );
   }
 
@@ -890,8 +893,8 @@ export async function getCityFeed(
 }
 
 // ---------------------------------------------------------------------------
-// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). No screen calls these yet: the review UI is
-// still to build (docs/design/agente-planner.md).
+// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). The trip editor's review sheet calls these
+// (pages/trip-edit/agent/), and shows its entry point only when getAgentStatus answers (docs/design/agente-planner.md).
 // ---------------------------------------------------------------------------
 
 export type AgentProviderId = 'gemini' | 'openai' | 'openrouter';
@@ -924,6 +927,18 @@ export interface AgentRun {
   steps: number;
   final: string | null;
   calls: { name: string; kind: string; outcome: string }[];
+}
+
+/** What GET /agent/status answers while the server's agent is on. Off, the call rejects with ApiError 404. */
+export interface AgentStatus {
+  available: true;
+  providers: AgentProviderId[];
+  max_request_chars: number;
+}
+
+/** Whether the server runs the planner agent: resolves while it is on, rejects with ApiError 404 while it is off. */
+export async function getAgentStatus(signal?: AbortSignal): Promise<AgentStatus> {
+  return request('/agent/status', { auth: true, signal });
 }
 
 /**

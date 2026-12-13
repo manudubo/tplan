@@ -85,6 +85,12 @@ export const DRAFT_KEY_PREFIX = 'travelmap.tripDraft.';
  */
 export const AI_RUN_KEY = 'travelmap.aiPlannerRun';
 
+/**
+ * sessionStorage key of whether the server runs the planner agent, for one account (pages/trip-edit/agent/availability.ts):
+ * `{ a: <sub>, v: true|false }`. No key, no text: only the answer of GET /agent/status, so the editor asks once per tab.
+ */
+export const AGENT_STATUS_KEY = 'tplan.agentStatus';
+
 /** Name prefix of the per-device passkey-nudge cookie: `pnk_<sub>`. */
 export const PASSKEY_NUDGE_COOKIE_PREFIX = 'pnk_';
 const PASSKEY_NUDGE_MAX_AGE_S = 30 * 24 * 60 * 60;
@@ -111,7 +117,7 @@ export function clearUserStorage(): number {
     const keys: string[] = [];
     for (let i = 0; i < ss.length; i++) {
       const key = ss.key(i);
-      if (key !== null && (key.startsWith(DRAFT_KEY_PREFIX) || key === AI_RUN_KEY)) keys.push(key);
+      if (key !== null && (key.startsWith(DRAFT_KEY_PREFIX) || key === AI_RUN_KEY || key === AGENT_STATUS_KEY)) keys.push(key);
     }
     for (const key of keys) {
       ss.removeItem(key);

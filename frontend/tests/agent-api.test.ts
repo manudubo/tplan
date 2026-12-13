@@ -52,6 +52,18 @@ describe('runPlannerAgent', () => {
   });
 });
 
+describe('the reason of a provider refusal', () => {
+  it('keeps a bare-word reason (auth, rate_limit) and drops anything else', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(502, { code: 'ai_provider_error', reason: 'auth', run_id: 4 }))
+      .mockResolvedValueOnce(json(502, { code: 'ai_provider_error', reason: '<b>not a word</b>' }));
+    const auth = (await runPlannerAgent(42, { provider: 'gemini', request: 'x' }, KEY).catch((e: unknown) => e)) as ApiError;
+    expect(auth.reason).toBe('auth');
+    const odd = (await runPlannerAgent(42, { provider: 'gemini', request: 'x' }, KEY).catch((e: unknown) => e)) as ApiError;
+    expect(odd.reason).toBeNull();
+  });
+});
+
 describe('acceptAgentProposal', () => {
   it('POSTs the accept with no key and no body', async () => {
     vi.mocked(fetch).mockResolvedValue(json(200, { success: true, data: { proposal: { id: 3, status: 'accepted' }, applied: [] } }));
