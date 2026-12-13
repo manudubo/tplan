@@ -77,6 +77,24 @@ describe('createFetchHandler', () => {
     expect(redactSecretPath('/api/trips/5/calendar')).toBe('/api/trips/5/calendar');
   });
 
+  it('never writes a request header to the access log: not X-AI-Key (the agent run key), not Authorization', async () => {
+    const key = 'FAKE-runtime-access-log-key';
+    const app = { fetch: () => new Response(null, { status: 503 }) };
+    const { lines, sink } = collect();
+    await createFetchHandler(app, {}, sink)(
+      new Request('http://h/api/agent/trips/7/runs', {
+        method: 'POST',
+        headers: { 'X-AI-Key': key, Authorization: 'Bearer FAKE-BEARER-VALUE', 'Content-Type': 'application/json' },
+        body: '{"provider":"gemini","request":"x"}',
+      }),
+    );
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!.line)).toMatchObject({ method: 'POST', path: '/api/agent/trips/7/runs', status: 503 });
+    expect(lines[0]!.line).not.toContain(key);
+    expect(lines[0]!.line).not.toContain('FAKE-BEARER-VALUE');
+    expect(lines[0]!.line.toLowerCase()).not.toContain('x-ai-key');
+  });
+
   it('logs a 500 when the app throws', async () => {
     const app = { fetch: () => Promise.reject(new Error('kaput')) };
     const { lines, sink } = collect();

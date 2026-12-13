@@ -1437,6 +1437,15 @@ fi
 expect_has "access_log drops the query string and the calendar feed token (EXPORT-02)" 'request>uri regexp ^(/api/calendar/)[^?]*(?:\?.*)?$|\?.* "$1"' "$snip"
 expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
 expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
+# The planner agent's key header (backend/src/agent/flag.ts AI_KEY_HEADER) carries the person's own model key.
+# Caddy names a logged header by Go's canonical form and the filter matches it case-sensitively, so the
+# delete must use that form (X-Ai-Key): a filter spelled X-AI-Key matches nothing and logs the key.
+ai_header="$(sed -n "s/^export const AI_KEY_HEADER = '\([^']*\)';.*/\1/p" "$HERE/../../../backend/src/agent/flag.ts")"
+ai_canonical="$(awk -v h="$ai_header" 'BEGIN { n = split(tolower(h), p, "-"); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "-" : "") toupper(substr(p[i], 1, 1)) substr(p[i], 2); print o }')"
+expect_eq "the agent key header name is read from flag.ts" "X-Ai-Key" "$ai_canonical"
+expect_has "access_log drops the agent key header in Caddy's canonical form" "request>headers>${ai_canonical} delete" "$snip"
+[ "$ai_header" = "$ai_canonical" ] || expect_eq "access_log never names the key header in a non-canonical form (it would match nothing)" 0 "$(grep -cF "headers>${ai_header} " <<<"$snip")"
+expect_has "access_log drops the query and fragment of a Location header (Keycloak's OIDC code)" 'resp_headers>Location regexp "[?#].*" ""' "$snip"
 case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac
 case "$(sed -n '/^x-proxy:/,/^services:/p' "$HERE/../docker-compose.prod.yml")" in
   *"<<: *hardening"*) t_ok "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;

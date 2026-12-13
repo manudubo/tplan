@@ -500,7 +500,10 @@ retention is "the last 30 MB", about days on a quiet site. The line has the path
 string** (it can carry the OIDC `code`/`state` and the share `public_slug`) and, for a calendar
 subscription, **not the token** (`/api/calendar/<token>.ics` is logged as `/api/calendar/`: the token in the
 path is that link's only credential, see `docs/design/CALENDAR-SUBSCRIPTION.md`), no `Referer`,
-`X-Forwarded-For` or Tailscale identity header, no source port, and the client address is cut to /24 for
+`X-Forwarded-For` or Tailscale identity header, no `X-AI-Key` (the person's own model key on a planner agent
+run; the filter names it `X-Ai-Key`, the canonical form Caddy matches case-sensitively), no query or fragment
+in a `Location` response header (Keycloak's redirect back to the app carries the OIDC `code` there), no
+source port, and the client address is cut to /24 for
 IPv4 and /48 for IPv6 (`198.51.100.0`): enough to see a burst, not a person. Authorization and cookie
 values are `REDACTED` by Caddy itself. `tests/caddy-access-log.test.sh` pins this with a real Caddy; what
 it cannot show is the line Docker stores on your server (check one with `./scripts/compose.sh logs --tail=1 proxy`).
