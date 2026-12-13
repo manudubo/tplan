@@ -30,7 +30,7 @@ import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues'
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
 import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
-import { optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { optionalIfMatch, setEtag, staleOrGone, staleTripResponse } from './preconditions';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { problem, problemBody } from '../http/problem';
 
@@ -244,7 +244,10 @@ budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateE
     return invalid(c, 'transit_id', 'transit_not_in_trip', 'must be a transit leg of this trip');
   }
   const updated = await updateExpense(db, tripId, id, body, pre.expected);
-  if (!updated) return pre.expected !== null ? staleTripResponse(c) : notFound(c, 'Expense');
+  if (!updated) {
+    const gone = () => notFound(c, 'Expense');
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'expense', id, tripId }, gone) : gone();
+  }
   setEtag(c, updated.version);
   const response: ApiResponse = { success: true, data: updated };
   return c.json(response);
@@ -258,8 +261,11 @@ budgetRoute.delete('/expenses/:expenseId', writeLimit, async (c) => {
   if (typeof id !== 'number') return id;
   const pre = optionalIfMatch(c);
   if (pre instanceof Response) return pre;
-  if (!(await deleteExpense(c.get('db'), tripId, id, pre.expected))) {
-    return pre.expected !== null ? staleTripResponse(c) : notFound(c, 'Expense');
+  const db = c.get('db');
+  if (!(await deleteExpense(db, tripId, id, pre.expected))) {
+    // Review round 3, item 2: an expense deleted meanwhile (another tab, a replayed delete) is 404, not stale.
+    const gone = () => notFound(c, 'Expense');
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'expense', id, tripId }, gone) : gone();
   }
   const response: ApiResponse<never> = { success: true, message: 'Expense deleted' };
   return c.json(response);

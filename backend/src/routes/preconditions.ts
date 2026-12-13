@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { Db } from '../db';
 import type { Role } from '../db/queries/access';
-import { etagOf, parseIfMatch, tripHasEditors } from '../db/queries/versioning';
+import { etagOf, parseIfMatch, rowExists, tripHasEditors, type RowRef } from '../db/queries/versioning';
 import type { ContextVariables, Env } from '../types';
 import { problem } from '../http/problem';
 import { apiStatusV2 } from '../http/status-v2';
@@ -10,7 +10,7 @@ import { apiStatusV2 } from '../http/status-v2';
 // If-Match for the rows people edit together (COLLAB-02, docs/design/COLLABORATION.md section 13.4).
 //
 //   header present, equal to the stored version  → write, and the response carries the next ETag
-//   header present, different (or the row is gone) → 409 `stale_trip`, nothing written
+//   header present, different                     → 409 `stale_trip`, nothing written (a row gone meanwhile: its 404)
 //                                                    (412 with the same `code` under API_STATUS_V2, BE-08 point 7)
 //   header absent, caller is an editor            → 428 `precondition_required`
 //   header absent, caller is the owner            → 428 when the trip has an accepted editor (two writers),
@@ -30,6 +30,16 @@ export const STALE_TRIP_MESSAGE = 'Someone else changed this trip. Reload to see
  */
 export function staleTripResponse(c: Ctx): Response {
   return problem(c, apiStatusV2(c.env) ? 412 : 409, 'stale_trip', { error: STALE_TRIP_MESSAGE, instance: true });
+}
+
+/**
+ * Review round 3, item 2: a conditional write (If-Match sent) that matched no row is stale only while the row is still
+ * there. When it went away meanwhile (deleted by someone else, a replayed delete of the offline queue) the answer is the
+ * route's own `gone` answer (its 404), in both API_STATUS_V2 modes: a version cannot be stale for a row that does not
+ * exist, and a client told "reload, someone changed it" would reload to find nothing.
+ */
+export async function staleOrGone(c: Ctx, db: Db, row: RowRef, gone: () => Response): Promise<Response> {
+  return (await rowExists(db, row)) ? staleTripResponse(c) : gone();
 }
 
 /**
