@@ -144,7 +144,7 @@ export const ITINERARY: Itinerary = {
         activities: [
           { name: "Mont Deus Ski Park", coords: [36.0864, 137.3181], notes: "14km from Takayama", optional: "A", isGeneric: true },
           { name: "Hirayu Onsen Ski Area", coords: [36.2261, 137.6000], notes: "Few slopes, low difficulty", optional: "B", isGeneric: true },
-          { name: "Hounokidaira Ski Area", coords: [36.2300, 137.5800], notes: "~75 USD con equipo", optional: "C" }
+          { name: "Hounokidaira Ski Area", coords: [36.2300, 137.5800], notes: "~75 USD with gear", optional: "C" }
         ]
       },
       "2026-03-07": {
@@ -152,7 +152,7 @@ export const ITINERARY: Itinerary = {
         color: "#af52de",
         hasOptions: true,
         activities: [
-          { name: "Hounokidaira Ski (day 2)", coords: [36.2300, 137.5800], notes: "~75 USD con equipo", optional: "1" },
+          { name: "Hounokidaira Ski (day 2)", coords: [36.2300, 137.5800], notes: "~75 USD with gear", optional: "1" },
           { name: "Shinhotaka Ropeway", coords: [36.2925, 137.5943], notes: "Bus: nouhibus.co.jp", optional: "2" },
           { name: "Gokayama", coords: [36.4150, 136.8978], notes: "Alternative to Shirakawa-go", optional: "3" }
         ]

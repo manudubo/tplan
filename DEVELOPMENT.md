@@ -137,6 +137,8 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/japan_trip npm run db
 
 # Re-seed (idempotent — safe to run multiple times)
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/japan_trip npm run db:seed
+# Same, with the demo's place notes in Spanish (default: English, the app default)
+SEED_LOCALE=es DATABASE_URL=postgresql://postgres:postgres@localhost:5432/japan_trip npm run db:seed
 
 # Direct psql access
 docker exec -it keycloak-postgres-1 psql -U postgres -d japan_trip

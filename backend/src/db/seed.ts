@@ -3,6 +3,10 @@
  *
  * Usage:
  *   DATABASE_URL=postgres://... npx tsx backend/src/db/seed.ts
+ *   SEED_LOCALE=es DATABASE_URL=postgres://... npx tsx backend/src/db/seed.ts   (place notes in Spanish)
+ *
+ * The notes of the places are in the app's language: English (the default) or Spanish with SEED_LOCALE=es
+ * (seed-notes.ts).
  *
  * The script is idempotent: it checks whether the demo user already exists
  * and skips the insert if so.
@@ -12,6 +16,7 @@ import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import * as schema from './schema';
 import { createDb, parseDbDriver } from './index';
+import { seedLocale, seedNote } from './seed-notes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -171,15 +176,15 @@ const ITINERARY: DestinationData[] = [
         activities: [
           { name: 'Santuario Hie', coords: [35.6747, 139.7396], notes: null },
           { name: 'Akasaka Hikawa Shrine', coords: [35.6683, 139.7357], notes: null },
-          { name: 'National Art Center Tokyo', coords: [35.6653, 139.7263], notes: 'Comprar entrada en el lugar' },
-          { name: '21_21 Design Sight', coords: [35.6675, 139.7304], notes: 'Comprar entrada en el lugar' },
+          { name: 'National Art Center Tokyo', coords: [35.6653, 139.7263], notes: 'Buy ticket at the venue' },
+          { name: '21_21 Design Sight', coords: [35.6675, 139.7304], notes: 'Buy ticket at the venue' },
         ],
       },
       '2026-02-24': {
         label: 'Mar 24',
         color: '#ffcc00',
         activities: [
-          { name: 'TeamLab Planets', coords: [35.6491, 139.7876], notes: 'Reservado 19:00' },
+          { name: 'TeamLab Planets', coords: [35.6491, 139.7876], notes: 'Reserved 19:00' },
           { name: 'Tsukiji Fish Market', coords: [35.6651, 139.7705], notes: null },
           { name: 'Okuno Building', coords: [35.6728, 139.7672], notes: null },
           { name: 'Ginza', coords: [35.6716, 139.764], notes: null, isGeneric: true },
@@ -191,7 +196,7 @@ const ITINERARY: DestinationData[] = [
         color: '#34c759',
         activities: [
           { name: 'Ebisu', coords: [35.6464, 139.7134], notes: null, isGeneric: true },
-          { name: 'Institute for Nature Study', coords: [35.636, 139.7213], notes: 'Comprar entrada en el lugar' },
+          { name: 'Institute for Nature Study', coords: [35.636, 139.7213], notes: 'Buy ticket at the venue' },
           { name: 'Nakameguro', coords: [35.6443, 139.6992], notes: null, isGeneric: true },
           { name: 'Daikanyamacho', coords: [35.6488, 139.7032], notes: null, isGeneric: true },
         ],
@@ -201,11 +206,11 @@ const ITINERARY: DestinationData[] = [
         color: '#5ac8fa',
         activities: [
           { name: 'Shibuya', coords: [35.6595, 139.7005], notes: null, isGeneric: true },
-          { name: 'Walking Tour Shibuya', coords: [35.6595, 139.7005], notes: '10:00-12:00 · Estatua Hachiko, salida A8' },
+          { name: 'Walking Tour Shibuya', coords: [35.6595, 139.7005], notes: '10:00-12:00 · Hachiko Statue, exit A8' },
           { name: 'Santuario Meiji', coords: [35.6762, 139.6993], notes: null },
           { name: 'Yoyogi Park', coords: [35.6713, 139.6948], notes: null },
           { name: 'Harajuku', coords: [35.6713, 139.7048], notes: null, isGeneric: true },
-          { name: 'R32 Ichioku Tours', coords: [35.6595, 139.7037], notes: 'Reserva 10:45' },
+          { name: 'R32 Ichioku Tours', coords: [35.6595, 139.7037], notes: 'Reservation 10:45' },
         ],
       },
       '2026-02-27': {
@@ -217,7 +222,7 @@ const ITINERARY: DestinationData[] = [
           { name: 'Omoide Yokocho', coords: [35.693, 139.6995], notes: null },
           { name: 'Golden-Gai', coords: [35.694, 139.7047], notes: null },
           { name: 'Shinjuku Gyoen', coords: [35.6853, 139.7094], notes: null },
-          { name: 'Walking Tour Shinjuku', coords: [35.6896, 139.6917], notes: 'Reserva 17:45 · Tochomae, salida A4' },
+          { name: 'Walking Tour Shinjuku', coords: [35.6896, 139.6917], notes: 'Reservation 17:45 · Tochomae, exit A4' },
         ],
       },
       '2026-02-28': {
@@ -227,7 +232,7 @@ const ITINERARY: DestinationData[] = [
           { name: 'Jinbocho', coords: [35.6955, 139.7581], notes: null, isGeneric: true },
           { name: 'Kagurazaka', coords: [35.7022, 139.7414], notes: null, isGeneric: true },
           { name: 'Hakusan', coords: [35.7212, 139.7525], notes: null, isGeneric: true },
-          { name: 'Koishikawa Botanical Garden', coords: [35.7167, 139.75], notes: 'Comprar en el lugar · No abre lunes' },
+          { name: 'Koishikawa Botanical Garden', coords: [35.7167, 139.75], notes: 'Buy at the venue · Closed Mondays' },
         ],
       },
       '2026-03-01': {
@@ -254,8 +259,8 @@ const ITINERARY: DestinationData[] = [
         label: 'Lun 2',
         color: '#34c759',
         activities: [
-          { name: 'Check-in Hotel Trusty', coords: [35.1658, 136.8987], notes: 'Tren desde Tokyo 07:00' },
-          { name: 'Ghibli Park', coords: [35.1804, 137.0858], notes: 'Reservado 11:00' },
+          { name: 'Check-in Hotel Trusty', coords: [35.1658, 136.8987], notes: 'Train from Tokyo 07:00' },
+          { name: 'Ghibli Park', coords: [35.1804, 137.0858], notes: 'Reserved 11:00' },
         ],
       },
       '2026-03-03': {
@@ -281,8 +286,8 @@ const ITINERARY: DestinationData[] = [
         label: 'Mié 4',
         color: '#ff3b30',
         activities: [
-          { name: 'Check-in Amanek Takayama', coords: [36.139, 137.2527], notes: 'Comprar pasajes para daytrips' },
-          { name: 'Hida no Sato Folk Village', coords: [36.1578, 137.2175], notes: 'Museo al aire libre' },
+          { name: 'Check-in Amanek Takayama', coords: [36.139, 137.2527], notes: 'Buy tickets for daytrips' },
+          { name: 'Hida no Sato Folk Village', coords: [36.1578, 137.2175], notes: 'Open-air museum' },
         ],
       },
       '2026-03-05': {
@@ -297,9 +302,9 @@ const ITINERARY: DestinationData[] = [
         color: '#007aff',
         hasOptions: true,
         activities: [
-          { name: 'Mont Deus Ski Park', coords: [36.0864, 137.3181], notes: '14km de Takayama', optional: 'A', isGeneric: true },
-          { name: 'Hirayu Onsen Ski Area', coords: [36.2261, 137.6], notes: 'Pocas pistas, poca dificultad', optional: 'B', isGeneric: true },
-          { name: 'Hounokidaira Ski Area', coords: [36.23, 137.58], notes: '~75 USD con equipo', optional: 'C' },
+          { name: 'Mont Deus Ski Park', coords: [36.0864, 137.3181], notes: '14km from Takayama', optional: 'A', isGeneric: true },
+          { name: 'Hirayu Onsen Ski Area', coords: [36.2261, 137.6], notes: 'Few slopes, low difficulty', optional: 'B', isGeneric: true },
+          { name: 'Hounokidaira Ski Area', coords: [36.23, 137.58], notes: '~75 USD with gear', optional: 'C' },
         ],
       },
       '2026-03-07': {
@@ -307,9 +312,9 @@ const ITINERARY: DestinationData[] = [
         color: '#af52de',
         hasOptions: true,
         activities: [
-          { name: 'Hounokidaira Ski (day 2)', coords: [36.23, 137.58], notes: '~75 USD con equipo', optional: '1' },
+          { name: 'Hounokidaira Ski (day 2)', coords: [36.23, 137.58], notes: '~75 USD with gear', optional: '1' },
           { name: 'Shinhotaka Ropeway', coords: [36.2925, 137.5943], notes: 'Bus: nouhibus.co.jp', optional: '2' },
-          { name: 'Gokayama', coords: [36.415, 136.8978], notes: 'Alternativa a Shirakawa-go', optional: '3' },
+          { name: 'Gokayama', coords: [36.415, 136.8978], notes: 'Alternative to Shirakawa-go', optional: '3' },
         ],
       },
     },
@@ -330,7 +335,7 @@ const ITINERARY: DestinationData[] = [
         activities: [
           { name: 'Check-in Amanek Kyoto', coords: [34.9968, 135.7665], notes: null },
           { name: 'Gion', coords: [35.0036, 135.7755], notes: null },
-          { name: 'Hanamikoji-dori', coords: [35.003, 135.7755], notes: 'Calle tradicional de geishas' },
+          { name: 'Hanamikoji-dori', coords: [35.003, 135.7755], notes: 'Traditional geisha street' },
         ],
       },
       '2026-03-09': {
@@ -348,7 +353,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Mar 10',
         color: '#ffcc00',
         activities: [
-          { name: 'Free day', coords: [35.0, 135.76], notes: 'A definir', isGeneric: true },
+          { name: 'Free day', coords: [35.0, 135.76], notes: 'To be defined', isGeneric: true },
         ],
       },
       '2026-03-11': {
@@ -356,9 +361,9 @@ const ITINERARY: DestinationData[] = [
         color: '#34c759',
         activities: [
           { name: 'Uji', coords: [34.8907, 135.808], notes: null },
-          { name: 'Nintendo Museum', coords: [34.9378, 135.7583], notes: 'Reservado 14:00–14:30' },
-          { name: 'Fushimi Inari Taisha', coords: [34.9671, 135.7727], notes: 'Recomendado a la noche' },
-          { name: 'Templo Komyo-in', coords: [34.9691, 135.7733], notes: 'Lindo al atardecer' },
+          { name: 'Nintendo Museum', coords: [34.9378, 135.7583], notes: 'Reserved 14:00–14:30' },
+          { name: 'Fushimi Inari Taisha', coords: [34.9671, 135.7727], notes: 'Recommended at night' },
+          { name: 'Templo Komyo-in', coords: [34.9691, 135.7733], notes: 'Beautiful at sunset' },
           { name: 'Kamo River', coords: [35.0, 135.77], notes: null },
         ],
       },
@@ -368,7 +373,7 @@ const ITINERARY: DestinationData[] = [
         activities: [
           { name: 'Kiyomizu-dera', coords: [34.9949, 135.785], notes: null },
           { name: 'Ishibe Alley', coords: [34.9978, 135.7807], notes: null },
-          { name: 'Ninenzaka & Sanneizaka', coords: [34.9966, 135.7801], notes: 'Muy concurrido' },
+          { name: 'Ninenzaka & Sanneizaka', coords: [34.9966, 135.7801], notes: 'Very crowded' },
           { name: 'Yasaka Koshindo', coords: [34.9965, 135.7785], notes: null },
           { name: "Kawai Kanjiro's House", coords: [34.9932, 135.7791], notes: null },
         ],
@@ -415,14 +420,14 @@ const ITINERARY: DestinationData[] = [
           { name: 'Osaka Castle Walking Tour', coords: [34.685, 135.524], notes: '09:00 · Lawson S Otemae Rest House' },
           { name: 'Tenma & Tenmabashi', coords: [34.7025, 135.513], notes: null },
           { name: 'Osaka Tenmangu', coords: [34.7025, 135.515], notes: null },
-          { name: 'Nakazaki', coords: [34.7075, 135.5033], notes: 'Vintage y coffee hopping' },
+          { name: 'Nakazaki', coords: [34.7075, 135.5033], notes: 'Vintage and coffee hopping' },
         ],
       },
       '2026-03-16': {
         label: 'Lun 16',
         color: '#007aff',
         activities: [
-          { name: 'Universal Studios Japan', coords: [34.6654, 135.4323], notes: 'Día completo · Reserva confirmada' },
+          { name: 'Universal Studios Japan', coords: [34.6654, 135.4323], notes: 'Full day · Reservation confirmed' },
         ],
       },
       '2026-03-17': {
@@ -430,8 +435,8 @@ const ITINERARY: DestinationData[] = [
         color: '#af52de',
         hasOptions: true,
         activities: [
-          { name: 'Templo Katsuo-ji + Minoh Falls', coords: [34.8781, 135.4869], notes: 'Ir temprano, taxi a Dainichi Parking', optional: 'A' },
-          { name: 'Free day', coords: [34.69, 135.5], notes: 'Explorar Osaka a tu ritmo', optional: 'B', isGeneric: true },
+          { name: 'Templo Katsuo-ji + Minoh Falls', coords: [34.8781, 135.4869], notes: 'Go early, taxi to Dainichi Parking', optional: 'A' },
+          { name: 'Free day', coords: [34.69, 135.5], notes: 'Explore Osaka at your own pace', optional: 'B', isGeneric: true },
         ],
       },
     },
@@ -457,7 +462,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Jue 19',
         color: '#34c759',
         activities: [
-          { name: 'Naoshima Island', coords: [34.46, 133.995], notes: 'Isla del arte' },
+          { name: 'Naoshima Island', coords: [34.46, 133.995], notes: 'Art island' },
           { name: 'Museos de Arte', coords: [34.455, 133.99], notes: 'Chichu Art Museum, Benesse House, etc.', isGeneric: true },
         ],
       },
@@ -484,7 +489,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Sáb 21',
         color: '#34c759',
         activities: [
-          { name: 'Recorrer Hakone', coords: [35.233, 139.107], notes: 'Onsen, vistas del Fuji', isGeneric: true },
+          { name: 'Recorrer Hakone', coords: [35.233, 139.107], notes: 'Onsen, views of Fuji', isGeneric: true },
         ],
       },
     },
@@ -510,7 +515,7 @@ const ITINERARY: DestinationData[] = [
         label: 'Lun 23',
         color: '#34c759',
         activities: [
-          { name: 'Last tour and shopping', coords: [35.6762, 139.705], notes: 'Check-out 10:00 · Dejar bolsos en hotel', isGeneric: true },
+          { name: 'Last tour and shopping', coords: [35.6762, 139.705], notes: 'Check-out 10:00 · Leave bags at hotel', isGeneric: true },
         ],
       },
     },
@@ -527,10 +532,13 @@ async function seed() {
     throw new Error('DATABASE_URL environment variable is required');
   }
 
+  // Read before anything is written, so an unknown SEED_LOCALE stops the script with nothing seeded.
+  const locale = seedLocale();
+
   // Node process: node-postgres works for local Postgres and Neon's TCP endpoint.
   const db = createDb(databaseUrl, parseDbDriver(process.env['DB_DRIVER'], 'pg'));
 
-  console.log('Seeding database...');
+  console.log(`Seeding database (notes in ${locale})...`);
 
   // -------------------------------------------------------------------------
   // 1. Upsert demo user
@@ -659,7 +667,7 @@ async function seed() {
           name: act.name,
           lat: String(act.coords[0]),
           lng: String(act.coords[1]),
-          notes: act.notes,
+          notes: seedNote(act.notes, locale),
           is_optional: act.optional !== undefined,
           is_generic: act.isGeneric === true,
           maps_url: mapsUrl,
