@@ -72,7 +72,7 @@ beforeEach(() => {
   h.tripsAnswer = null;
   document.body.innerHTML = BODY;
   document.body.className = '';
-  window.history.replaceState(null, '', '/PruebaMapJapan/dashboard.html');
+  window.history.replaceState(null, '', '/tplan/dashboard.html');
   tracker = trackPageListeners();
 });
 

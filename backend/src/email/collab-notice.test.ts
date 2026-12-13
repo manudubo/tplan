@@ -4,7 +4,7 @@ import { TOKENS } from './layout';
 
 // Pure: no database. The sending, the switch and the caps are in routes/collab-notice.test.ts.
 
-const URL = 'https://app.example/PruebaMapJapan/dashboard.html';
+const URL = 'https://app.example/tplan/dashboard.html';
 const base = { person: 'Maria', trip: 'Kyoto 2026', role: 'editor' as const, dashboardUrl: URL };
 
 describe('the collaborator e-mails', () => {

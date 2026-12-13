@@ -1,7 +1,7 @@
 # HOST-FE-01: the frontend served by the kit at https://<host>/ next to GitHub Pages.
 #
 # The realm must register EXACT redirect URIs for every login page on BOTH sites during the move
-# (each with its own base path: / and /PruebaMapJapan/), plus post-logout URIs and web origins,
+# (each with its own base path: / and /tplan/), plus post-logout URIs and web origins,
 # and nothing wider. Offline against a mocked provider, like guards.tftest.hcl:
 #
 #   terraform -chdir=terraform/keycloak test
@@ -30,7 +30,7 @@ run "selfhost_primary_with_pages_extra_registers_every_page_on_both_origins" {
   variables {
     app_origins    = ["https://legion-server.tailad4a36.ts.net"]
     app_base_path  = "/"
-    extra_app_urls = ["https://manudubo.github.io/PruebaMapJapan/"]
+    extra_app_urls = ["https://manudubo.github.io/tplan/"]
   }
 
   assert {
@@ -43,7 +43,7 @@ run "selfhost_primary_with_pages_extra_registers_every_page_on_both_origins" {
   assert {
     condition = alltrue([
       for p in ["dashboard.html", "profile.html", "index.html", "silent-check-sso.html", "trip.html", "trip-edit.html"] :
-      contains(tolist(keycloak_openid_client.japan_trip_frontend.valid_redirect_uris), "https://manudubo.github.io/PruebaMapJapan/${p}")
+      contains(tolist(keycloak_openid_client.japan_trip_frontend.valid_redirect_uris), "https://manudubo.github.io/tplan/${p}")
     ])
     error_message = "every login page must stay registered on Pages with its own base path"
   }
@@ -61,7 +61,7 @@ run "selfhost_primary_with_pages_extra_registers_every_page_on_both_origins" {
     condition = toset(tolist(keycloak_openid_client.japan_trip_frontend.valid_post_logout_redirect_uris)) == toset([
       "https://legion-server.tailad4a36.ts.net/index.html",
       "https://legion-server.tailad4a36.ts.net/",
-      "https://manudubo.github.io/PruebaMapJapan/index.html",
+      "https://manudubo.github.io/tplan/index.html",
       "https://manudubo.github.io/",
     ])
     error_message = "post-logout URIs: index and the origin root of each site"
@@ -86,14 +86,14 @@ run "pages_primary_with_server_extra" {
   assert {
     condition = alltrue([
       for p in ["dashboard.html", "profile.html", "index.html", "silent-check-sso.html", "trip.html", "trip-edit.html"] : alltrue([
-        contains(tolist(keycloak_openid_client.japan_trip_frontend.valid_redirect_uris), "https://manudubo.github.io/PruebaMapJapan/${p}"),
+        contains(tolist(keycloak_openid_client.japan_trip_frontend.valid_redirect_uris), "https://manudubo.github.io/tplan/${p}"),
         contains(tolist(keycloak_openid_client.japan_trip_frontend.valid_redirect_uris), "https://legion-server.tailad4a36.ts.net/${p}"),
       ])
     ])
     error_message = "both sites register every page (an extra without a path is served at /)"
   }
   assert {
-    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "https://manudubo.github.io/PruebaMapJapan/"
+    condition     = keycloak_openid_client.japan_trip_frontend.base_url == "https://manudubo.github.io/tplan/"
     error_message = "the primary stays Pages until the flip"
   }
 }

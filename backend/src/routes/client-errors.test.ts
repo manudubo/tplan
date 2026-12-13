@@ -164,7 +164,7 @@ describe('rate limiting', () => {
 describe('sanitizers', () => {
   it.each([
     ['/dashboard.html', '/dashboard.html'],
-    ['/PruebaMapJapan/trip.html?id=5#top', '/PruebaMapJapan/trip.html'],
+    ['/tplan/trip.html?id=5#top', '/tplan/trip.html'],
     ['/trips/12345678', '/trips/:id'],
     ['/trips/42', '/trips/42'],
     ['/s/0123456789abcdef0123', '/s/:id'],

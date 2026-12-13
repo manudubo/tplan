@@ -161,7 +161,7 @@ export function onAuthStatusChange(listener: AuthListener): () => void {
   return () => listeners.delete(listener);
 }
 
-/** The app's base URL with a trailing slash (Vite BASE_URL: /PruebaMapJapan/ on Pages, / in tests). */
+/** The app's base URL with a trailing slash (Vite BASE_URL: /tplan/ on Pages, / in tests). */
 function appBase(): string {
   const base = ((import.meta.env.BASE_URL as string | undefined) ?? '/').replace(/\/?$/, '/');
   return window.location.origin + base;

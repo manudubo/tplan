@@ -72,6 +72,8 @@ test.describe('structure', () => {
 
   test('V4-04: the Plan | Map switch shows on the plan and map views only, never on Share or Budget', async ({ page }) => {
     await openEditorAt(page, '#route', trip());
+    // Opening Budget asks for /budget and /expenses: model them (how soon those requests go out depends on load).
+    await mockBudget(page, DATA);
     await expect(page.locator('.te-tabs')).toBeVisible();
     await page.locator('#te-tool-share').tap();
     await expect(page.locator('#view-trip')).toBeVisible();

@@ -94,7 +94,7 @@ export default defineConfig({
   ],
   use: {
     // E2E_BASE_URL (trailing slash): the selfhost job serves the base-/ build through Caddy elsewhere.
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173/PruebaMapJapan/',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173/tplan/',
     screenshot: 'only-on-failure',
     video: 'on-first-retry',
     trace: 'on-first-retry',
@@ -233,7 +233,7 @@ export default defineConfig({
     ? {
         command: 'npm run preview --workspace=frontend -- --port 5173 --strictPort',
         cwd: '..',
-        url: 'http://localhost:5173/PruebaMapJapan/',
+        url: 'http://localhost:5173/tplan/',
         reuseExistingServer: false,
         timeout: 60_000,
       }

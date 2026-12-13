@@ -5,7 +5,7 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
  *
  * Run against a PRODUCTION build (the service worker only registers in prod):
  *   npm run build --workspace=frontend
- *   npm run preview --workspace=frontend            # http://localhost:5173/PruebaMapJapan/
+ *   npm run preview --workspace=frontend            # http://localhost:5173/tplan/
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test qa-frontend --grep @qa-noauth --project=chromium
  *
  * Map tiles / fonts / news proxies are external; specs never depend on them.

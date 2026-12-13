@@ -54,10 +54,10 @@ describe('passkeyNudgeCookie', () => {
   });
 
   it('is scoped to the app base path, not to the directory of the page', () => {
-    vi.stubEnv('BASE_URL', '/PruebaMapJapan');
-    expect(passkeyNudgeCookie('sub-1')).toContain('Path=/PruebaMapJapan/;');
-    vi.stubEnv('BASE_URL', '/PruebaMapJapan/');
-    expect(passkeyNudgeCookie('sub-1')).toContain('Path=/PruebaMapJapan/;');
+    vi.stubEnv('BASE_URL', '/tplan');
+    expect(passkeyNudgeCookie('sub-1')).toContain('Path=/tplan/;');
+    vi.stubEnv('BASE_URL', '/tplan/');
+    expect(passkeyNudgeCookie('sub-1')).toContain('Path=/tplan/;');
   });
 
   it('is not Secure over plain http (a Secure cookie could not be stored on http://localhost)', () => {

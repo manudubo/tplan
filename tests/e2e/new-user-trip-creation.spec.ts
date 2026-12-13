@@ -28,8 +28,8 @@ const sessionEntries: [string, string][] = (() => {
 test.setTimeout(120_000);
 
 const FRONTEND_BASE = process.env.FRONTEND_URL
-  ? `${process.env.FRONTEND_URL}/PruebaMapJapan`
-  : 'http://localhost:5173/PruebaMapJapan';
+  ? `${process.env.FRONTEND_URL}/tplan`
+  : 'http://localhost:5173/tplan';
 const API_BASE = process.env.BACKEND_URL
   ? `${process.env.BACKEND_URL}/api`
   : 'http://localhost:8787/api';

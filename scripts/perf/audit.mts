@@ -1,4 +1,4 @@
-// Usage: PERF_BASE=http://localhost:4175/PruebaMapJapan/ npx tsx scripts/perf/audit.mts out.json
+// Usage: PERF_BASE=http://localhost:4175/tplan/ npx tsx scripts/perf/audit.mts out.json
 // Mobile accessibility / bfcache / CSS coverage probe on 5 pages (targets under 24 and 44px, reflow at 320, text spacing, focus). Env: CHROMIUM_PATH.
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url'; import fs from 'fs';
@@ -9,7 +9,7 @@ const { mockKeycloakLoggedIn, mockKeycloakLoggedOut } = await import(F + 'mockKe
 const { mockApi } = await import(F + 'mockApi.ts');
 const { stubMapThirdParty, stubWidgetApis } = await import(F + 'mockThirdParty.ts');
 const { japanTrip, routeOwnerTrip } = await import(F + 'mockTripView.ts');
-const BASE=process.env.PERF_BASE ?? 'http://localhost:4175/PruebaMapJapan/'; const OUT=process.argv[2];
+const BASE=process.env.PERF_BASE ?? 'http://localhost:4175/tplan/'; const OUT=process.argv[2];
 const trip=japanTrip();
 const nc=async(b:any,o:any)=>{const c=await b.newContext(o);await c.addInitScript('window.__name=(f)=>f');return c};
 const pages=[

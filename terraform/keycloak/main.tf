@@ -31,7 +31,7 @@ locals {
   primary_origins = local.production ? local.app_origins : concat(local.app_origins, var.local_dev_origins)
 
   # HOST-FE-01: further frontends, each an exact origin with its OWN base path (GitHub Pages serves
-  # under /PruebaMapJapan/, the self-hosted frontend at /): the two sites are registered side by
+  # under /tplan/, the self-hosted frontend at /): the two sites are registered side by
   # side while the owner moves from one to the other. var.extra_app_urls is validated: https,
   # exact host, optional /segment/ path, no wildcards.
   extra_apps = [for u in var.extra_app_urls : {

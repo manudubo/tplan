@@ -48,8 +48,8 @@ test.describe('@qa-noauth persistent 401 on a new device', () => {
     expect(calls.some((c) => c.path === '/users/me')).toBe(true);
     expect(calls.some((c) => c.path === '/trips')).toBe(true);
     expect(idp.navigations).toEqual([]);
-    expect(visited).toEqual(['/PruebaMapJapan/dashboard.html']);
-    expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(visited).toEqual(['/tplan/dashboard.html']);
+    expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
     expect(await hasPasskeyCookie(page)).toBe(false);
   });
 

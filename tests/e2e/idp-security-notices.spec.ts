@@ -32,7 +32,7 @@ const MASTER_PW_FILE = process.env.KC_MASTER_ADMIN_PASSWORD_FILE ?? '';
 const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 const APP_ORIGIN = process.env.E2E_APP_ORIGIN ?? 'https://manudubo.github.io';
-const APP_REDIRECT = `${APP_ORIGIN}/PruebaMapJapan/dashboard.html`;
+const APP_REDIRECT = `${APP_ORIGIN}/tplan/dashboard.html`;
 const VERIFIER = 'security-notice-verifier-value-000000000000000000';
 const CHALLENGE = crypto.createHash('sha256').update(VERIFIER).digest('base64url');
 const OLD_PASSWORD = 'Notice-Old-Pw-2026!aA1';

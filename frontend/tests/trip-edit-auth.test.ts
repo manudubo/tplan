@@ -57,7 +57,7 @@ const BODY = (() => {
 let redirects: string[] = [];
 
 async function loadPage(search = '?tripId=7'): Promise<void> {
-  window.history.replaceState(null, '', `/PruebaMapJapan/trip-edit.html${search}`);
+  window.history.replaceState(null, '', `/tplan/trip-edit.html${search}`);
   vi.resetModules();
   const mod = await import('@/pages/trip-edit');
   mod.initTripEdit((url) => redirects.push(url));

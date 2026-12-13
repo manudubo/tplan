@@ -58,7 +58,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await page.locator('#btn-add-passkey').click();
       await expect(page.locator('#registerWebAuthn')).toBeEnabled();
       await page.locator('#registerWebAuthn').click();
-      await page.waitForURL(/\/PruebaMapJapan\/profile\.html/);
+      await page.waitForURL(/\/tplan\/profile\.html/);
       await expect(items).toHaveCount(2);
       expect(await passkeys()).toHaveLength(2);
 
@@ -89,7 +89,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       // sets it explicitly), so the action is off. What Keycloak shows for a disabled action (an error page, or the login continuing)
       // is NOT asserted: the only thing that matters is that the last passkey is still there.
       const lastId = left[0]!.id;
-      const action = new URL(authorizeUrl({ redirectUri: `${APP_ORIGIN}/PruebaMapJapan/profile.html` }));
+      const action = new URL(authorizeUrl({ redirectUri: `${APP_ORIGIN}/tplan/profile.html` }));
       action.searchParams.set('kc_action', `delete_credential:${lastId}`);
       await page.goto(action.toString()).catch(() => undefined);
       const confirm = page.getByRole('button', { name: 'Confirm deletion' });
@@ -127,7 +127,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await page.locator('#btn-add-passkey').click();
       await expect(page.locator('#registerWebAuthn')).toBeEnabled();
       await page.locator('#registerWebAuthn').click();
-      await page.waitForURL(/\/PruebaMapJapan\/profile\.html/);
+      await page.waitForURL(/\/tplan\/profile\.html/);
       await expect(page.locator('#passkey-list .passkey-item')).toHaveCount(2);
       const [one, two] = await passkeys();
 

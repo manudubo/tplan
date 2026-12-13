@@ -44,7 +44,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts Docker Desktop if needed, launches Keycloak via Docker Compose, waits for it to be healthy, then starts the backend (http://localhost:8787) and frontend (http://localhost:5173/PruebaMapJapan/) with color-labeled output.
+`npm run dev` starts Docker Desktop if needed, launches Keycloak via Docker Compose, waits for it to be healthy, then starts the backend (http://localhost:8787) and frontend (http://localhost:5173/tplan/) with color-labeled output.
 
 ## Project Structure
 

@@ -19,7 +19,7 @@ import { expectNoSideScroll, settleMap } from './fixtures/sideScroll';
  *
  * Same stack and same guard convention as registration-integration.spec.ts:
  *   scripts/ci/keycloak-flow.sh start + apply, then scripts/ci/registration-stack.sh start
- *   (frontend on http://localhost:5173/PruebaMapJapan/, backend at E2E_API_URL, Mailpit).
+ *   (frontend on http://localhost:5173/tplan/, backend at E2E_API_URL, Mailpit).
  * Chromium only: sign-up and sign-in use the CDP virtual authenticator (a passkey on the device).
  * CI_KEYCLOAK=1 / CI_BACKEND=1 turn every missing precondition into a failure; without them the
  * tests are fixme'd (nothing to run against). Realm settings are changed only by the journeys that
@@ -113,7 +113,7 @@ async function signUp(page: Page, email: string, beforePasskey?: () => Promise<v
   await expect(page.locator('#registerWebAuthn')).toBeVisible();
   await beforePasskey?.();
   await page.locator('#registerWebAuthn').click();
-  await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+  await page.waitForURL(/\/tplan\/dashboard\.html/);
 }
 
 /**
@@ -564,7 +564,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           await expect(notice).toContainText('Your session ended. Sign in to continue.');
           await expect(signInControl(page)).toBeVisible();
           await expect(signedInMarker(page)).toBeHidden();
-          expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/trip.html');
+          expect(new URL(page.url()).pathname).toBe('/tplan/trip.html');
           await expect(page.locator('#trip-title')).toHaveText('Real stack: session'); // the page is not torn down
 
           // No redirect, no loop: nothing navigated and no login was started, however long we wait for it.
@@ -580,8 +580,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           const authorize = page.waitForRequest(isAuthorizeNavigation);
           await signIn.click();
           const redirectUri = new URL(new URL((await authorize).url()).searchParams.get('redirect_uri')!);
-          expect(['/PruebaMapJapan/dashboard.html', '/PruebaMapJapan/profile.html', '/PruebaMapJapan/index.html', '/PruebaMapJapan/trip.html', '/PruebaMapJapan/trip-edit.html']).toContain(redirectUri.pathname);
-          await page.waitForURL(new RegExp(`/PruebaMapJapan/trip\\.html\\?tripId=${tripId}(#.*)?$`));
+          expect(['/tplan/dashboard.html', '/tplan/profile.html', '/tplan/index.html', '/tplan/trip.html', '/tplan/trip-edit.html']).toContain(redirectUri.pathname);
+          await page.waitForURL(new RegExp(`/tplan/trip\\.html\\?tripId=${tripId}(#.*)?$`));
           await expect(signedInMarker(page)).toBeVisible();
           await expect(page.locator(NOTICE)).toHaveCount(0);
           await expect(page.locator('#trip-title')).toHaveText('Real stack: session');
@@ -638,9 +638,9 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await expect(notice).toContainText('Your session ended. Sign in to continue.');
       const authorizeBefore = loginRedirects.count;
       await stays(() => `${apiCalls.length}/${loginRedirects.count}/${visited.length}`);
-      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+      expect(new URL(page.url()).pathname).toBe('/tplan/dashboard.html');
       expect(loginRedirects.count).toBe(authorizeBefore);
-      expect(visited.at(-1)).toBe('/PruebaMapJapan/dashboard.html');
+      expect(visited.at(-1)).toBe('/tplan/dashboard.html');
 
       // The real 401s, and the app revalidated with Keycloak (a forced refresh that succeeded) before giving up.
       expect(apiCalls.length).toBeGreaterThanOrEqual(2);
@@ -666,7 +666,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       const authorize = page.waitForRequest(isAuthorizeNavigation);
       await notice.getByRole('button', { name: 'Sign in' }).click();
       await authorize;
-      await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);
+      await page.waitForURL(/\/tplan\/dashboard\.html/);
       await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
       await expect(page.locator(NOTICE)).toHaveCount(0);
     } finally {
@@ -710,7 +710,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
 
       // Sign out in the first tab: Keycloak's end_session redirects straight back (no "Logging out" page).
       await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-      await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+      await page.waitForURL(/\/tplan\/index\.html/);
       await expect(signInControl(page)).toBeVisible();
       await expect(signedInMarker(page)).toBeHidden();
       expect(await accountKeys(), 'account keys left in localStorage after sign-out').toEqual([]);
@@ -724,7 +724,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await expect(signInControl(second)).toBeVisible();
       await expect(signedInMarker(second)).toBeHidden();
       expect(secondLogins.count).toBe(0);
-      expect(new URL(second.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+      expect(new URL(second.url()).pathname).toBe('/tplan/dashboard.html');
 
       // A reload of the first tab stays signed out: no hidden session came back.
       await page.reload();
@@ -749,13 +749,13 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
     try {
       await signUpVerified(page, email, kcAdmin);
       await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-      await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+      await page.waitForURL(/\/tplan\/index\.html/);
       await expect.poll(() => ssoSessions(kcAdmin, email)).toBe(0);
 
       // Sign in again: Keycloak asks the authenticator by itself (this browser has used a passkey here).
       keycloakPosts.length = 0;
       await signInControl(page).click();
-      await page.waitForURL(/\/PruebaMapJapan\/(dashboard|index)\.html/);
+      await page.waitForURL(/\/tplan\/(dashboard|index)\.html/);
       await expect(signedInMarker(page)).toBeVisible();
       expect(keycloakPosts, 'one posted assertion').toHaveLength(1);
       expect(keycloakPosts[0]).toContain('credentialId=');

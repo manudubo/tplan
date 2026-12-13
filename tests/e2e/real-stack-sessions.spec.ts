@@ -102,7 +102,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
 
         // B signs out: now Keycloak has nothing left of this user.
         await pageB.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-        await pageB.waitForURL(/\/PruebaMapJapan\/index\.html/);
+        await pageB.waitForURL(/\/tplan\/index\.html/);
         await expect.poll(async () => (await admin.sessions(userId)).length).toBe(0);
       });
     } finally {
@@ -161,7 +161,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         // While disabled, signing in through Keycloak does not work either.
         const attempt = await browser.newContext();
         const attemptPage = await attempt.newPage();
-        await attemptPage.goto(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/auth?client_id=japan-trip-frontend&redirect_uri=${encodeURIComponent('http://localhost:5173/PruebaMapJapan/silent-check-sso.html')}&response_type=code&scope=openid&code_challenge=${'a'.repeat(43)}&code_challenge_method=S256`);
+        await attemptPage.goto(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/auth?client_id=japan-trip-frontend&redirect_uri=${encodeURIComponent('http://localhost:5173/tplan/silent-check-sso.html')}&response_type=code&scope=openid&code_challenge=${'a'.repeat(43)}&code_challenge_method=S256`);
         await attemptPage.locator('input[name="username"]').fill(email);
         await attemptPage.locator('input[name="username"]').press('Enter');
         await expect(attemptPage.locator('input[name="password"], #authenticateWebAuthnButton, #input-error, .alert-error, [role="alert"]').first()).toBeVisible();
@@ -170,7 +170,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         // Re-enabled: Sign in (the notice's button, a passkey) works and the trip created before is still there.
         expect(await admin.setEnabled(userId, true)).toBe(204);
         await notice.getByRole('button', { name: 'Sign in' }).click();
-        await page.waitForURL(new RegExp(`/PruebaMapJapan/trip\\.html\\?tripId=${tripId}`));
+        await page.waitForURL(new RegExp(`/tplan/trip\\.html\\?tripId=${tripId}`));
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         await expect(page.locator(NOTICE)).toHaveCount(0);
         await expect(page.locator('#trip-title')).toHaveText('Real stack: disabled user');
@@ -288,7 +288,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
         await expect(page.locator(NOTICE)).toHaveCount(0);
         await page.locator('travel-nav').getByRole('button', { name: 'Sign in' }).click();
-        await page.waitForURL(/\/PruebaMapJapan\/(dashboard|index)\.html/);
+        await page.waitForURL(/\/tplan\/(dashboard|index)\.html/);
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         expect((await admin.sessions(userId)).length).toBe(1);
       });
@@ -424,7 +424,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await expect(page.locator('#te-banners')).toContainText('Your latest changes are not saved yet');
         await expect(page.locator('#te-banners')).toContainText('Sign in again to keep saving');
         await expect(page.locator('#trip-name'), 'the typed text is still on the page').toHaveValue('Typed after the session died');
-        expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/trip-edit.html');
+        expect(new URL(page.url()).pathname).toBe('/tplan/trip-edit.html');
         expect(api.filter((c) => c.method === 'PATCH').every((c) => c.status === 401), JSON.stringify(api)).toBe(true);
         await stays(() => `${loginRedirects.count}/${api.length}`, 8);
         expect(refreshes.statuses.at(-1), 'Keycloak refused the renewal').toBe(400);
@@ -436,7 +436,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
 
         // Sign in (passkey) comes back to the editor of the same trip. The sign-in is a full-page trip to Keycloak.
         await notice.getByRole('button', { name: 'Sign in' }).click();
-        await page.waitForURL(new RegExp(`/PruebaMapJapan/trip-edit\\.html\\?tripId=${tripId}`));
+        await page.waitForURL(new RegExp(`/tplan/trip-edit\\.html\\?tripId=${tripId}`));
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         await expect(page.locator(NOTICE)).toHaveCount(0);
         // Back from the sign-in the editor is on #route with the trip details card folded (09-editor-ia.md): unfold it.
@@ -570,14 +570,14 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
 
       // Tab A signs out: both tabs are anonymous, Keycloak has no session.
       await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-      await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+      await page.waitForURL(/\/tplan\/index\.html/);
       await expect(tabB.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
       await expect.poll(async () => (await admin.sessions(userId)).length).toBe(0);
 
       // Tab A signs in again (passkey, no username typed): tab B follows by itself.
       const apiBefore = apiB.length;
       await page.locator('travel-nav').getByRole('button', { name: 'Sign in' }).click();
-      await page.waitForURL(/\/PruebaMapJapan\/(dashboard|index)\.html/);
+      await page.waitForURL(/\/tplan\/(dashboard|index)\.html/);
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
       await expect(tabB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
       // The dashboard itself follows the navbar: the sign-in prompt is gone and the account and trips are loaded again
@@ -588,7 +588,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       await expect(tabB.locator('#dashboard-greeting')).toContainText('Hello');
       await expect.poll(() => apiB.slice(apiBefore).some((c) => c.path === '/api/trips' && c.status === 200), { message: 'tab B loaded the trips again' }).toBe(true);
       expect(loginsB.count, 'tab B never went to Keycloak: it adopted the session').toBe(0);
-      expect(new URL(tabB.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
+      expect(new URL(tabB.url()).pathname).toBe('/tplan/dashboard.html');
       expect((await admin.sessions(userId)).length).toBe(1);
     } finally {
       await cdp.detach().catch(() => {});
@@ -611,7 +611,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       const signOut = async () => {
         await page.goto('dashboard.html');
         await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
-        await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+        await page.waitForURL(/\/tplan\/index\.html/);
         await expect.poll(async () => (await admin.sessions(userId)).length).toBe(0);
       };
 
@@ -623,14 +623,14 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       await expect(page.locator('body')).not.toContainText('Deep link trip');
       expect(apiAnon.filter((c) => c.status === 200 && c.path.includes('/trips/')), 'no private trip data was served').toEqual([]);
       await page.locator('#trip-login-btn').click();
-      await page.waitForURL(new RegExp(`/PruebaMapJapan/trip\\.html\\?tripId=${tripId}`));
+      await page.waitForURL(new RegExp(`/tplan/trip\\.html\\?tripId=${tripId}`));
       await expect(page.locator('#trip-title')).toHaveText('Deep link trip');
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
 
       // The editor, signed out: it goes to Keycloak by itself (nothing to show) and comes back to the same trip.
       await signOut();
       await page.goto(`trip-edit.html?tripId=${tripId}#route`);
-      await page.waitForURL(new RegExp(`/PruebaMapJapan/trip-edit\\.html\\?tripId=${tripId}`), { timeout: 30_000 });
+      await page.waitForURL(new RegExp(`/tplan/trip-edit\\.html\\?tripId=${tripId}`), { timeout: 30_000 });
       await expect(page.locator('#trip-name-heading')).toHaveText('Deep link trip');
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
       expect((await admin.sessions(userId)).length).toBe(1);

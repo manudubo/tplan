@@ -22,7 +22,7 @@ const ROOT = themeDir.ROOT;
 const PROPS = path.join(themeDir.LOGIN_DIR, 'theme.properties');
 const DEFAULTS = path.join(ROOT, 'config/deploy-defaults.json');
 
-/** <pagesOrigin><appBasePath>, e.g. https://manudubo.github.io/PruebaMapJapan/ (exactly one slash between). */
+/** <pagesOrigin><appBasePath>, e.g. https://manudubo.github.io/tplan/ (exactly one slash between). */
 export function computeAppUrl(defaultsFile = DEFAULTS) {
   const { pagesOrigin, appBasePath } = JSON.parse(fs.readFileSync(defaultsFile, 'utf8'));
   return `${String(pagesOrigin).replace(/\/+$/, '')}/${String(appBasePath).replace(/^\/+/, '')}`;

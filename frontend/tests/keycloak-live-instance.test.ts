@@ -63,7 +63,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
-  window.history.replaceState(null, '', '/PruebaMapJapan/kyoto.html');
+  window.history.replaceState(null, '', '/tplan/kyoto.html');
   h.instances.length = 0;
   h.answers = [false];
   h.failNextInit = false;
@@ -100,8 +100,8 @@ describe('logout and re-authentication use the live instance', () => {
 describe('a failed start does not kill Sign in', () => {
   it('the next click starts a fresh attempt', async () => {
     h.failNextCtor = true;
-    await expect(auth.login('https://app.test/PruebaMapJapan/dashboard.html')).rejects.toThrow(/could not start/);
-    await expect(auth.login('https://app.test/PruebaMapJapan/dashboard.html')).resolves.toBeUndefined();
+    await expect(auth.login('https://app.test/tplan/dashboard.html')).rejects.toThrow(/could not start/);
+    await expect(auth.login('https://app.test/tplan/dashboard.html')).resolves.toBeUndefined();
     expect(h.instances.at(-1)!.login).toHaveBeenCalledTimes(1);
   });
 });

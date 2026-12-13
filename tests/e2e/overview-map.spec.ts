@@ -76,7 +76,7 @@ test.describe('@qa-noauth landing overview map', () => {
     await expect(popup).toContainText('14–17 Mar');
     await expect(page.locator('#overview-cities .city-card.is-selected')).toHaveAttribute('data-city', 'osaka');
     await popup.getByRole('link', { name: 'View itinerary' }).click();
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/osaka\.html$/);
+    await expect(page).toHaveURL(/\/tplan\/osaka\.html$/);
     await expect(page.locator('#map')).toHaveAttribute('data-city', 'osaka');
   });
 
@@ -100,7 +100,7 @@ test.describe('@qa-noauth landing overview map', () => {
     await card.focus();
     await expect(page.locator('#map .leaflet-marker-icon[data-city="hakone"]')).toHaveClass(/is-highlighted/);
     await card.click();
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/hakone\.html$/);
+    await expect(page).toHaveURL(/\/tplan\/hakone\.html$/);
   });
 
   test('tiles blocked: polite notice, markers and list still work, no uncaught errors', async ({ page }) => {

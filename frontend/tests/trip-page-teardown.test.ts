@@ -157,7 +157,7 @@ beforeEach(() => {
   queue.gate = null;
   document.body.innerHTML = BODY;
   document.body.className = '';
-  window.history.replaceState(null, '', '/PruebaMapJapan/trip.html?tripId=7');
+  window.history.replaceState(null, '', '/tplan/trip.html?tripId=7');
   tracker = trackPageListeners();
 });
 

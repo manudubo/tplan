@@ -15,7 +15,7 @@ import { mockTrip } from './fixtures/mockTrip';
  */
 
 // E2E_BASE_PATH: the selfhost build is served at / (HOST-FE-01).
-const BASE = process.env.E2E_BASE_PATH ?? '/PruebaMapJapan/';
+const BASE = process.env.E2E_BASE_PATH ?? '/tplan/';
 const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `${BASE}${p}`);
 
 const isAuthorizeNavigation = (r: Request) =>

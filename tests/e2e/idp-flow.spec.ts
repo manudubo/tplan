@@ -35,7 +35,7 @@ async function clickWhenReady(button: Locator): Promise<void> {
 }
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL ?? 'http://localhost:8080';
-const REDIRECT_URI = 'http://localhost:5173/PruebaMapJapan/dashboard.html';
+const REDIRECT_URI = 'http://localhost:5173/tplan/dashboard.html';
 const CODE_VERIFIER = 'phase26-idp-flow-negative-test-verifier-value-0000000';
 const CODE_CHALLENGE = crypto.createHash('sha256').update(CODE_VERIFIER).digest('base64url');
 const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
@@ -195,7 +195,7 @@ async function withoutWebAuthn(page: Page): Promise<void> {
 }
 
 /** App page the theme links to from passkey steps (client base URL + recover.html). */
-const RECOVER_PAGE = 'http://localhost:5173/PruebaMapJapan/recover.html';
+const RECOVER_PAGE = 'http://localhost:5173/tplan/recover.html';
 
 /**
  * Enrol a passkey for `username` (password login + application-initiated action).
