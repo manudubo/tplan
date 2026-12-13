@@ -102,7 +102,7 @@ import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
 import { apiStatusV2 } from '../http/status-v2';
 import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
-import { claimDayOrder } from '../db/queries/activities';
+import { claimDayOrder, releaseDayOrder } from '../db/queries/activities';
 import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
@@ -998,7 +998,17 @@ tripsRoute.post(
       const out = await withTripWriteLock(db, tripId, userId, 'content', async (t) => {
         const version = await claimDayOrder(t, dayId, pre.expected);
         if (version === null) return null;
-        const reordered = await reorderActivities(t, dayId, body.ordered_ids, { writer: { tripId, userId } });
+        // Review round 3, item 1: the order only moves on when the places did. A refused list (thrown before any write)
+        // or a reorder that touched nothing gives the claim back, so other clients' ETags stay valid. In a transaction
+        // the throw also rolls it back; without one (Neon HTTP) the release is what undoes it.
+        let reordered: Awaited<ReturnType<typeof reorderActivities>>;
+        try {
+          reordered = await reorderActivities(t, dayId, body.ordered_ids, { writer: { tripId, userId } });
+        } catch (err) {
+          if (err instanceof InvalidActivityOrderError) await releaseDayOrder(t, dayId, version);
+          throw err;
+        }
+        if (reordered.length === 0 && body.ordered_ids.length > 0) await releaseDayOrder(t, dayId, version);
         return { version, reordered };
       });
       if (out.kind !== 'ok') return sendCreated(c, lostAccess(out.kind, 'Day not found'));
