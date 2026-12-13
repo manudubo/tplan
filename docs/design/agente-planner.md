@@ -176,8 +176,9 @@ Va bajo `/api/agent` y no bajo `/api/trips/:id` para no cambiar la matriz de col
 | `GET /api/agent/runs/:runId` | sólo quien la corrió | la corrida y su propuesta |
 | `POST /api/agent/proposals/:proposalId/accept` | sólo quien la pidió, y con permiso de escritura al aceptar | aplica la propuesta |
 
-Topes: 10 corridas cada 10 minutos por persona, 30 por hora por IP, 50 por día por persona (`agent_daily_limit`), 60
-aceptaciones por hora. Errores en problem+json: `ai_key_required`, `ai_key_in_model`, `ai_provider_error` (502) y
+Topes: 10 corridas cada 10 minutos por persona, 30 por hora por IP, 50 por día por persona (`agent_daily_limit`;
+se reserva antes de llamar al modelo, contando y escribiendo la fila de auditoría bajo un lock por persona, así que pedidos
+en paralelo no lo pasan), 60 aceptaciones por hora. Errores en problem+json: `ai_key_required`, `ai_key_in_model`, `ai_provider_error` (502) y
 `ai_provider_timeout` (504) con `reason` y `run_id`. CORS acepta `X-AI-Key` sólo con el flag prendido.
 
 ## Aceptar una propuesta
