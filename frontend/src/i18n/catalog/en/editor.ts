@@ -605,6 +605,7 @@ export const en = {
   'editor.agent.reject': 'Discard',
   'editor.agent.applying': 'Applying…',
   'editor.agent.applied': 'Applied. The trip was reloaded.',
+  'editor.agent.appliedReloadFailed': 'Applied and saved, but the trip could not be reloaded. Refresh the page to see the changes.',
   'editor.agent.rejected': 'Discarded. Nothing changed.',
   'editor.agent.stale': 'The trip changed since this proposal, so nothing was applied. Ask again.',
   'editor.agent.expired': 'This proposal expired (they last 24 hours). Ask again.',
