@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertLocalUrl, isLocalUrl, serviceHosts } from './local-target.mjs';
-import { FORGED_MODES, decode, forge, probe, publicKeyPemFor } from './tamper-token.mjs';
+import { FORGED_MODES, decode, forge, msUntilExpired, probe, publicKeyPemFor } from './tamper-token.mjs';
+import { clientToken, masterToken, restoreLifespan, setLifespan } from './kc-local.mjs';
 import { EXCLUDED, excluded, filterSpec } from './fuzz-spec.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -154,4 +155,69 @@ test('local-token refuses a Keycloak that is not local before it starts a browse
   assert.equal(r.status, 2);
   assert.match(r.stderr, /KEYCLOAK_URL is not a local target/);
   assert.throws(() => readFileSync(out));
+});
+
+test('wait-expiry waits past exp, and not at all for an expired token', () => {
+  assert.equal(msUntilExpired(forge(realToken, 'expired')), 0);
+  assert.equal(msUntilExpired(realToken, (now + 100) * 1000), 202_000);
+});
+
+/** A fake Keycloak that records what it is asked. */
+async function withFakeKc(fn) {
+  const seen = [];
+  let lifespan = 300;
+  const s = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, body, auth: req.headers.authorization ?? '' });
+      if (req.url.endsWith('/protocol/openid-connect/token')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: 'tok-admin' }));
+      } else if (req.url === '/admin/realms/japan-trip' && req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ accessTokenLifespan: lifespan }));
+      } else if (req.url === '/admin/realms/japan-trip' && req.method === 'PUT') {
+        lifespan = JSON.parse(body).accessTokenLifespan;
+        res.writeHead(204).end();
+      } else res.writeHead(404).end();
+    });
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  try {
+    return await fn(`http://127.0.0.1:${s.address().port}`, seen, () => lifespan);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+}
+
+test('kc-local: admin and worker tokens, lifespan set and restored, all on the local Keycloak', async () => {
+  const pwFile = join(mkdtempSync(join(tmpdir(), 'kc-')), 'admin-pass');
+  writeFileSync(pwFile, 'pw-from-file\n');
+  await withFakeKc(async (kc, seen, lifespan) => {
+    const env = { KEYCLOAK_URL: kc, KC_MASTER_ADMIN_PASSWORD_FILE: pwFile, KC_ADMIN_CLIENT_ID: 'japan-trip-worker', KC_ADMIN_CLIENT_SECRET: 's3cret' };
+    const cfg = { kc, realm: 'japan-trip', env };
+    assert.equal(await masterToken(cfg), 'tok-admin');
+    const m = new URLSearchParams(seen.at(-1).body);
+    assert.equal(seen.at(-1).url, '/realms/master/protocol/openid-connect/token');
+    assert.deepEqual([m.get('grant_type'), m.get('client_id'), m.get('password')], ['password', 'admin-cli', 'pw-from-file']);
+    await clientToken(cfg);
+    const c = new URLSearchParams(seen.at(-1).body);
+    assert.equal(seen.at(-1).url, '/realms/japan-trip/protocol/openid-connect/token');
+    assert.deepEqual([c.get('grant_type'), c.get('client_id')], ['client_credentials', 'japan-trip-worker']);
+    assert.equal(await setLifespan(1200, cfg), 300);
+    assert.equal(lifespan(), 1200);
+    await restoreLifespan(300, cfg);
+    assert.equal(lifespan(), 300);
+    assert.ok(seen.filter((r) => r.url.startsWith('/admin/')).every((r) => r.auth === 'Bearer tok-admin'));
+    await assert.rejects(setLifespan(86400, cfg), /60\.\.3600/);
+  });
+});
+
+test('kc-local refuses a Keycloak that is not local', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, [join(here, 'kc-local.mjs'), 'master-token', '--out', '/dev/null'], {
+    env: { ...process.env, KEYCLOAK_URL: 'https://auth.example.org' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /KEYCLOAK_URL is not a local target/);
 });

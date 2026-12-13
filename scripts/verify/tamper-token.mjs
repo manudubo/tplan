@@ -6,6 +6,7 @@
  *   node scripts/verify/tamper-token.mjs pubkey --jwks <certs url> --token-file <file>   > realm-pub.pem
  *   node scripts/verify/tamper-token.mjs forge  --token-file <file> --pem <pem> --out-dir <dir>
  *   node scripts/verify/tamper-token.mjs probe  --api <origin> --token-file <file> --dir <dir>
+ *   node scripts/verify/tamper-token.mjs wait-expiry --token-file <file>   sleeps until the token's exp has passed
  *
  * forge writes one file per mode (<mode>.jwt, mode 600) built from a real access token of the local test user:
  *   alg-none            header alg "none", no signature
@@ -103,6 +104,13 @@ export async function probe(api, controlToken, dir) {
   return rows;
 }
 
+/** Milliseconds until `token` is expired for a verifier that refuses exp <= now (plus a 2 s margin). */
+export function msUntilExpired(token, nowMs = Date.now()) {
+  const { exp } = decode(token).payload;
+  if (typeof exp !== 'number') throw new Error('token has no exp');
+  return Math.max(0, exp * 1000 + 2000 - nowMs);
+}
+
 function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
@@ -148,7 +156,14 @@ async function main([cmd, ...rest]) {
     }
     return rows.every((r) => r.ok) ? 0 : 1;
   }
-  throw new Error('usage: tamper-token.mjs pubkey|forge|probe ... (see the header of this file)');
+  if (cmd === 'wait-expiry') {
+    need(a, 'token-file');
+    const ms = msUntilExpired(readFileSync(a['token-file'], 'utf8'));
+    console.log(`waiting ${Math.ceil(ms / 1000)} s for the token to expire`);
+    await new Promise((r) => setTimeout(r, ms));
+    return 0;
+  }
+  throw new Error('usage: tamper-token.mjs pubkey|forge|probe|wait-expiry ... (see the header of this file)');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
