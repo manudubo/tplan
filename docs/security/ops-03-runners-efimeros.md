@@ -18,6 +18,7 @@ del repositorio ni el DNS. Hasta que hagas los pasos de abajo, el comportamiento
 | Red cortada por usuario de runner | `deploy/selfhost/runner/nftables-runner.sh` | Tabla nftables por UID: sin puertos de producción en loopback, sin tailnet, LAN ni metadata | Paso 3 |
 | Build en GitHub y deploy por digest | `.github/workflows/release-images.yml`, `deploy/selfhost/scripts/deploy-release.sh`, `frontend-build-args.sh`, `systemd/examples/travelmap-release.*.example` | Con `MAIN_BUILD_ON_GITHUB=true`, todo el CI de `main` corre en GitHub, las imágenes se construyen allá y el host sólo recibe un manifiesto y despliega por digest | Pasos 4 y 5 |
 | Provenance firmada por imagen | `release-images.yml` (`actions/attest-build-provenance`), `deploy-release.sh` (`RELEASE_VERIFY_ATTESTATION`) | Attestation SLSA por imagen en GHCR; el host la verifica con `gh attestation verify` antes del pull | Paso 7 (el host); la firma sale sola con el paso 5 |
+| Deploy sin runner en el host (modelo pull) | `deploy/selfhost/scripts/pull-release.sh`, `systemd/examples/travelmap-pull-release.*.example`, puntero `travelmap-release:main` de `release-images.yml` | El host lee el último release de GHCR con un timer y lo despliega con `deploy-release.sh`; ningún runner vive en el servidor | `docs/security/pull-deploy-sin-runner.md` |
 | Runner efímero | `deploy/selfhost/runner/jit-runner.sh`, `travelmap-runner-jit.service.example` | Un registro JIT por job, limpieza antes y después | Paso 6 |
 
 ## Orden recomendado
@@ -191,6 +192,9 @@ Limpieza de imágenes viejas en el host (opcional; un rollback vuelve a bajar po
 `docker image prune -a --filter until=336h`.
 
 ### 6. Runner efímero (JIT)
+
+Alternativa preferida: el modelo pull (`docs/security/pull-deploy-sin-runner.md`) saca el último job del
+servidor y este paso deja de hacer falta. El runner JIT sirve si todavía querés un runner propio en el host.
 
 Con el paso 5 hecho, en el servidor sólo queda el job de entrega, así que alcanza con un runner y puede ser
 efímero.

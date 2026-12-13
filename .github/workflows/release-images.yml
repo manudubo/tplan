@@ -8,6 +8,10 @@ name: Release images
 #   build   GitHub-hosted. Builds the backend (runtime and tools), Keycloak and the self-hosted
 #           frontend proxy images from the tested commit, pushes them to GHCR with BuildKit
 #           provenance (mode=max) and an SBOM attached, and hands over their digests.
+#           Last, it publishes ghcr.io/<owner>/travelmap-release:main, whose labels carry the release
+#           manifest, for a host that pulls on a timer instead (deploy/selfhost/scripts/pull-release.sh,
+#           docs/security/pull-deploy-sin-runner.md): then no runner lives on the host at all and the
+#           deploy job below is skipped (leave RUNNER_DEPLOY unset).
 #   deploy  The only job on the production host (label set RUNNER_DEPLOY). No checkout, no install,
 #           no token, no secret: it writes a release manifest (commit and image@sha256 digests) into
 #           the host's release spool. The host deploys it itself, as the deploy user, through
@@ -146,6 +150,42 @@ jobs:
           subject-name: ${{ steps.push.outputs.proxy_name }}
           subject-digest: ${{ steps.push.outputs.proxy_digest }}
           push-to-registry: true
+
+      # Pull model (docs/security/pull-deploy-sin-runner.md): the last step, once every image and its
+      # attestation exist, publishes a tiny public image whose labels carry the release manifest. A host
+      # with deploy/selfhost/scripts/pull-release.sh reads it anonymously on a timer; no runner needed there.
+      - name: Publish the release pointer (ghcr.io/<owner>/travelmap-release:main) for hosts that pull
+        env:
+          COMMIT: ${{ steps.push.outputs.commit }}
+          BACKEND: ${{ steps.push.outputs.backend }}
+          BACKEND_TOOLS: ${{ steps.push.outputs.backend_tools }}
+          KEYCLOAK: ${{ steps.push.outputs.keycloak }}
+          PROXY: ${{ steps.push.outputs.proxy }}
+          FRONTEND_ARGS: ${{ steps.push.outputs.frontend_args }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad commit"; exit 1; }
+          for ref in "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY"; do
+            [[ "$ref" =~ ^ghcr\.io/[a-z0-9._-]+/travelmap-(backend|backend-tools|keycloak|proxy)@sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::refusing image reference '$ref'"; exit 1; }
+          done
+          [[ "$FRONTEND_ARGS" =~ ^[^[:space:]\"\'\`\$]*$ ]] || { echo "::error::bad frontend args"; exit 1; }
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/travelmap-release"
+          dir="$RUNNER_TEMP/release-pointer"; mkdir -p "$dir"
+          printf 'RELEASE_COMMIT=%s\nBACKEND_IMAGE=%s\nBACKEND_TOOLS_IMAGE=%s\nKEYCLOAK_IMAGE=%s\nPROXY_IMAGE=%s\nFRONTEND_BUILD_ARGS=%s\n' \
+            "$COMMIT" "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY" "$FRONTEND_ARGS" > "$dir/release.env"
+          printf 'FROM scratch\nCOPY release.env /release.env\n' > "$dir/Dockerfile"
+          docker buildx build "$dir" --platform linux/amd64 --provenance=false --sbom=false --push \
+            --tag "$name:main" --tag "$name:$COMMIT" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "tplan.release.RELEASE_COMMIT=$COMMIT" \
+            --label "tplan.release.BACKEND_IMAGE=$BACKEND" \
+            --label "tplan.release.BACKEND_TOOLS_IMAGE=$BACKEND_TOOLS" \
+            --label "tplan.release.KEYCLOAK_IMAGE=$KEYCLOAK" \
+            --label "tplan.release.PROXY_IMAGE=$PROXY" \
+            --label "tplan.release.FRONTEND_BUILD_ARGS=$FRONTEND_ARGS"
+          echo "Release pointer $name:main -> $COMMIT"
 
   deploy:
     needs: build
