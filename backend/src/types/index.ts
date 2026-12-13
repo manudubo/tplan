@@ -30,7 +30,7 @@ export interface Env {
   DATABASE_URL: string;
   /** "neon" (HTTP, default on Workers) | "pg" (TCP, Node dev/seed/tests) — ARCH-02 */
   DB_DRIVER?: string;
-  /** Planner agent spike (src/agent/): "true" or "1" turns it on. Off by default; no route uses it yet. */
+  /** Planner agent (src/agent/, routes/agent.ts): "true" or "1" turns it on. Off by default (docs/design/agente-planner.md). */
   AI_AGENT_ENABLED?: string;
   /**
    * BE-08 points 4, 6, 7 and 8 (http/status-v2.ts, docs/api/status-codes-transition.md): "true" or "1" answers the new
