@@ -70,6 +70,9 @@ for (const screen of MAP_SCREENS) {
     });
 
     test('a hint cannot shift the layout', async ({ page }) => {
+      // The hermetic screens do not answer their own API, so the offline banner ("server unreachable", 147 px) appears a few
+      // hundred ms after load, at a time that varies between engines: out of the page it is not the hint's doing (seen on WebKit).
+      await page.addStyleTag({ content: '#offline-banner { display: none !important; }' });
       const before = await page.evaluate(() => document.documentElement.scrollHeight);
       await touchMove(page, 1);
       await expect(hintOf(page)).toBeVisible();
