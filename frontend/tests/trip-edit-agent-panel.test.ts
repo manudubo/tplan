@@ -102,6 +102,8 @@ describe('asking', () => {
     expect($<HTMLInputElement>('#agent-key').value).toBe('sk-or-FAKE-0123456789');
     expect($<HTMLSelectElement>('#agent-provider').value).toBe('openrouter');
     expect($<HTMLInputElement>('#agent-key').type).toBe('password');
+    // A provider key is not an account password: the browser must not offer to save or fill it (AI-BYOK-01).
+    expect($<HTMLInputElement>('#agent-key').getAttribute('autocomplete')).toBe('off');
   });
 
   it('nothing is sent without a key or a request', async () => {
