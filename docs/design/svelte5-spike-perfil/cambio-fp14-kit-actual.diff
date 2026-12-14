@@ -1,0 +1,57 @@
+diff --git a/frontend/src/pages/profile.ts b/frontend/src/pages/profile.ts
+index 6456700..e3cc742 100644
+--- a/frontend/src/pages/profile.ts
++++ b/frontend/src/pages/profile.ts
+@@ -68,6 +68,9 @@ function setText(id: string, text: string): void {
+   if (el) el.textContent = text;
+ }
+ 
++/** One hide timer per status line: a new message restarts it instead of being hidden by the previous one (FP-14). */
++const statusTimers = new Map<string, ReturnType<typeof setTimeout>>();
++
+ function showStatus(
+   id: string,
+   message: string,
+@@ -77,8 +80,10 @@ function showStatus(
+   if (!el) return;
+   el.textContent = message;
+   el.className = `status-msg status-msg--${type}`;
++  el.setAttribute('role', 'status');
+   el.removeAttribute('hidden');
+-  setTimeout(() => el.setAttribute('hidden', ''), 5000);
++  clearTimeout(statusTimers.get(id));
++  statusTimers.set(id, setTimeout(() => el.setAttribute('hidden', ''), 5000));
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -113,6 +118,7 @@ async function fetchPasskeys(): Promise<PasskeyCredential[]> {
+ function showLastingStatus(id: string, message: string): void {
+   const el = document.getElementById(id);
+   if (!el) return;
++  clearTimeout(statusTimers.get(id));
+   el.textContent = message;
+   el.className = 'status-msg status-msg--error';
+   el.setAttribute('role', 'alert');
+diff --git a/frontend/tests/profile-status-timers.test.ts b/frontend/tests/profile-status-timers.test.ts
+new file mode 100644
+index 0000000..bb8d95e
+--- /dev/null
++++ b/frontend/tests/profile-status-timers.test.ts
+@@ -0,0 +1,17 @@
++// @vitest-environment node
++/** FP-14: a second status message restarts the hide timer, and a transient one is announced (role="status"). */
++import { readFileSync } from 'node:fs';
++import { resolve } from 'node:path';
++import { describe, expect, it } from 'vitest';
++
++const src = readFileSync(resolve(__dirname, '../src/pages/profile.ts'), 'utf8');
++const fn = (name: string): string => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n}\n', src.indexOf(`function ${name}(`)));
++
++describe('profile status lines', () => {
++  it('clears the previous hide timer before showing a message', () => {
++    for (const name of ['showStatus', 'showLastingStatus']) expect(fn(name), name).toMatch(/clearTimeout\(statusTimers\.get\(id\)\)/);
++  });
++  it('announces a transient message as a status', () => {
++    expect(fn('showStatus')).toMatch(/setAttribute\('role', 'status'\)/);
++  });
++});

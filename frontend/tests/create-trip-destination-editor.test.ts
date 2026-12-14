@@ -69,7 +69,7 @@ const made = { id: 9, name: 'Kyoto, March 2027', start_date: '2027-03-04', end_d
 const stop = { id: 31, trip_id: 9, city_name: 'Kyoto', country: 'Japan', days: [] };
 
 async function openPending(navigate: (url: string) => void = () => undefined): Promise<void> {
-  window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?pending=1');
+  window.history.replaceState(null, '', '/tplan/trip-edit.html?pending=1');
   stashPendingTrip(pending);
   h.nextInit.push(() => Promise.resolve(true));
   vi.resetModules();
@@ -194,7 +194,7 @@ describe('UX-03: the stop that was not added says why and can be added again', (
 describe('UX-03: the dashboard handed over a stop it could not add', () => {
   async function openTrip(trip: unknown): Promise<void> {
     api.getTrip.mockReset().mockResolvedValue(trip);
-    window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=9');
+    window.history.replaceState(null, '', '/tplan/trip-edit.html?tripId=9');
     h.nextInit.push(() => Promise.resolve(true));
     vi.resetModules();
     const mod = await import('@/pages/trip-edit');

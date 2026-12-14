@@ -11,7 +11,7 @@
 import { pathToFileURL } from 'node:url';
 
 export const QA_TARGETS = Object.freeze({
-  pages: 'https://manudubo.github.io/PruebaMapJapan/',
+  pages: 'https://manudubo.github.io/tplan/',
 });
 
 export function resolveTarget(name) {

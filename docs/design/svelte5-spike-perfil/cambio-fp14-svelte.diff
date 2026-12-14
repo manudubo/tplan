@@ -1,0 +1,61 @@
+diff --git a/spikes/svelte-profile/src/Profile.svelte b/spikes/svelte-profile/src/Profile.svelte
+index 07fd930..8305052 100644
+--- a/spikes/svelte-profile/src/Profile.svelte
++++ b/spikes/svelte-profile/src/Profile.svelte
+@@ -45,14 +45,19 @@
+   const quiet = (): Status => ({ message: '', type: 'success', hidden: true, alert: false });
+   let statuses = $state<Record<'passkey' | 'export' | 'delete', Status>>({ passkey: quiet(), export: quiet(), delete: quiet() });
+ 
++  /** One hide timer per status line: a new message restarts it instead of being hidden by the previous one (FP-14). */
++  const timers: Partial<Record<keyof typeof statuses, ReturnType<typeof setTimeout>>> = {};
++
+   function showStatus(key: keyof typeof statuses, message: string, type: 'success' | 'error'): void {
+     const s = statuses[key];
+-    s.message = message; s.type = type; s.hidden = false;
+-    setTimeout(() => { s.hidden = true; }, 5000);
++    s.message = message; s.type = type; s.hidden = false; s.alert = false;
++    clearTimeout(timers[key]);
++    timers[key] = setTimeout(() => { s.hidden = true; }, 5000);
+   }
+ 
+   /** A message that stays until the next action (showStatus hides itself after 5 s; this one must be read). */
+   function showLastingStatus(key: keyof typeof statuses, message: string): void {
++    clearTimeout(timers[key]);
+     const s = statuses[key];
+     s.message = message; s.type = 'error'; s.alert = true; s.hidden = false;
+   }
+@@ -269,7 +274,7 @@
+ </script>
+ 
+ {#snippet status(id: string, s: Status)}
+-  <div {id} class={s.message ? `status-msg status-msg--${s.type}` : 'status-msg'} role={s.alert ? 'alert' : undefined} hidden={s.hidden}>{s.message}</div>
++  <div {id} class={s.message ? `status-msg status-msg--${s.type}` : 'status-msg'} role={s.alert ? 'alert' : s.message ? 'status' : undefined} hidden={s.hidden}>{s.message}</div>
+ {/snippet}
+ 
+ <div class="page-card">
+diff --git a/spikes/svelte-profile/tests/profile.test.ts b/spikes/svelte-profile/tests/profile.test.ts
+index f1d4b9a..35052b6 100644
+--- a/spikes/svelte-profile/tests/profile.test.ts
++++ b/spikes/svelte-profile/tests/profile.test.ts
+@@ -110,4 +110,21 @@ describe('Svelte profile view (spike)', () => {
+     (sheet.querySelector('#passkey-delete-cancel') as HTMLButtonElement).click();
+     await vi.waitFor(() => expect(document.getElementById('passkey-delete-overlay')).toBeNull());
+   });
++
++  it('FP-14: a second message restarts the hide timer and a transient one is a status', async () => {
++    await view.load();
++    vi.useFakeTimers();
++    try {
++      login.mockRejectedValue(new Error('offline'));
++      const add = target.querySelector('#btn-add-passkey') as HTMLButtonElement;
++      const line = target.querySelector('#passkey-status')!;
++      add.click(); await vi.advanceTimersByTimeAsync(4000);
++      add.click(); await vi.advanceTimersByTimeAsync(2000);
++      flushSync();
++      expect(line.hasAttribute('hidden')).toBe(false);
++      expect(line.getAttribute('role')).toBe('status');
++      await vi.advanceTimersByTimeAsync(3000); flushSync();
++      expect(line.hasAttribute('hidden')).toBe(true);
++    } finally { vi.useRealTimers(); login.mockReset(); }
++  });
+ });

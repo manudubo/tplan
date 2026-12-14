@@ -7,8 +7,71 @@
       "Bash(npm run typecheck)",
       "Bash(npm run test:run)",
       "Bash(npm run test:coverage)",
+      "Bash(npm test)",
+      "Bash(npm ci)",
+      "Bash(npx vitest run *)",
+      "Bash(npx playwright test *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "ask": [
       "Bash(npm install *)",
-      "Bash(npm ci)"
+      "Bash(npm i *)",
+      "Bash(npm add *)",
+      "Bash(npx *)",
+      "Bash(git push *)",
+      "Bash(gh *)",
+      "Bash(docker *)",
+      "Bash(terraform *)"
+    ],
+    "deny": [
+      "Read(./**/.env)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.*.local)",
+      "Read(./**/.env.test)",
+      "Read(./**/.env.production)",
+      "Read(./**/.env.prod)",
+      "Read(./**/*.tfvars)",
+      "Read(./**/*.tfstate*)",
+      "Read(./**/run-env.sh)",
+      "Read(./**/.dev.vars)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(rsync *)",
+      "Bash(tailscale *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(gh workflow run *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.mjs\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/typecheck-touched.mjs\""
+          }
+        ]
+      }
     ]
   }
 }

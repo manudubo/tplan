@@ -1,5 +1,5 @@
-// The planner agent's tool-calling loop (annex 13 (c) and (d)). Spike behind AI_AGENT_ENABLED, off by default; no
-// route calls it yet.
+// The planner agent's tool-calling loop (annex 13 (c) and (d)). Behind AI_AGENT_ENABLED, off by default; called by
+// POST /api/agent/trips/:tripId/runs (routes/agent.ts) with a real provider adapter (providers/).
 //
 // What keeps it safe does not depend on the model behaving:
 //  - the tools only read the current trip or propose a diff (tools.ts); there is nothing to write with;
