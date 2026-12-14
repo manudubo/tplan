@@ -149,7 +149,10 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(afterEditor.version, 'the save bumped the version').toBe(2);
 
       // The owner opens the same day and sees the editor's change.
+      // The owner's editor is already open on this trip (the Share step), so going to the day is only a hash change: the
+      // editor does not follow other people live, and a reload is how the owner gets the editor's version.
       await owner.page.goto(cityUrl(t));
+      await owner.page.reload();
       await expect(owner.page.locator('#activity-list .te-act-name').first()).toHaveValue('Fushimi Inari (editor)');
 
       // Both pages now hold version 2. The owner saves first (version 3); the editor's next save still says 2.
