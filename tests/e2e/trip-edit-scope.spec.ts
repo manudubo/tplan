@@ -63,7 +63,7 @@ test.describe('choosing the trip countries', () => {
   test('an old trip with no chosen country says which countries its stops give; the text carries no flag or emoji', async ({ page }) => {
     await openEditor(page, madridTrip(), {}, '#trip');
     await expect(page.locator('#derived-countries')).toContainText('No country chosen');
-    await expect(page.locator('#derived-countries .te-country-pill')).toHaveText(['España']);
+    await expect(page.locator('#derived-countries .te-country-pill')).toHaveText(['Spain']); // the app language, not the stored Spanish name (UX-09)
     const text = await page.locator('.te-country-picker').innerText();
     expect(text).not.toMatch(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]/u);
   });

@@ -31,7 +31,7 @@ async function openFromKeyboard(page: Page, trips: 'none' | 'some' = 'none') {
 test.describe('create-trip dialog: keyboard and focus', () => {
   test('opening moves focus to the first field; the page behind is inert', async ({ page }) => {
     await openFromKeyboard(page);
-    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
     // showModal() makes the rest of the page inert (no attribute is set): the dialog matches :modal.
     expect(await page.evaluate(() => document.querySelector('#create-trip-overlay')!.matches(':modal'))).toBe(true);
     // The Sheet is a native <dialog> opened with showModal(): modal by construction; its panel says so for assistive tech.
@@ -71,7 +71,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     // And it can be reopened with the keyboard.
     await page.keyboard.press('Enter');
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
-    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
   });
 
   test('Cancel returns focus to the opener too', async ({ page }) => {
@@ -91,7 +91,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     await expect(emptyBtn).toBeVisible();
     await emptyBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
     await page.keyboard.press('Escape');
     await expect(page.locator('#create-trip-overlay')).toBeHidden();
     await expect(emptyBtn).toBeFocused();
@@ -105,7 +105,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     await expect(page.locator('#empty-state-create-btn')).toBeVisible(); // empty list: the one create action
     await page.locator('#empty-state-create-btn').focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
     await page.locator('#trip-name').fill('Japan 2027');
     await page.keyboard.press('Enter');
     // The create no longer waits on this page: the editor opens with what was typed and finishes the POST there.
