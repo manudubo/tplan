@@ -20,7 +20,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 /** Answer the next POST /trips with a 422 carrying `issues` (like the real validator), then fall through to the mock. */
-async function rejectNextCreate(page: Page, issues: Array<{ path: string; message: string }>, status = 422): Promise<void> {
+async function rejectNextCreate(page: Page, issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }>, status = 422): Promise<void> {
   let used = false;
   await page.route('**/api/trips', (route) => {
     if (used || route.request().method() !== 'POST') return route.fallback();
@@ -100,8 +100,8 @@ test.describe('dashboard create-trip modal', () => {
     await forceDirectCreate(page);
     const calls = await openModal(page);
     await rejectNextCreate(page, [
-      { path: 'start_date', message: 'Invalid date' },
-      { path: 'end_date', message: 'end_date must be on or after start_date' },
+      { path: 'start_date', code: 'invalid_string', params: { validation: 'date' }, message: 'Invalid date' },
+      { path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' },
     ]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-description').fill('Spring');
@@ -174,7 +174,7 @@ test.describe('guided editor: create trip', () => {
 
   test('a server 422 with issues is shown on the field, not as one generic sentence', async ({ page }) => {
     const store = await openNew(page);
-    await rejectNextCreate(page, [{ path: 'end_date', message: 'end_date must be on or after start_date' }]);
+    await rejectNextCreate(page, [{ path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' }]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-start-date').fill('2026-05-01');
     await page.locator('#trip-end-date').fill('2026-05-09');
