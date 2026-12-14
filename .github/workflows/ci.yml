@@ -202,20 +202,28 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --ignore-scripts --workspace=backend
       # email-render.test.ts renders the Keycloak e-mail templates with FreeMarker. The jar comes from Maven Central, which
-      # answers 429 to shared runner IPs: keep it in the cache and fetch it with retries. scripts/email-preview.mjs checks its
+      # answers 429 to shared runner IPs: keep it in the cache and fetch it from a mirror when Central refuses. scripts/email-preview.mjs checks its
       # sha256 before using it, so a bad cached or downloaded file is refused, never trusted.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/japan-trip-email-preview
           key: freemarker-jar-2.3.32
-      - name: Fetch the FreeMarker jar (retries on 429)
+      - name: Fetch the FreeMarker jar (mirrors, sha256-checked)
         run: |
           jar=/tmp/japan-trip-email-preview/freemarker-2.3.32.jar
-          if [ ! -s "$jar" ]; then
-            mkdir -p "$(dirname "$jar")"
-            curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -o "$jar" \
-              https://repo1.maven.org/maven2/org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
-          fi
+          want=04d65ec1bde6cea20e3495d5e78ef96ab774d9936434861d3254bd88e7e94f92 # same value as scripts/email-preview.mjs
+          path=org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
+          mkdir -p "$(dirname "$jar")"
+          if [ -s "$jar" ] && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+          # Maven Central answers 429 to shared runner IPs for long stretches: its Google mirror and the Apache alias serve the same file.
+          for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+            if curl -fsSL --retry 2 --retry-delay 10 --retry-all-errors -o "$jar" "$base/$path" \
+              && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+            echo "::warning::$base did not give the jar"
+          done
+          rm -f "$jar"
+          echo "::error::no mirror gave freemarker-2.3.32.jar"
+          exit 1
       - run: npm run test --workspace=backend
 
   build-backend:
