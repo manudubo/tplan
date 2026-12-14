@@ -690,7 +690,9 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
           }
         })();
         expect(refreshes, `no renewal; asked: ${renewalLog.join(' | ')}; ${life}`).toEqual([]);
-        expect(api.filter((c) => c.status >= 400), JSON.stringify(api)).toEqual([]);
+        // GET /api/agent/status is the editor's once-per-tab probe of the planner agent: 404 is its normal answer while
+        // AI_AGENT_ENABLED is off (the default), so it is not a refusal of the session.
+        expect(api.filter((c) => c.status >= 400 && c.path !== '/api/agent/status'), JSON.stringify(api)).toEqual([]);
         await expect(page.locator(NOTICE)).toHaveCount(0);
       });
     } finally {
