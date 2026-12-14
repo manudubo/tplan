@@ -24,10 +24,12 @@ import {
   clearAuthUnavailableState,
   setSessionNoticeHost,
 } from '@/auth/authStatusUI';
-import { getTrip, createTrip } from '@/api/client';
+import { getTrip, createTrip, createDestination } from '@/api/client';
+import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
-import { readPendingTrip } from '@/modules/pendingTrip';
+import { readPendingTrip, firstStopBody, stopErrorOf, takeFailedFirstStop, type FailedFirstStop } from '@/modules/pendingTrip';
+import { firstStopNotice } from '@/modules/firstStopNotice';
 import { runPendingCreate } from './trip-edit/pendingCreate';
 import { paintEditorShell, removeEditorShell, hideEditorShell } from './trip-edit/shell';
 import { getUserInfo } from '@/auth/keycloak';
@@ -101,10 +103,10 @@ export function initTripEdit(
       handled = true;
       const { tripId, isNew, pending } = target();
       if (tripId) {
-        void loadEditor(tripId, () => navigate(dashboardUrl));
+        void loadEditor(tripId, () => navigate(dashboardUrl), navigate);
       } else if (pending) {
         const stash = readPendingTrip();
-        if (stash) startPendingCreate(stash, () => navigate(dashboardUrl));
+        if (stash) startPendingCreate(stash, () => navigate(dashboardUrl), navigate);
         else navigate(dashboardUrl);
       } else if (isNew) {
         openEditor(null);
@@ -144,26 +146,87 @@ export function initTripEdit(
   });
 }
 
-function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
+function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): ReturnType<typeof mountEditor> {
   removeEditorShell();
   document.getElementById('te-workspace')?.removeAttribute('hidden');
   const app = mountEditor({ trip });
   registerView({ name: 'editor', teardown: () => { app.dispose(); }, settle: () => app.settleForLeave() });
   document.body.classList.add('ready');
+  return app;
+}
+
+const tripUrl = (id: string | number): string => `trip-edit.html?tripId=${encodeURIComponent(String(id))}`;
+
+/**
+ * UX-03: the trip exists but its first stop was not saved. Say so above the editor's banners, why, and offer to add it again
+ * with the same request (same Idempotency-Key). When it works, the editor takes the server's copy and opens on the new city;
+ * with work of its own still unsaved it does not swap the trip under it, it loads the city's address (and the unsaved-changes
+ * question protects that work).
+ */
+function showFailedFirstStop(app: ReturnType<typeof mountEditor>, failed: FailedFirstStop, navigate: (url: string) => void): void {
+  const tripId = failed.tripId;
+  const notice = firstStopNotice({
+    city: failed.body.city_name,
+    error: failed.error,
+    add: () => createDestination(tripId, failed.body, { idempotencyKey: failed.key }),
+    onAdded: async (stop) => {
+      const there = `${tripUrl(tripId)}#city/${encodeURIComponent(String(stop.id))}`;
+      try {
+        if (!(await app.settleForLeave())) { navigate(there); return; }
+        app.store.replaceTrip(await getTrip(tripId));
+        const dest = app.store.trip.destinations.find((d) => d.id === String(stop.id));
+        if (dest) app.go({ step: 'city', destKey: dest._key, date: null });
+      } catch {
+        navigate(there);
+      }
+    },
+  });
+  const banners = document.getElementById('te-banners');
+  if (banners) banners.before(notice);
+  else (document.getElementById('main-content') ?? document.body).prepend(notice);
+}
+
+/** A stop the dashboard could not add (no optimistic create) and that the server's copy does not hold after all. */
+function sameStop(d: { city_name?: string; lat?: unknown; lng?: unknown }, b: FailedFirstStop['body']): boolean {
+  // Coordinates may come back as decimal strings (ApiCoordinate).
+  const lat = Number(d.lat);
+  const lng = Number(d.lng);
+  return d.city_name === b.city_name && d.lat != null && d.lng != null && Math.abs(lat - b.lat) < 1e-6 && Math.abs(lng - b.lng) < 1e-6;
 }
 
 /**
  * Optimistic create: show the trip being created at once, create it, then put `?tripId=N` in the address (no reload) and open
  * the editor with what the API answered. A failure stays on the page with Try again and keeps the typed values.
  */
-function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip>>, backToDashboard: () => void): void {
+function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip>>, backToDashboard: () => void, navigate: (url: string) => void): void {
   const host = document.getElementById('main-content') ?? document.body;
   document.body.classList.add('ready');
+  // UX-03: the first stop's request, kept so a failure can be worded and tried again with the same key.
+  let stopKey = '';
+  let stopError: unknown = null;
   runPendingCreate(host, stash, {
     create: (p) => createTrip({ name: p.name, description: p.description ?? undefined, start_date: p.start_date ?? undefined, end_date: p.end_date ?? undefined, is_public: false }),
-    onCreated: (trip) => {
-      try { window.history.replaceState(null, '', `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`); } catch { /* the address stays; the editor still opens */ }
-      openEditor(trip);
+    // REF-03: the place chosen in the dialog becomes the first stop, over the trip's dates (POST /trips, then this).
+    addDestination: async (trip, dest) => {
+      stopKey = newIdempotencyKey();
+      try {
+        return await createDestination(String(trip.id), firstStopBody(dest, stash), { idempotencyKey: stopKey });
+      } catch (err) {
+        stopError = err;
+        throw err;
+      }
+    },
+    onTripExists: (trip) => {
+      try { window.history.replaceState(null, '', tripUrl(trip.id)); } catch { /* the address stays; the editor still opens */ }
+    },
+    onCreated: (trip, destinationFailed) => {
+      // One stop: open on it (its days and the place search), not on a route of one city (UX-03).
+      const only = trip.destinations?.length === 1 ? trip.destinations[0] : undefined;
+      try { window.history.replaceState(null, '', `${tripUrl(trip.id)}${only ? `#city/${encodeURIComponent(String(only.id))}` : ''}`); } catch { /* the address stays; the editor still opens */ }
+      const app = openEditor(trip);
+      if (destinationFailed && stash.destination) {
+        showFailedFirstStop(app, { tripId: String(trip.id), body: firstStopBody(stash.destination, stash), key: stopKey, error: stopErrorOf(stopError) }, navigate);
+      }
     },
     onBack: backToDashboard,
     statusHost: document.querySelector<HTMLElement>('#te-shell .te-shell-status') ?? undefined,
@@ -171,7 +234,7 @@ function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip
   });
 }
 
-async function loadEditor(tripId: string, backToDashboard: () => void): Promise<void> {
+async function loadEditor(tripId: string, backToDashboard: () => void, navigate: (url: string) => void): Promise<void> {
   let settled = false;
   // The name and dates of the copy kept on this device paint while the server answers (the copy is the signed-in owner's only).
   const sub = getUserInfo()?.id;
@@ -181,7 +244,10 @@ async function loadEditor(tripId: string, backToDashboard: () => void): Promise<
   try {
     const trip = await getTrip(tripId);
     settled = true;
-    openEditor(trip);
+    // The dashboard created this trip but not its first stop (UX-03); unless the server holds it after all, say so.
+    const failed = takeFailedFirstStop(String(trip.id));
+    const app = openEditor(trip);
+    if (failed && !(trip.destinations ?? []).some((d) => sameStop(d, failed.body))) showFailedFirstStop(app, failed, navigate);
   } catch {
     settled = true;
     hideEditorShell();

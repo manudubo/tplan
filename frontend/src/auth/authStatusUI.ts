@@ -6,6 +6,9 @@
  * - Auth-gated pages (dashboard, trip, profile) render a full "can't reach sign-in" state
  *   with an <h1>, Retry and a link home when Keycloak is unavailable.
  * - Public pages (landing) show a small, dismissible, non-blocking notice instead.
+ * - Offline is said once (UX-14): the full state, which lists the saved trips, takes over the "You are offline"
+ *   banner (modules/offlineBanner.ts) and follows the connection while it is up; the notice stays away while offline,
+ *   because the banner already gives the one cause.
  * All DOM is built with textContent (no innerHTML) and carries its own `lang`.
  */
 
@@ -26,6 +29,7 @@ import type { SignUpOutcome } from './registration';
 import { installEmailVerificationGate } from './verifyEmail';
 import { clearTripCache } from '@/modules/tripCache';
 import { clearCoverCache } from '@/modules/coverCache';
+import { setPageShowsOffline } from '@/modules/offlineBanner';
 
 /** What a handler may want to know about the change it is told of. */
 export interface AuthChange {
@@ -196,6 +200,8 @@ function mainEl(): HTMLElement {
 /** Replace the page content with the "can't reach the sign-in service" state. */
 export function showAuthUnavailableState(): HTMLElement {
   hideAuthPending();
+  setPageShowsOffline(true);
+  followConnection();
   const main = mainEl();
   const existing = document.getElementById(STATE_ID);
   if (existing) {
@@ -245,8 +251,27 @@ export function showAuthUnavailableState(): HTMLElement {
   return section;
 }
 
+/**
+ * While the full state is up it says what the connection is now: going offline turns "Can't reach the sign-in
+ * service" into "You're offline" with the saved trips (the banner leaves that to it), and back online the other way.
+ */
+let unfollowConnection: (() => void) | null = null;
+function followConnection(): void {
+  if (unfollowConnection || typeof window === 'undefined') return;
+  const resync = (): void => { if (document.getElementById(STATE_ID)) showAuthUnavailableState(); };
+  window.addEventListener('online', resync);
+  window.addEventListener('offline', resync);
+  unfollowConnection = () => {
+    window.removeEventListener('online', resync);
+    window.removeEventListener('offline', resync);
+    unfollowConnection = null;
+  };
+}
+
 /** Remove the unavailable state and restore whatever it hid. */
 export function clearAuthUnavailableState(): void {
+  unfollowConnection?.();
+  setPageShowsOffline(false);
   document.getElementById(STATE_ID)?.remove();
   for (const child of Array.from(mainEl().querySelectorAll<HTMLElement>('[data-auth-hidden]'))) {
     child.hidden = false;
@@ -296,9 +321,28 @@ export function hideAuthPending(): void {
 
 const NOTICE_ID = 'auth-notice';
 let noticeDismissed = false;
+/** The page asked for the notice and has not withdrawn it; it may be held back while offline. */
+let noticeWanted = false;
+let noticeFollowsConnection = false;
+
+/**
+ * Offline, the "You are offline" banner already gives the one cause, so the notice is held back (UX-14) and taken
+ * down when the connection drops. Back online it returns if sign-in is still unavailable for a reason of its own; when
+ * the reason was only "offline", Keycloak retries by itself and the next status decides.
+ */
+function noticeFollowConnection(): void {
+  if (noticeFollowsConnection || typeof window === 'undefined') return;
+  noticeFollowsConnection = true;
+  window.addEventListener('offline', () => { document.getElementById(NOTICE_ID)?.remove(); });
+  window.addEventListener('online', () => {
+    if (noticeWanted && getAuthStatus() === 'unavailable' && getAuthUnavailableReason() !== 'offline') showAuthNotice();
+  });
+}
 
 export function showAuthNotice(): void {
-  if (noticeDismissed || document.getElementById(NOTICE_ID)) return;
+  noticeWanted = true;
+  noticeFollowConnection();
+  if (noticeDismissed || document.getElementById(NOTICE_ID) || isOffline()) return;
 
   const notice = el('div', { className: 'auth-notice', id: NOTICE_ID });
   notice.setAttribute('role', 'status');
@@ -324,6 +368,7 @@ export function showAuthNotice(): void {
 }
 
 export function hideAuthNotice(): void {
+  noticeWanted = false;
   document.getElementById(NOTICE_ID)?.remove();
 }
 
@@ -515,5 +560,8 @@ export function showSignUpNotice(outcome: SignUpOutcome | 'unavailable'): HTMLEl
 /** Test-only. */
 export function __resetAuthUIForTests(): void {
   noticeDismissed = false;
+  noticeWanted = false;
+  unfollowConnection?.();
+  setPageShowsOffline(false);
   hideAuthPending();
 }

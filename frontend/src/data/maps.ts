@@ -1,5 +1,12 @@
-// Google Maps URLs - sourced from Areas_Japon.xlsx
-const MAPS_URLS: Record<string, string> = {
+/**
+ * Google Maps links of the DEMO itinerary (src/data/itinerary.ts), sourced from Areas_Japon.xlsx.
+ *
+ * Only the demo pages read this table (modules/map.ts, modules/cityPage.ts). A user's trip never does: its
+ * activities carry their own `mapsUrl`, or modules/activityLinks.ts builds a search for the name (DS-04: a partial
+ * match sent a user's "Check-in Hotel" to the demo's hotel in Nagoya, and "constructor" returned a function).
+ * The lookup is exact, on the table's own keys only. frontend/tests/maps-demo-only.test.ts checks every demo name.
+ */
+const MAPS_URLS: ReadonlyMap<string, string> = new Map(Object.entries({
   // Hotels
   "Via Inn Prime Akasaka": "https://maps.app.goo.gl/FJ2AmEECHEvtAf1B9",
   "Hotel Trusty Nagoya Shirakawa": "https://maps.app.goo.gl/Yoia569FJnB1up5MA",
@@ -18,7 +25,7 @@ const MAPS_URLS: Record<string, string> = {
   "TeamLab Planets": "https://maps.app.goo.gl/JadxgYPibYbcEaCNA",
   "Tsukiji Fish Market": "https://maps.app.goo.gl/RbauhHqFirrokYNf9",
   "Okuno Building": "https://maps.app.goo.gl/BRwNHiAWWjBu3irXA",
-  "Jardines Hamarikyu": "https://maps.app.goo.gl/uxUiGuVj8XUHthwg6",
+  "Hamarikyu Gardens": "https://maps.app.goo.gl/uxUiGuVj8XUHthwg6",
   "Institute for Nature Study": "https://maps.app.goo.gl/zzY3qRvUpq7uuuWh8",
   "Walking Tour Shibuya": "https://maps.app.goo.gl/zjRcWPMfx4dbw7J16",
   "Santuario Meiji": "https://maps.app.goo.gl/P9AHzT2FpTsfnirx7",
@@ -39,11 +46,10 @@ const MAPS_URLS: Record<string, string> = {
   // Takayama Activities
   "Hida no Sato Folk Village": "https://maps.app.goo.gl/5dKbgcizZrAxkyLZ9",
   "Shirakawa-go": "https://maps.app.goo.gl/H9waF7h4BjHUHQ818",
-  // Mont Deus and Hounokidaira share one link (probably a slip of the source sheet, audit DS-04). Which place it really is,
-  // and the right link for the other one, is the owner's call: kept as it is, the same in backend/src/db/seed.ts.
-  "Mont Deus Ski Park": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
-  "Hounokidaira Ski Area": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
-  "Hounokidaira Ski (Day 2)": "https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8",
+  // The source sheet gave the two ski areas one shared short link (DS-04): each now opens a search on its own coordinates.
+  "Mont Deus Ski Park": "https://www.google.com/maps/search/?api=1&query=36.0864,137.3181",
+  "Hounokidaira Ski Area": "https://www.google.com/maps/search/?api=1&query=36.23,137.58",
+  "Hounokidaira Ski (day 2)": "https://www.google.com/maps/search/?api=1&query=36.23,137.58",
   "Shinhotaka Ropeway": "https://maps.app.goo.gl/gVdzn5NgvUrB7oYf9",
   "Gokayama": "https://maps.app.goo.gl/nxV8cAcb8QHiTMd37",
 
@@ -58,7 +64,7 @@ const MAPS_URLS: Record<string, string> = {
   "Uji": "https://maps.app.goo.gl/M8gVetzanqaQpTYE9",
   "Nintendo Museum": "https://maps.app.goo.gl/8azBeVxi7ERnmtWf6",
   "Fushimi Inari Taisha": "https://maps.app.goo.gl/vMAcsJ4shHcjyMpr5",
-  "Komyo-in Temple": "https://maps.app.goo.gl/hP2Q71nBcidg4DqC9",
+  "Templo Komyo-in": "https://maps.app.goo.gl/hP2Q71nBcidg4DqC9",
   "Kamo River": "https://maps.app.goo.gl/Rp53QtCaUnobA4rQ8",
   "Kiyomizu-dera": "https://maps.app.goo.gl/WUG1VfDvHcwNcucK8",
   "Ishibe Alley": "https://maps.app.goo.gl/MwZRNsHu1MvZivaUA",
@@ -83,34 +89,26 @@ const MAPS_URLS: Record<string, string> = {
   "Nakazaki": "https://maps.app.goo.gl/f49RFKnLK2y2wQUi9",
   "Universal Studios Japan": "https://maps.app.goo.gl/pmZG7kpWyJS8ppscA",
   "Templo Katsuo-ji + Minoh Falls": "https://maps.app.goo.gl/C8iQvpVAjXFi26kX9",
-  "Minoh Falls": "https://maps.app.goo.gl/cRcu4xrQstb44Xdy5",
 
   // Naoshima Activities
   "Naoshima Island": "https://maps.app.goo.gl/DvSaukjSE9cPhET39",
-};
+}));
 
+/** The demo's check-in activities, by their exact name, to the hotel they check in to. */
+const DEMO_CHECK_INS: ReadonlyMap<string, string> = new Map([
+  ["Check-in Via Inn Prime Akasaka", "Via Inn Prime Akasaka"],
+  ["Check-in Hotel Trusty", "Hotel Trusty Nagoya Shirakawa"],
+  ["Check-in Amanek Takayama", "Amanek Takayama Hotel"],
+  ["Check-in Amanek Kyoto", "Hotel Amanek Kyoto Kawaramachi Gojo"],
+  ["Check-in Shizutetsu Hotel", "Shizutetsu Hotel Prezio Shinsaibashi"],
+  ["Check-in UNO Hotel", "UNO Hotel"],
+  ["Check-in Asante Inn", "Asante Inn"],
+]);
+
+/** The demo's link for a demo place, hotel or check-in, by its exact name; null for any other name. */
 export function getMapsUrl(name: string): string | null {
-  // Direct match
-  if (name in MAPS_URLS) {
-    return MAPS_URLS[name];
-  }
-  
-  // Check-in activities - extract hotel name
-  if (name.startsWith("Check-in ")) {
-    const hotelName = name.replace("Check-in ", "");
-    // Try direct match with check-in removed
-    if (hotelName in MAPS_URLS) {
-      return MAPS_URLS[hotelName];
-    }
-    // Try partial match for hotel names
-    for (const key of Object.keys(MAPS_URLS)) {
-      if (hotelName.includes(key) || key.includes(hotelName)) {
-        return MAPS_URLS[key];
-      }
-    }
-  }
-  
-  return null;
+  const hotel = DEMO_CHECK_INS.get(name);
+  return MAPS_URLS.get(hotel ?? name) ?? null;
 }
 
 export function hasMapsUrl(name: string): boolean {

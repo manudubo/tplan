@@ -104,6 +104,31 @@ export class QuestionCarousel {
     return true;
   }
 
+  /** FP-09: what to keep in the tab to come back to this question after a reload: every answer and the question on screen. */
+  state(): { answers: Answers; current: string | null } {
+    const answers: Answers = {};
+    for (const [id, v] of Object.entries(this.answers)) answers[id] = [...v];
+    return { answers, current: this.currentId };
+  }
+
+  /**
+   * FP-09: the carousel as it was left: the kept answers (cleaned to what each question allows) and the question that was on
+   * screen, reached the way the person reached it, so Back works as before. An unknown `current` ends on the last question.
+   */
+  static resume(questions: readonly Question[], answers: Answers, current: string | null): QuestionCarousel {
+    const c = new QuestionCarousel(questions);
+    c.answers = sanitizeAnswers([...questions], answers);
+    c.dropHiddenAnswers();
+    while (c.currentId !== null && c.currentId !== current) {
+      const index = questions.findIndex((q) => q.id === c.currentId);
+      const next = c.firstFrom(index);
+      if (next === null) break; // `current` is not ahead: stay on the last question, never past it
+      c.trail.push(c.currentId);
+      c.currentId = next;
+    }
+    return c;
+  }
+
   /** The answers given, for the preferences block. */
   result(): Answers {
     const out: Answers = {};

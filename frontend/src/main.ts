@@ -15,6 +15,8 @@ import '@/modules/formNormalizationInit';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { initI18n } from '@/i18n';
+import { applyDemoTripName } from '@/modules/demoLabels';
+import { applyDemoDates, applyDemoPageTitle, applyDemoTripWhen } from '@/modules/demoTripDates';
 import { loadMapWithRetry } from '@/modules/mapLoadError';
 import './styles/core.css';
 
@@ -44,13 +46,19 @@ import { installClientErrorReporter } from '@/modules/clientErrors';
 let mapModule: typeof import('@/modules/map') | null = null;
 
 function init(): void {
+  // The landing's demo trip name ("Japan 2026") takes its year from the itinerary, in the page's language (DS-13).
+  applyDemoTripName();
+  // The city pages' date line and the landing's city cards, from the itinerary in the page's language (UX-13).
+  applyDemoDates();
   // Initialize theme first for smooth loading
   initI18n();
+  applyDemoPageTitle();
   initTheme();
   initOfflineBanner();
   
-  // Initialize countdown on index page
-  initCountdown();
+  // Initialize countdown on index page: to the demo itinerary's first day, or, once it has come, a line saying when the
+  // trip ran (UX-13).
+  initCountdown(applyDemoTripWhen());
   
   // Center navigation on active item
   requestAnimationFrame(() => {

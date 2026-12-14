@@ -48,6 +48,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'site.brand', // the product name
   'nav.brand', // the product name
   'landing.countdown.minutes', // "min" is the same abbreviation
+  'demoTrip.pageTitle', // only the city, a dash and the trip name, both already in the page's language
   'editor.tabs.plan', // "Plan" is the same word
   'editor.count.hotels', // "{n} hotel" (singular form)
   'editor.place.hotel',
@@ -55,6 +56,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'editor.budget.total',
   'editor.budget.barLabel', // only placeholders and punctuation
   'ai.failure.joinHint', // only placeholders and punctuation
+  'createDest.autoName', // only placeholders and punctuation ("Kyoto, March 2027" / "Kioto, marzo de 2027")
   'quick.time.placeholder', // HH:MM is the same in both languages
   'ai.questions.status',
   'ai.cities.status',

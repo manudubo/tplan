@@ -1,7 +1,8 @@
 /** Shadow-DOM styles of the lazy search panel (results, scope bar, status rows). Colours and sizes come from the page's --jp-* tokens. */
 export const SEARCH_PANEL_CSS = `
-/* Results */
-.search-results {
+/* Results: the listbox, its groups (header + options) and the rows around it */
+.search-results,
+.search-group-options {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -24,8 +25,11 @@ export const SEARCH_PANEL_CSS = `
   border-bottom: none;
 }
 
-.search-result.selected {
-  background: var(--jp-surface-subtle);
+/* The active option (aria-activedescendant on the field): a tint and a 3px bar at the start edge, so it is seen
+   without colour too. --jp-surface-subtle is the surface itself in light, so it never marks the selection (DS-03). */
+.search-result[aria-selected="true"] {
+  background: var(--jp-accent-subtle);
+  box-shadow: inset 3px 0 0 var(--jp-accent);
 }
 
 @media (hover: hover) {
@@ -55,8 +59,10 @@ export const SEARCH_PANEL_CSS = `
   height: 16px;
 }
 
+/* A day colour fills the icon: the glyph takes that colour's ink (searchPanel.ts sets --marker-fg from markerPaint),
+   white on the yellow, cyan, orange or green markers was 1.5-2.2:1 (DS-02). */
 .result-icon.has-color {
-  color: white;
+  color: var(--marker-fg, var(--jp-text));
 }
 
 .result-content {
@@ -71,6 +77,15 @@ export const SEARCH_PANEL_CSS = `
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The matched part of a title (highlight.ts). Accent ink on the accent tint, not white on the accent: it reads in both
+   themes and on a selected row (frontend/tests/ui-fill-pairs.test.ts). Bold, so colour is not the only cue. */
+.search-hl {
+  padding: 0 2px;
+  font-weight: 700;
+  color: var(--jp-accent-text);
+  background: var(--jp-accent-subtle);
 }
 
 .result-subtitle {

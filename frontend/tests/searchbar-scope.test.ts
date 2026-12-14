@@ -404,13 +404,14 @@ describe('user scope: results', () => {
     expect(q('#search-live')!.textContent).toBe('No results');
   });
 
-  it('keeps the listbox contract: only results are options, scope/status rows are presentational', async () => {
+  it('keeps the listbox contract: only results are options, scope and status rows sit outside the listbox', async () => {
     await mount();
     await typeQuery('ramen');
-    expect(q('.search-dropdown')!.getAttribute('role')).toBe('listbox');
-    expect(input().getAttribute('aria-controls')).toBe('search-dropdown');
+    const listbox = q('[role="listbox"]')!;
+    expect(input().getAttribute('aria-controls')).toBe(listbox.id);
     expect(qa('[role="option"]').every((el) => el.classList.contains('search-result'))).toBe(true);
-    for (const el of qa('.scope-bar, .section-header, .keyboard-hint')) expect(el.getAttribute('role')).toBe('presentation');
+    for (const el of qa('.scope-bar, .keyboard-hint')) expect(listbox.contains(el)).toBe(false);
+    for (const el of qa('.section-header')) expect(el.getAttribute('role')).toBe('presentation');
   });
 });
 

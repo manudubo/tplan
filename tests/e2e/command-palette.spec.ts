@@ -88,7 +88,7 @@ test.describe('command palette on the account pages', () => {
     await field(page).fill('new trip');
     await page.keyboard.press('Enter');
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.locator('#create-trip-overlay #trip-name')).toBeFocused();
+    await expect(page.locator('#create-trip-overlay #trip-dest')).toBeFocused();
   });
 
   test('from another page, New trip lands on the dashboard with the form open, once', async ({ page }) => {

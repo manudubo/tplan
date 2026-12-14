@@ -204,7 +204,7 @@
 
     .landing-btn--primary {
       background: var(--jp-accent-solid);
-      color: var(--jp-white);
+      color: var(--jp-on-accent);
       border-color: var(--jp-accent-solid);
     }
 
@@ -235,7 +235,7 @@
     #landing-login-btn[data-signed-in] {
       display: inline-flex;
       background: var(--jp-accent-solid);
-      color: var(--jp-white);
+      color: var(--jp-on-accent);
       border-color: var(--jp-accent-solid);
     }
 
@@ -313,6 +313,11 @@
       color: var(--jp-text-secondary);
       margin-bottom: 24px;
       text-align: center;
+    }
+
+    /* Takes the countdown's place (and its bottom space) once the demo trip has begun. */
+    .demo-trip-when {
+      margin-bottom: 40px;
     }
 
     /* Countdown: quiet type on the page background, no boxes (tokens only, both themes) */
@@ -407,7 +412,7 @@
         <p class="demo-section-title" data-i18n="landing.demo.title" data-i18n-vars='{"trip":"Japan 2026"}'>Example trip: Japan 2026</p>
         <p class="demo-section-note" data-i18n="landing.demo.note">A complete sample you can explore. TPlan plans trips anywhere.</p>
 
-        <div class="demo-countdown-wrap" id="demo-countdown-wrap" data-trip-start="2027-02-22">
+        <div class="demo-countdown-wrap" id="demo-countdown-wrap">
           <p class="demo-countdown-title" id="demo-countdown-title" data-i18n="landing.countdown.title">Until the trip</p>
           <!-- role=timer is not live: updated once a minute by src/modules/countdown.ts, read on demand -->
           <div class="demo-countdown" id="demo-countdown" role="timer" aria-live="off" aria-atomic="true" aria-labelledby="demo-countdown-title cd-sr">
@@ -417,6 +422,8 @@
             <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-mins">--</span><span class="countdown-label" data-i18n="landing.countdown.minutes">min</span></div>
           </div>
         </div>
+        <!-- Once the demo's first day has come there is nothing to count: src/modules/demoLabels.ts says when it ran (UX-13). -->
+        <p class="demo-section-note demo-trip-when" id="demo-trip-when" hidden></p>
         </div>
 
         <!-- Trip overview: the map initialises lazily (src/modules/overviewMap.ts); the
@@ -435,35 +442,35 @@
             <div class="cities-grid" id="overview-cities">
               <a href="tokyo.html" class="city-card" data-city="tokyo">
                 <span class="city-marker" style="background:var(--jp-marker-1);color:var(--jp-marker-1-fg)" aria-hidden="true">1</span>
-                <div class="city-info"><strong>Tokyo</strong><small data-i18n="city.tokyo.card">22 Feb – 1 Mar</small></div>
+                <div class="city-info"><strong>Tokyo</strong><small data-demo-card="tokyo">22 Feb – 1 Mar</small></div>
               </a>
               <a href="nagoya.html" class="city-card" data-city="nagoya">
                 <span class="city-marker" style="background:var(--jp-marker-2);color:var(--jp-marker-2-fg)" aria-hidden="true">2</span>
-                <div class="city-info"><strong>Nagoya</strong><small data-i18n="city.nagoya.card">2–3 Mar</small></div>
+                <div class="city-info"><strong>Nagoya</strong><small data-demo-card="nagoya">2–3 Mar</small></div>
               </a>
               <a href="takayama.html" class="city-card" data-city="takayama">
                 <span class="city-marker" style="background:var(--jp-marker-3);color:var(--jp-marker-3-fg)" aria-hidden="true">3</span>
-                <div class="city-info"><strong>Takayama</strong><small data-i18n="city.takayama.card">4–7 Mar</small></div>
+                <div class="city-info"><strong>Takayama</strong><small data-demo-card="takayama">4–7 Mar</small></div>
               </a>
               <a href="kyoto.html" class="city-card" data-city="kyoto">
                 <span class="city-marker" style="background:var(--jp-marker-4);color:var(--jp-marker-4-fg)" aria-hidden="true">4</span>
-                <div class="city-info"><strong>Kyoto</strong><small data-i18n="city.kyoto.card">8–13 Mar</small></div>
+                <div class="city-info"><strong>Kyoto</strong><small data-demo-card="kyoto">8–13 Mar</small></div>
               </a>
               <a href="osaka.html" class="city-card" data-city="osaka">
                 <span class="city-marker" style="background:var(--jp-marker-5);color:var(--jp-marker-5-fg)" aria-hidden="true">5</span>
-                <div class="city-info"><strong>Osaka</strong><small data-i18n="city.osaka.card">14–17 Mar</small></div>
+                <div class="city-info"><strong>Osaka</strong><small data-demo-card="osaka">14–17 Mar</small></div>
               </a>
               <a href="naoshima.html" class="city-card" data-city="naoshima">
                 <span class="city-marker" style="background:var(--jp-marker-6);color:var(--jp-marker-6-fg)" aria-hidden="true">6</span>
-                <div class="city-info"><strong>Naoshima</strong><small data-i18n="city.naoshima.card">18–19 Mar</small></div>
+                <div class="city-info"><strong>Naoshima</strong><small data-demo-card="naoshima">18–19 Mar</small></div>
               </a>
               <a href="hakone.html" class="city-card" data-city="hakone">
                 <span class="city-marker" style="background:var(--jp-marker-7);color:var(--jp-marker-7-fg)" aria-hidden="true">7</span>
-                <div class="city-info"><strong>Hakone</strong><small data-i18n="city.hakone.card">20–21 Mar</small></div>
+                <div class="city-info"><strong>Hakone</strong><small data-demo-card="hakone">20–21 Mar</small></div>
               </a>
               <a href="tokyo2.html" class="city-card" data-city="tokyo2">
                 <span class="city-marker" style="background:var(--jp-marker-8);color:var(--jp-marker-8-fg)" aria-hidden="true">8</span>
-                <div class="city-info"><strong>Tokyo <span class="sr-only" data-i18n="landing.overview.return">(return)</span></strong><small data-i18n="city.tokyo2.card">22–23 Mar</small></div>
+                <div class="city-info"><strong>Tokyo <span class="sr-only" data-i18n="landing.overview.return">(return)</span></strong><small data-demo-card="tokyo2">22–23 Mar</small></div>
               </a>
             </div>
           </section>

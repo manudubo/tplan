@@ -11,9 +11,9 @@
  */
 import { t, formatDay } from '@/i18n';
 import '@/i18n/areas/failure';
-import { classifyFailure, failureText } from '@/modules/failure';
-import { clearPendingTrip, markPendingSent, type PendingTrip } from '@/modules/pendingTrip';
-import type { ApiTrip } from '@/types';
+import { classifyFailure, failureText, holdRetry } from '@/modules/failure';
+import { clearPendingTrip, markPendingSent, type PendingDestination, type PendingTrip } from '@/modules/pendingTrip';
+import type { ApiDestination, ApiTrip } from '@/types';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -30,8 +30,15 @@ export function datesLine(p: PendingTrip): string {
 
 export interface CreateHandlers {
   create(trip: PendingTrip): Promise<ApiTrip>;
-  /** The trip exists: open the editor with it. */
-  onCreated(trip: ApiTrip): void;
+  /**
+   * REF-03: add the place chosen in the create dialog as the trip's first stop (POST /trips/:id/destinations), after the trip
+   * exists. A failure here never creates the trip again: the editor opens without the stop and says so.
+   */
+  addDestination?(trip: ApiTrip, destination: PendingDestination): Promise<ApiDestination>;
+  /** The trip exists (before its first stop is added): put its id in the address, so a reload opens it instead of asking again. */
+  onTripExists?(trip: ApiTrip): void;
+  /** The trip exists: open the editor with it. `destinationFailed`: the city of a chosen first stop that was not saved. */
+  onCreated(trip: ApiTrip, destinationFailed?: string | null): void;
   /** "Back to dashboard". */
   onBack(): void;
   /** When given, the working state is one status line in this host (the editor's skeleton shows the name and dates). */
@@ -49,9 +56,17 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
   const section = el('section', 'page-card te-creating');
   section.id = 'te-creating';
   section.setAttribute('aria-labelledby', 'te-creating-title');
-  host.prepend(section);
+  // The page's one h1 is the trip's name in the editor bar (trip-edit.html, painted from the typed values): the card goes
+  // under that bar and titles itself with an h2, so the outline reads "Lisbon" > "We couldn't create the trip" (UX-02).
+  const place = (): void => {
+    const bar = host.querySelector(':scope > .te-bar');
+    if (bar) bar.after(section);
+    else host.prepend(section);
+  };
+  place();
 
-  const draw = (state: 'working' | 'failed', message = ''): void => {
+  /** `waitSec`: the server's Retry-After of a rate limit; Try again stays held, counting down, until then (UX-02). */
+  const draw = (state: 'working' | 'failed', message = '', waitSec: number | null = null): void => {
     if (state === 'working' && h.statusHost) {
       const status = el('p', 'te-creating-status', t('editor.creating.title'));
       status.setAttribute('role', 'status');
@@ -61,9 +76,9 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
       return;
     }
     section.className = 'page-card te-creating';
-    if (section.parentElement !== host) host.prepend(section);
+    if (section.parentElement !== host) place();
     if (state === 'failed') h.onFailed?.();
-    const title = el('h1', undefined, state === 'working' ? t('editor.creating.title') : t('editor.creating.failedTitle'));
+    const title = el('h2', undefined, state === 'working' ? t('editor.creating.title') : t('editor.creating.failedTitle'));
     title.id = 'te-creating-title';
     title.tabIndex = -1;
     const summary = el('p', 'te-creating-summary');
@@ -90,6 +105,7 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
       back.addEventListener('click', h.onBack);
       actions.append(retry, back);
       children.push(error, actions);
+      if (waitSec) holdRetry(retry, waitSec);
     }
     section.replaceChildren(...children);
     if (state === 'failed') title.focus();
@@ -103,11 +119,24 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
     try {
       const trip = await h.create({ name: pending.name, description: pending.description, start_date: pending.start_date, end_date: pending.end_date });
       clearPendingTrip();
+      h.onTripExists?.(trip);
+      let opened = trip;
+      let destinationFailed: string | null = null;
+      const dest = pending.destination;
+      if (dest && h.addDestination) {
+        try {
+          const stop = await h.addDestination(trip, dest);
+          opened = { ...trip, destinations: [...(trip.destinations ?? []), stop] };
+        } catch {
+          destinationFailed = dest.city_name;
+        }
+      }
       section.remove();
-      h.onCreated(trip);
+      if (destinationFailed) h.onCreated(opened, destinationFailed);
+      else h.onCreated(opened);
     } catch (err) {
       const failure = classifyFailure(err);
-      draw('failed', `${failureText(failure)} ${t('failure.kept')}`);
+      draw('failed', `${failureText(failure)} ${t('failure.kept')}`, failure.kind === 'rate' ? failure.retryAfterSec : null);
     } finally {
       busy = false;
     }

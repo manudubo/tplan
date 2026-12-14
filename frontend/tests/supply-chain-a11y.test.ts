@@ -101,15 +101,17 @@ describe('SEC-16 / INFRA-06: service worker', () => {
   });
 });
 
-describe('A11Y-01: SearchBar input has no aria-expanded', () => {
-  it('does not render or toggle aria-expanded on the input', async () => {
+// A11Y-01 removed aria-expanded from a plain input, where it is an invalid combination. Since DS-03 the search input
+// is a real combobox, which requires it: aria-expanded is only valid together with role="combobox".
+describe('A11Y-01: SearchBar input has aria-expanded only as a combobox', () => {
+  it('renders aria-expanded only with role="combobox"', async () => {
     await import('@/components/SearchBar');
     const el = document.createElement('search-bar');
     document.body.appendChild(el);
     const input = (el.shadowRoot ?? el).querySelector('input');
     expect(input).not.toBeNull();
-    expect(input!.hasAttribute('aria-expanded')).toBe(false);
-    expect(read('src/components/SearchBar.ts')).not.toContain('aria-expanded');
+    expect(input!.getAttribute('role')).toBe('combobox');
+    expect(input!.getAttribute('aria-expanded')).toBe('false');
     el.remove();
   });
 });

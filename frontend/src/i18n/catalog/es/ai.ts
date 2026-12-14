@@ -294,6 +294,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.hotel.unusable': 'las sugerencias llegaron en una forma que esta página no pudo usar',
   'ai.hotel.timeout': 'el proveedor no respondió a tiempo',
   'ai.hotel.noAnswer': 'el proveedor no pudo responder',
+  'ai.hotel.pageError': 'algo falló en esta página',
 
   // Drafting timeline
   'ai.build.title': 'Armando tu viaje',
@@ -349,6 +350,14 @@ export const es: CatalogOf<typeof en> = {
   'ai.review.confirmText': '¿Descartar este borrador? No se puede recuperar; volver a generarlo gasta la cuota de tu proveedor.',
   'ai.review.keep': 'Conservar el borrador',
   'ai.review.yesDiscard': 'Sí, descartar',
+  'ai.resume.label': 'Plan sin terminar',
+  'ai.resume.route': 'La ruta de {name} sigue acá. Retomala, o empezá de nuevo con otro pedido.',
+  'ai.resume.draft': 'El borrador de {name} sigue acá. Retomalo, o empezá de nuevo con otro pedido.',
+  // FP-09 (segunda parte): también se guardan las preguntas y las paradas que se estaban armando.
+  'ai.resume.questions': 'Tus respuestas a las preguntas del planificador siguen acá. Retomalas, o empezá de nuevo con otro pedido.',
+  'ai.resume.stops': 'Las paradas de {name} que ya se armaron ({done} de {total}) siguen acá. Retomalas, o empezá de nuevo con otro pedido.',
+  'ai.resume.resume': 'Retomar',
+  'ai.resume.startOver': 'Empezar de nuevo',
   'ai.review.tripName': 'Nombre del viaje',
   'ai.review.description': 'Descripción',
   'ai.review.counts': '{destinations}, {days}, {activities}.',
@@ -409,6 +418,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.diag.error': 'Error del proveedor: {code}',
   'ai.diag.errorMessage': 'Error del proveedor: {code}: {message}',
   'ai.diag.noCode': 'sin código',
+  'ai.diag.pageError': 'Error en esta página: {name}: {message}',
 
   // Request checks
   'ai.request.describe': 'Describí el viaje que querés.',

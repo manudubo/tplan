@@ -12,6 +12,7 @@ import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-em
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { deleteAccount, deletionAvailable, hasRecentSignIn } from '../account/deletion';
 import { buildAccountExport, MAX_EXPORT_BYTES } from '../account/export';
+import { expireLoginHintCookies } from '../account/login-hint-cookie';
 import { acquireCredentialLease, releaseCredentialLease } from '../db/queries/credential-lease';
 import {
   deleteKeycloakCredential,
@@ -203,6 +204,8 @@ usersRoute.delete(
 
     log.info('account_deletion.requested', { request_id: c.get('requestId'), user_id: user.id, resumed: user.deletion_state !== null });
     const state = await deleteAccount(c.env, db, user.id);
+    // PRD-02: the sign-in page must not show the deleted address (Keycloak's login-hint cookie) to the next person.
+    for (const cookie of expireLoginHintCookies(c.env)) c.header('Set-Cookie', cookie, { append: true });
     const response: ApiResponse<{ state: 'deleted' | 'deleting' }> = { success: true, data: { state } };
     return c.json(response, state === 'deleted' ? 200 : 202);
   },

@@ -67,7 +67,7 @@ async function openDashboard(page: Page, vp: { width: number; height: number }, 
 async function openSheet(page: Page) {
   await page.locator('#empty-state-create-btn').tap();
   await expect(page.locator('#create-trip-overlay')).toBeVisible();
-  await expect(page.locator('#trip-name')).toBeFocused();
+  await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
   await expect(page.locator('.qd-chip').first()).toBeVisible();
 }
 
@@ -222,7 +222,7 @@ test.describe('date shortcuts', () => {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(m.count).toBe(8); // 3 lengths, Pick dates, 3 starts, typed days
+    expect(m.count).toBe(9); // 4 lengths (3, 5, 7 and 14 days since UX-03), Pick dates, 3 starts, typed days
     expect(m.small, 'shortcuts under 44 px').toEqual([]);
     expect(m.round).toBe(0);
     expect(m.over).toBeLessThanOrEqual(0);

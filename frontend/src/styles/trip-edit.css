@@ -158,7 +158,7 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   cursor: pointer;
 }
 /* The selected one is filled AND underlined: never colour alone. */
-.te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
+.te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-on-accent); text-decoration: underline; text-underline-offset: 4px; }
 /* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
 /* V4-04: Share and Budget have no map, so no Plan | Map switch (it covered the exchange rates). */
 .te[data-step="share"] .te-tabs,
@@ -204,7 +204,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   padding: 8px 8px 8px 14px;
   font-size: 13px;
   background: var(--jp-accent-solid);
-  color: var(--jp-white);
+  color: var(--jp-on-accent);
 }
 .te-pick-banner[hidden] { display: none; }
 .te-pick-banner .btn { background: var(--jp-surface); }
@@ -610,7 +610,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 
 /* Optimistic create (pages/trip-edit/pendingCreate.ts): the trip being created, then its error with Try again. Static, no animation. */
 .te-creating { max-width: 560px; margin: 24px auto; padding: 24px; }
-.te-creating h1 { margin: 0 0 12px; font-size: var(--jp-h1-sm); }
+.te-creating h2 { margin: 0 0 12px; font-size: var(--jp-h1-sm); }
 .te-creating-summary { margin: 0 0 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .te-creating-dates { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
 .te-creating-status { margin: 0; color: var(--jp-text-secondary); }
@@ -629,3 +629,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 [data-shell] .te-preview { display: none; }
 [data-shell] .te-plan { display: block; }
 [data-shell] .te-layout { display: block; }
+
+/* UX-03: "your trip is ready, but <city> was not added" (modules/firstStopNotice.ts). A one-time notice above the save banners;
+   it scrolls away with the page instead of stacking a second sticky layer over the content. */
+.te-banners.te-first-stop { position: static; }

@@ -201,6 +201,29 @@ jobs:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --ignore-scripts --workspace=backend
+      # email-render.test.ts renders the Keycloak e-mail templates with FreeMarker. The jar comes from Maven Central, which
+      # answers 429 to shared runner IPs: keep it in the cache and fetch it from a mirror when Central refuses. scripts/email-preview.mjs checks its
+      # sha256 before using it, so a bad cached or downloaded file is refused, never trusted.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/japan-trip-email-preview
+          key: freemarker-jar-2.3.32
+      - name: Fetch the FreeMarker jar (mirrors, sha256-checked)
+        run: |
+          jar=/tmp/japan-trip-email-preview/freemarker-2.3.32.jar
+          want=04d65ec1bde6cea20e3495d5e78ef96ab774d9936434861d3254bd88e7e94f92 # same value as scripts/email-preview.mjs
+          path=org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
+          mkdir -p "$(dirname "$jar")"
+          if [ -s "$jar" ] && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+          # Maven Central answers 429 to shared runner IPs for long stretches: its Google mirror and the Apache alias serve the same file.
+          for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+            if curl -fsSL --retry 2 --retry-delay 10 --retry-all-errors -o "$jar" "$base/$path" \
+              && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+            echo "::warning::$base did not give the jar"
+          done
+          rm -f "$jar"
+          echo "::error::no mirror gave freemarker-2.3.32.jar"
+          exit 1
       - run: npm run test --workspace=backend
 
   build-backend:
@@ -276,6 +299,14 @@ jobs:
           PW_NO_WEBSERVER: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
           IDP_THEME: japan-trip-v4
+      - name: Run the IdP theme static specs against japan-trip-v5
+        run: npx playwright test --project=chromium e2e/idp-autofill-static e2e/idp-theme-static e2e/idp-theme-cache e2e/idp-theme-render e2e/idp-theme-mobile e2e/idp-theme-escape-static e2e/idp-mobile-ergonomics e2e/idp-passkey-first-static e2e/idp-passkey-first-unit e2e/idp-passkey-first-render e2e/idp-passkey-recovery-static e2e/idp-passkey-signal-unit e2e/idp-passkey-error-static e2e/idp-passkey-labels-static e2e/idp-i18n-static
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+          IDP_THEME: japan-trip-v5
       # In-document handoff trip page <-> editor (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): off by default, so the specs above
       # run against a build without it. This one builds with the switch on and runs only its spec (a fixme without HANDOFF_BUILD).
       - name: Build with the in-document handoff on

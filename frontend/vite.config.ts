@@ -7,6 +7,7 @@ import { signupGatePlugin } from './build/signupGatePlugin';
 import { todayManifestPlugin } from './build/todayManifestPlugin';
 import { mobileMetaPlugin } from './build/mobileMetaPlugin';
 import { speculationRulesPlugin } from './build/speculationRules';
+import { viewTransitionExpectPlugin } from './build/viewTransitionExpect';
 import { authPreloadPlugin } from './build/authPreloadPlugin';
 import { buildInfoPlugin } from './build/buildInfoPlugin';
 import { BUILD_TARGET } from './build/buildTarget';
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => ({
   define: unsetEnvDefines(loadEnv(mode, __dirname, 'VITE_')),
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), bootGuardPlugin(), cspPlugin(), signupGatePlugin(), todayManifestPlugin(), swVersionPlugin(), authPreloadPlugin(), buildInfoPlugin()],
+  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), viewTransitionExpectPlugin(), bootGuardPlugin(), cspPlugin(), signupGatePlugin(), todayManifestPlugin(), swVersionPlugin(), authPreloadPlugin(), buildInfoPlugin()],
 
   resolve: {
     alias: {

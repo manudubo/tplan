@@ -81,7 +81,7 @@ test.describe('dashboard in Spanish', () => {
       await open(page, []);
       await page.locator('#empty-state-create-btn').click();
       await page.locator('#create-trip-form [type="submit"]').click();
-      await expect(page.locator('#trip-name-error')).toHaveText('Ponele un nombre a tu viaje.');
+      await expect(page.locator('#trip-dest-error')).toHaveText('Elegí a dónde vas, o escribí un nombre para el viaje.'); // REF-03
       await page.locator('#trip-name').fill('Japón');
       await page.getByRole('button', { name: 'Elegir fechas' }).click();
       await page.locator('#trip-start').fill('2027-03-09');

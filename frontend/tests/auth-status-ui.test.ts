@@ -32,6 +32,7 @@ vi.mock('keycloak-js', () => ({
 import * as auth from '@/auth/keycloak';
 import { authLocale, authText, AUTH_LOCALES, type AuthMessageKey } from '@/auth/authMessages';
 import * as ui from '@/auth/authStatusUI';
+import { initOfflineBanner, OFFLINE_BANNER_ID } from '@/modules/offlineBanner';
 
 function setOnline(online: boolean): void {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online });
@@ -214,6 +215,73 @@ describe('showAuthNotice', () => {
     ui.showAuthNotice();
     ui.showAuthNotice();
     expect(document.querySelectorAll('#auth-notice')).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// UX-14: one message per cause while offline
+// ---------------------------------------------------------------------------
+
+describe('offline is said once (UX-14)', () => {
+  let stopBanner: (() => void) | null = null;
+  const banner = (): string => document.getElementById(OFFLINE_BANNER_ID)?.textContent ?? '';
+  const go = (online: boolean): void => {
+    setOnline(online);
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+  };
+  beforeEach(() => { stopBanner = initOfflineBanner(); });
+  afterEach(() => { stopBanner?.(); stopBanner = null; });
+
+  it('landing offline: the banner says it, the sign-in notice is not stacked under it', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="landing-login-btn" type="button">Sign in</button>');
+    setOnline(false);
+    window.dispatchEvent(new Event('offline'));
+    const { initLanding } = await import('@/pages/landing');
+    initLanding(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(auth.getAuthStatus()).toBe('unavailable');
+    expect(banner()).toContain('You are offline');
+    expect(document.getElementById('auth-notice')).toBeNull();
+    // Back online, Keycloak retries by itself; still no answer: now the notice is the one message.
+    go(true);
+    await vi.advanceTimersByTimeAsync(auth.AUTH_INIT_TIMEOUT_MS);
+    expect(banner()).toBe('');
+    expect(document.getElementById('auth-notice')).not.toBeNull();
+  });
+
+  it('the notice leaves when the connection drops and comes back with it while sign-in is still down', async () => {
+    h.nextInit.push(() => Promise.reject(new Error('down')));
+    await auth.initKeycloak().catch(() => {});
+    ui.showAuthNotice();
+    expect(document.getElementById('auth-notice')).not.toBeNull();
+    go(false);
+    expect(document.getElementById('auth-notice')).toBeNull();
+    expect(banner()).toContain('You are offline');
+    go(true);
+    expect(document.getElementById('auth-notice')).not.toBeNull();
+    expect(banner()).toBe('');
+  });
+
+  it('a gated page offline: its own state (with the saved trips) says it, the banner stays empty', async () => {
+    setOnline(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(banner()).toContain('You are offline');
+    await auth.initKeycloak().catch(() => {});
+    ui.showAuthUnavailableState();
+    expect(document.querySelector('#auth-unavailable h1')?.textContent).toBe("You're offline");
+    expect(banner()).toBe('');
+    ui.clearAuthUnavailableState();
+    expect(banner()).toContain('You are offline'); // the page's state is gone: the banner speaks again
+  });
+
+  it('the state follows the connection while it is up, so hiding the banner never hides that it went offline', async () => {
+    h.nextInit.push(() => Promise.reject(new Error('down')));
+    await auth.initKeycloak().catch(() => {});
+    ui.showAuthUnavailableState();
+    expect(document.querySelector('#auth-unavailable h1')?.textContent).toBe("Can't reach the sign-in service");
+    go(false);
+    expect(document.querySelector('#auth-unavailable h1')?.textContent).toBe("You're offline");
+    expect(banner()).toBe('');
   });
 });
 

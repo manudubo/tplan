@@ -85,4 +85,13 @@ describe('axe runs in CI (QA-03)', () => {
     expect(loaderSource).toMatch(/CI_AXE'\] === '1'/);
     expect(loaderSource).toMatch(/if \(REQUIRE_AXE\) \{\s*throw/);
   });
+
+  it('the axe step for the Keycloak theme checks the theme the realm uses now', () => {
+    const active = /active_login_theme\s*=\s*"([^"]+)"/.exec(readFileSync(join(ROOT, 'terraform/keycloak/main.tf'), 'utf8'))?.[1];
+    expect(active).toBeTruthy();
+    const security = readFileSync(join(WORKFLOWS, 'security.yml'), 'utf8');
+    const themes = [...security.matchAll(/IDP_THEME:\s*(\S+)/g)].map((m) => m[1]);
+    expect(themes.length).toBeGreaterThan(0);
+    expect(new Set(themes)).toEqual(new Set([active]));
+  });
 });

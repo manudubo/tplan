@@ -299,6 +299,7 @@ export const en = {
   'ai.hotel.unusable': 'the suggestions came back in a form this page could not use',
   'ai.hotel.timeout': 'the provider did not answer in time',
   'ai.hotel.noAnswer': 'the provider could not answer',
+  'ai.hotel.pageError': 'something went wrong in this page',
 
   // Drafting timeline
   'ai.build.title': 'Drafting your trip',
@@ -354,6 +355,14 @@ export const en = {
   'ai.review.confirmText': 'Discard this draft? It cannot be recovered; generating again uses your provider quota.',
   'ai.review.keep': 'Keep draft',
   'ai.review.yesDiscard': 'Yes, discard',
+  'ai.resume.label': 'Unfinished plan',
+  'ai.resume.route': 'The route for {name} is still here. Resume it, or start over with a new request.',
+  'ai.resume.draft': 'The draft of {name} is still here. Resume it, or start over with a new request.',
+  // FP-09 (second part): the questions and the stops being drafted are kept too.
+  'ai.resume.questions': 'Your answers to the planner\'s questions are still here. Resume them, or start over with a new request.',
+  'ai.resume.stops': 'The stops of {name} drafted so far ({done} of {total}) are still here. Resume, or start over with a new request.',
+  'ai.resume.resume': 'Resume',
+  'ai.resume.startOver': 'Start over',
   'ai.review.tripName': 'Trip name',
   'ai.review.description': 'Description',
   'ai.review.counts': '{destinations}, {days}, {activities}.',
@@ -414,6 +423,7 @@ export const en = {
   'ai.diag.error': 'Provider error: {code}',
   'ai.diag.errorMessage': 'Provider error: {code}: {message}',
   'ai.diag.noCode': 'no code',
+  'ai.diag.pageError': 'Error in this page: {name}: {message}',
 
   // Request checks
   'ai.request.describe': 'Describe the trip you want.',

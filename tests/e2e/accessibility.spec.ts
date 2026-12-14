@@ -44,8 +44,10 @@ test.describe('Accessibility', () => {
     const input = page.locator('search-bar input.search-input');
 
     await expect(input).toHaveAttribute('aria-label', /\S/);
-    await expect(input).toHaveAttribute('aria-controls', 'search-dropdown');
-    await expect(page.locator('search-bar #search-dropdown')).toHaveAttribute('role', 'listbox');
+    await expect(input).toHaveAttribute('role', 'combobox');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).toHaveAttribute('aria-controls', 'search-listbox');
+    await expect(page.locator('search-bar #search-listbox')).toHaveAttribute('role', 'listbox');
     await expect(page.locator('search-bar .clear-btn')).toHaveAttribute('aria-label', /clear/i);
   });
 

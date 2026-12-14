@@ -43,7 +43,7 @@ test.describe('overview of a saved trip', () => {
     await expect(page.locator('#map path.leaflet-interactive[stroke-dasharray="8, 8"]')).toHaveCount(1);
     await expect(cards(page).nth(0).locator('strong')).toHaveText('Tokyo');
     await expect(cards(page).nth(4).locator('strong')).toHaveText('Tokyo (return)');
-    await expect(cards(page).nth(0).locator('small')).toContainText('3 days · 6 places');
+    await expect(cards(page).nth(0).locator('small')).toContainText('4 days · 6 places') /* stay days, first to last day inclusive (PRD-01) */;
     await expect(page.locator('#map .leaflet-control-attribution')).toContainText('OpenStreetMap contributors');
     await expect(page.locator('#trip-stats li')).toHaveText(['5 cities', '14 days', '12 places']);
     expect([...tileHosts]).toEqual([TILE_HOST]);

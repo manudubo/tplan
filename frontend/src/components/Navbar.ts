@@ -327,14 +327,14 @@ class TravelNav extends HTMLElement {
 
         .nav-auth-primary {
           background: var(--jp-accent-solid);
-          color: var(--jp-white);
+          color: var(--jp-on-accent);
           border-color: var(--jp-accent-solid);
         }
 
         .nav-auth-primary:hover {
           background: var(--jp-accent-solid-hover);
           border-color: var(--jp-accent-solid-hover);
-          color: var(--jp-white);
+          color: var(--jp-on-accent);
           text-decoration: none;
         }
 

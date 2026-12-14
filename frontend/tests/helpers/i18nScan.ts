@@ -220,7 +220,9 @@ export function findHtmlText(html: string): string[] {
       if (at >= 0) stack.length = at;
       continue;
     }
-    const covered = /\bdata-i18n\s*=/.test(attrs);
+    // data-demo-range / data-demo-card: the demo's date lines, written by modules/demoTripDates.ts from the itinerary in
+    // the page's language (UX-13); the HTML text is only the English no-script fallback, like a data-i18n element's.
+    const covered = /\bdata-i18n\s*=|\bdata-demo-(?:range|card)\s*=/.test(attrs);
     const attrKeys = /\bdata-i18n-attr\s*=\s*"([^"]*)"/.exec(attrs)?.[1] ?? '';
     const coveredAttrs = new Set(attrKeys.split(';').map((p) => p.split(':')[0]?.trim() ?? ''));
     const shown = ['aria-label', 'placeholder', 'title', 'alt'];

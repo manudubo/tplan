@@ -489,6 +489,11 @@ never reach the server. The switch is `FEATURE_TRIP_DOCS` in `deploy/selfhost/.e
 the Today entry and the sign-out warning at the next frontend build, which `update.sh` runs; unset or anything else leaves
 it on). Off, documents already on a phone stay there untouched and come back when it is on again.
 
+**Frontend note, create a trip by where you are going (audit 2026-12-12, REF-03 and UX-03).** No server step and no migration:
+the create dialog searches the place with the same geocoder the editor uses, then calls the same two endpoints as before
+(`POST /api/trips`, then `POST /api/trips/:id/destinations`). The switch is `FEATURE_DEST_FIRST` in `deploy/selfhost/.env`
+(`false` brings back the name-first form at the next frontend build, which `update.sh` runs; unset or anything else leaves it on).
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

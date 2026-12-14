@@ -94,7 +94,6 @@ import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
 import { toIsoDate } from '@/modules/dates';
-import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { tripCountryLabels } from '@/modules/countries';
@@ -778,7 +777,8 @@ function createHotelIcon(lf: typeof L): L.DivIcon {
 function hotelView(hotel: ApiHotel, city?: string): { hotel: Hotel; mapsUrl: string | null } {
   const coords = toCoords(hotel.lat, hotel.lng);
   const view: Hotel = { name: hotel.name, coords };
-  const mapsUrl = safeHttpUrl(hotel.url) ?? getMapsUrl(hotel.name)
+  // The hotel's own link, else a search for it: never the demo's table (DS-04).
+  const mapsUrl = safeHttpUrl(hotel.url)
     ?? (coords ? googleMapsPlaceUrl({ name: hotel.name, city, lat: coords[0], lng: coords[1] }) : null);
   return { hotel: view, mapsUrl };
 }
@@ -788,7 +788,8 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   const stop = stops[index]!;
   const dest = destinations[index]!;
   const data = apiDestinationToCityData(dest);
-  const dayCount = Object.keys(data.days).length;
+  // Days of stay, as on the overview card and the trip header, not the days that have places (PRD-01).
+  const dayCount = stop.dayCount || Object.keys(data.days).length;
 
   renderHeader({
     title: stop.name,
@@ -855,7 +856,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   daySelector.hidden = false;
   setNote('city-map-note', null);
 
-  const mapEl = mountMapElement(slot, `Map of ${stop.name}`);
+  const mapEl = mountMapElement(slot, t('tripPage.mapOf', { name: stop.name }));
   daySelector.innerHTML = '';
   Object.entries(data.days).forEach(([dateKey, day]) => {
     const btn = document.createElement('button');

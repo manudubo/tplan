@@ -58,11 +58,10 @@ const MAPS_URLS: Record<string, string> = {
   // Takayama Activities
   'Hida no Sato Folk Village': 'https://maps.app.goo.gl/5dKbgcizZrAxkyLZ9',
   'Shirakawa-go': 'https://maps.app.goo.gl/H9waF7h4BjHUHQ818',
-  // Mont Deus and Hounokidaira share one link, as in frontend/src/data/maps.ts (probably a slip of the source sheet,
-  // audit DS-04). Which place it really is, and the right link for the other one, is the owner's call: kept as it is.
-  'Mont Deus Ski Park': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
-  'Hounokidaira Ski Area': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
-  'Hounokidaira Ski (day 2)': 'https://maps.app.goo.gl/kRw9xcPJPpQ7xkEd8',
+  // The source sheet gave the two ski areas one shared short link (DS-04): each now opens a search on its own coordinates.
+  'Mont Deus Ski Park': 'https://www.google.com/maps/search/?api=1&query=36.0864,137.3181',
+  'Hounokidaira Ski Area': 'https://www.google.com/maps/search/?api=1&query=36.23,137.58',
+  'Hounokidaira Ski (day 2)': 'https://www.google.com/maps/search/?api=1&query=36.23,137.58',
   'Shinhotaka Ropeway': 'https://maps.app.goo.gl/gVdzn5NgvUrB7oYf9',
   'Gokayama': 'https://maps.app.goo.gl/nxV8cAcb8QHiTMd37',
   // Kyoto Activities

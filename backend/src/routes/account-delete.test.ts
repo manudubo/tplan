@@ -91,6 +91,24 @@ describe('DELETE /api/users/me: who may', () => {
     expect(ledger).toEqual([]);
   });
 
+  it('PRD-02: a confirmed deletion expires Keycloak\'s login hint (the deleted address on the next sign-in page); a refusal does not', async () => {
+    const u = await signUp();
+    const env = { ...kc.env, KEYCLOAK_ISSUER: 'https://app.example.org/auth/realms/japan-trip' };
+    const request = (headers: Record<string, string>, body: unknown) => app.request('/api/users/me', {
+      method: 'DELETE',
+      headers: { 'x-test-sub': u.sub, 'x-test-email': u.email, 'x-test-name': 'Ana', 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    }, env);
+    const refused = await request(fresh(), { confirm: 'bob@example.com' });
+    expect(refused.status).toBe(422);
+    expect(refused.headers.get('set-cookie')).toBeNull();
+    const done = await request(fresh(), { confirm: u.email });
+    expect(done.status).toBe(200);
+    const cookies = done.headers.get('set-cookie') ?? '';
+    expect(cookies).toContain('KEYCLOAK_REMEMBER_ME=; Path=/auth/realms/japan-trip/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None');
+    expect(cookies).not.toContain(u.email);
+  });
+
   it('a sign-in 299 seconds old is still fresh', async () => {
     const u = await signUp();
     expect((await del(u.sub, { confirm: u.email }, fresh(299))).status).toBe(200);

@@ -1,5 +1,5 @@
 {
-  "$comment": "WP-06: the design tokens of everything the IdP draws (login theme, account theme, e-mails). Single source: `node scripts/gen-idp-tokens.mjs --write` regenerates, in the newest CLONE japan-trip-v4 only (v1, v2 and v3 keep their tokens as they are), the marked regions of keycloak/themes/japan-trip-v4/login/resources/css/login.css, account/resources/css/account.css, email/html/template.ftl and config/email-theme.json (and then the login theme's jpAssetVersion). frontend/tests/idp-tokens.test.ts fails on hand edits of a generated region. The values are the web's (frontend/src/styles/main.css :root and [data-theme=dark]); idp-theme-static.spec.ts compares the shared ones. A token with no `dark` is the same in dark mode.",
+  "$comment": "WP-06: the design tokens of everything the IdP draws (login theme, account theme, e-mails). Single source: `node scripts/gen-idp-tokens.mjs --write` regenerates, in the newest CLONE japan-trip-v5 only (v1, v2, v3 and v4 keep their tokens as they are), the marked regions of keycloak/themes/japan-trip-v5/login/resources/css/login.css, account/resources/css/account.css, email/html/template.ftl and config/email-theme.json (and then the login theme's jpAssetVersion). frontend/tests/idp-tokens.test.ts fails on hand edits of a generated region. The values are the web's (frontend/src/styles/main.css :root and [data-theme=dark]); idp-theme-static.spec.ts compares the shared ones. A token with no `dark` is the same in dark mode.",
   "radius": "0",
   "tokens": {
     "bg": { "light": "#f6f3ee", "dark": "#121214" },
@@ -27,7 +27,7 @@
   },
   "consumers": {
     "login": {
-      "file": "keycloak/themes/japan-trip-v4/login/resources/css/login.css",
+      "file": "keycloak/themes/japan-trip-v5/login/resources/css/login.css",
       "font": "'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
       "tokens": [
         "bg", "surface", "surface-raised", "border", "border-strong", "field-border", "text", "text-secondary", "text-tertiary",
@@ -37,7 +37,7 @@
       "overrides": {}
     },
     "account": {
-      "file": "keycloak/themes/japan-trip-v4/account/resources/css/account.css",
+      "file": "keycloak/themes/japan-trip-v5/account/resources/css/account.css",
       "font": "'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
       "tokens": ["bg", "surface", "text", "text-secondary", "text-tertiary", "border", "border-strong", "accent", "accent-hover", "danger", "accent-subtle", "white"],
       "overrides": {

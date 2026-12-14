@@ -124,6 +124,25 @@ describe('guided editor: create trip', () => {
     expect($('metadata-error').textContent).toBe('Check the name and the dates.');
   });
 
+  it('UX-02: a 429 with Retry-After says the real wait and holds the button until then', async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = Object.assign(new ApiErr(429), { retryAfterSec: 30 });
+      const a = setup(vi.fn(async () => { throw limited; }));
+      a.type('trip-name', 'Japan');
+      a.$('metadata-form').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(a.$('metadata-error').textContent).toBe('Too many requests. Wait 30 seconds and try again.');
+      const submit = a.$('metadata-form').querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(submit.disabled).toBe(true);
+      expect(submit.textContent).toBe('Try again in 30 s');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(submit.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('429 and network errors keep their own messages', async () => {
     const a = setup(vi.fn(async () => { throw new ApiErr(429); }));
     a.type('trip-name', 'Japan');

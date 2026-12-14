@@ -386,7 +386,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 7. A write after the session is gone: nothing is lost on the page, nothing half-written on the server
   // ------------------------------------------------------------------------
-  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor and offers the typed text back (F2)', async ({ page, browser, request, kcAdmin }) => {
+  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor with the typed text recovered from the device queue and saved (FP-01)', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-dead');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -442,15 +442,12 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         // Back from the sign-in the editor is on #route with the trip details card folded (09-editor-ia.md): unfold it.
         if (!(await page.locator('#trip-name').isVisible())) await page.locator('#trip-details-toggle').click();
         await expect(page.locator('#trip-name')).toBeVisible();
-        // F2: the change typed before the sign-in is offered back (UNRUN: written without a real stack).
-        await expect(page.locator('#trip-name')).toHaveValue('Before the dead session');
-        const offer = page.locator('#te-draft-banner');
-        await expect(offer).toContainText('Unsaved changes found');
-        await offer.getByRole('button', { name: 'Restore changes' }).click();
+        // FP-01: the change typed before the sign-in was kept in the device queue (editor-persistent-queue.md): the
+        // reopened editor already shows it and sends it to the server, so there is nothing left for the F2 draft offer.
         await expect(page.locator('#trip-name')).toHaveValue('Typed after the session died');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
         expect(await tripName(request, await bearerOf(bearer), tripId)).toBe('Typed after the session died');
-        await expect(offer).toHaveText('');
+        await expect(page.locator('#te-draft-banner')).toHaveText('');
         // The editor keeps working and saves a new edit.
         await page.locator('#trip-name').fill('Retyped after signing in');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });

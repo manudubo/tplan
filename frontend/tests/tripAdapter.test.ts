@@ -63,10 +63,10 @@ function day(overrides: Partial<ApiDay> = {}): ApiDay {
 
 describe('destination date-range label (BIZ-10)', () => {
   it.each([
-    ['both dates', '2026-02-22', '2026-03-01', 'Feb 22, 2026 – Mar 1, 2026'],
-    ['equal dates', '2026-02-22', '2026-02-22', 'Feb 22, 2026 – Feb 22, 2026'],
-    ['start only', '2026-02-22', null, 'From Feb 22, 2026'],
-    ['end only', null, '2026-03-01', 'Until Mar 1, 2026'],
+    ['both dates', '2026-02-22', '2026-03-01', '22 Feb 2026 – 1 Mar 2026'],
+    ['equal dates', '2026-02-22', '2026-02-22', '22 Feb 2026 – 22 Feb 2026'],
+    ['start only', '2026-02-22', null, 'From 22 Feb 2026'],
+    ['end only', null, '2026-03-01', 'Until 1 Mar 2026'],
     ['no dates', null, null, ''],
   ])('%s → %j', (_label, start_date, end_date, expected) => {
     expect(apiDestinationToCityData(dest({ start_date, end_date })).dates).toBe(expected);
@@ -360,8 +360,8 @@ describe('full trip round-trip (combined)', () => {
     };
     const [tokyo, kyoto] = apiTripToCityData(trip);
     expect(tokyo.name).toBe('Tokyo');
-    expect(tokyo.dates).toBe('From Feb 22, 2026');
-    expect(kyoto.dates).toBe('Until Mar 1, 2026');
+    expect(tokyo.dates).toBe('From 22 Feb 2026');
+    expect(kyoto.dates).toBe('Until 1 Mar 2026');
     expect(kyoto.zoom).toBe(14);
     const kDay = kyoto.days['2026-02-28'];
     expect(kDay.label).toBe('Sat 28');

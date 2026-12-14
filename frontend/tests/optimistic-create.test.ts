@@ -54,7 +54,8 @@ describe('runPendingCreate', () => {
     const onCreated = vi.fn();
     runPendingCreate(host(), pending, { create, onCreated, onBack: vi.fn() });
     const screen = document.getElementById('te-creating')!;
-    expect(screen.querySelector('h1')?.textContent).toBe('Creating your trip');
+    // The card titles itself with an h2: the page's one h1 is the trip name in the editor bar (two h1 before, UX-02).
+    expect(screen.querySelector('h2')?.textContent).toBe('Creating your trip');
     expect(screen.textContent).toContain('Lisbon');
     expect(screen.querySelector('[role="status"]')).not.toBeNull();
     expect(readPendingTrip()?.sent).toBe(true); // a reload now will not create a second trip
@@ -80,6 +81,27 @@ describe('runPendingCreate', () => {
     retry.click(); retry.click();
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('UX-02: a rate limit says the real wait and holds Try again until the Retry-After has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = Object.assign(new Error('rate'), { status: 429, retryAfterSec: 198 });
+      const create = vi.fn().mockRejectedValueOnce(limited).mockResolvedValueOnce(made);
+      runPendingCreate(host(), pending, { create, onCreated: vi.fn(), onBack: vi.fn() });
+      await vi.waitFor(() => expect(document.getElementById('te-creating-error')).not.toBeNull());
+      expect(document.getElementById('te-creating-error')!.textContent).toMatch(/^Too many requests\. You can try again in 4 minutes \(.+\)\. What you typed is kept\.$/);
+      const retry = document.getElementById('te-creating-retry') as HTMLButtonElement;
+      expect(retry.disabled).toBe(true);
+      expect(retry.textContent).toBe('Try again in 4 min');
+      vi.advanceTimersByTime(197_000);
+      expect(retry.disabled).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      expect(retry.disabled).toBe(false);
+      expect(retry.textContent).toBe('Try again');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Back to dashboard is offered on the error', async () => {

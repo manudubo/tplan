@@ -55,12 +55,21 @@ export const QUEUE_COUNT_KEY_PREFIX = 'travelmap.queue.count.';
  */
 export const DOCS_COUNT_KEY_PREFIX = 'travelmap.docs.count.';
 
+/**
+ * IndexedDB database of the editor's changes kept on this device until the server has them (FP-01,
+ * pages/trip-edit/outbox.ts). Same rule as the outbox above: a voluntary sign-out and an account deletion drop it, a 401
+ * never touches it (the changes go out after the next sign-in). Holds trip text, never a token.
+ */
+export const EDITOR_OUTBOX_DB_NAME = 'tplan-editor-outbox';
+
 /** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
 export function deleteOfflineDb(): void {
-  try {
-    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(OFFLINE_DB_NAME);
-  } catch {
-    // Blocked or throwing storage: nothing was written, nothing to delete.
+  for (const name of [OFFLINE_DB_NAME, EDITOR_OUTBOX_DB_NAME]) {
+    try {
+      if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(name);
+    } catch {
+      // Blocked or throwing storage: nothing was written, nothing to delete.
+    }
   }
 }
 
@@ -69,6 +78,12 @@ export function deleteOfflineDb(): void {
  * It holds trip text, never a token, lives only as long as the tab and is removed at sign-out.
  */
 export const DRAFT_KEY_PREFIX = 'travelmap.tripDraft.';
+
+/**
+ * sessionStorage key of the "Plan with AI" route or draft kept in this tab (FP-09, pages/aiPlannerResume.ts). It holds the
+ * request and the trip text, never the provider key or a token, lives only as long as the tab and is removed at sign-out.
+ */
+export const AI_RUN_KEY = 'travelmap.aiPlannerRun';
 
 /** Name prefix of the per-device passkey-nudge cookie: `pnk_<sub>`. */
 export const PASSKEY_NUDGE_COOKIE_PREFIX = 'pnk_';
@@ -96,7 +111,7 @@ export function clearUserStorage(): number {
     const keys: string[] = [];
     for (let i = 0; i < ss.length; i++) {
       const key = ss.key(i);
-      if (key !== null && key.startsWith(DRAFT_KEY_PREFIX)) keys.push(key);
+      if (key !== null && (key.startsWith(DRAFT_KEY_PREFIX) || key === AI_RUN_KEY)) keys.push(key);
     }
     for (const key of keys) {
       ss.removeItem(key);
