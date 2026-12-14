@@ -201,6 +201,21 @@ jobs:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --ignore-scripts --workspace=backend
+      # email-render.test.ts renders the Keycloak e-mail templates with FreeMarker. The jar comes from Maven Central, which
+      # answers 429 to shared runner IPs: keep it in the cache and fetch it with retries. scripts/email-preview.mjs checks its
+      # sha256 before using it, so a bad cached or downloaded file is refused, never trusted.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/japan-trip-email-preview
+          key: freemarker-jar-2.3.32
+      - name: Fetch the FreeMarker jar (retries on 429)
+        run: |
+          jar=/tmp/japan-trip-email-preview/freemarker-2.3.32.jar
+          if [ ! -s "$jar" ]; then
+            mkdir -p "$(dirname "$jar")"
+            curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -o "$jar" \
+              https://repo1.maven.org/maven2/org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
+          fi
       - run: npm run test --workspace=backend
 
   build-backend:
