@@ -48,7 +48,7 @@ concurrency:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -64,7 +64,7 @@ jobs:
   idp-flow:
     needs: [changes]
     if: needs.changes.outputs.stack == 'true'
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -35,7 +35,7 @@ permissions:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -53,7 +53,7 @@ jobs:
   # shellcheck is preinstalled on ubuntu-latest runners; a self-hosted runner gets it from
   # deploy/selfhost/runner/install.sh (the guard step below fails early and says so).
   test-scripts:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,7 +128,7 @@ jobs:
       - run: node --test scripts/agents/*.test.mjs
 
   typecheck-frontend:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,7 +140,7 @@ jobs:
       - run: npm run typecheck --workspace=frontend
 
   typecheck-backend:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,7 +153,7 @@ jobs:
         working-directory: backend
 
   test-frontend:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -165,7 +165,7 @@ jobs:
       - run: npm run test:run --workspace=frontend
 
   test-backend:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # ARCH-06: real Postgres for the backend suite. The suite's globalSetup
     # creates a throwaway database on this server, applies all migrations,
@@ -202,7 +202,7 @@ jobs:
       - run: npm run test --workspace=backend
 
   build-backend:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,7 +214,7 @@ jobs:
       - run: npm run build --workspace=backend
 
   e2e:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -333,7 +333,7 @@ jobs:
   # Heavy (binds 5198 and the Playwright browser): stays on RUNNER, gated like the other browser suites,
   # and runs one at a time with them on the single runner. No containers, so no container names to clash.
   e2e-selfhost:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -390,7 +390,7 @@ jobs:
   # Phone viewports + touch input (docs/design/MOBILE-COVERAGE.md). A separate job so it runs in
   # parallel with `e2e` and adds no wall-clock time to the pipeline.
   e2e-mobile:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
     needs: [changes, typecheck-frontend]
     # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
     if: needs.changes.outputs.cross == 'true'
@@ -438,7 +438,7 @@ jobs:
   # mobile specs on an iPhone 13 profile, both on WebKit (scope: tests/playwright.config.ts). Parallel
   # with the other e2e jobs. Passkey specs stay on Chromium (CDP-only virtual authenticator).
   e2e-webkit:
-    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
     needs: [changes, typecheck-frontend]
     # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
     if: needs.changes.outputs.cross == 'true'

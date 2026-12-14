@@ -73,7 +73,7 @@ month.
 
 So, for a Free plan: **the server stays the default** (it is free and has no monthly limit), and GitHub-hosted runners are a
 **burst reserve** of roughly 1700 minutes a month. Use it for a day when the wait matters (switch `RUNNER` to
-`"ubuntu-latest"`, work, put the server's labels back) and watch it with `scripts/ci/actions-minutes.sh --allowance 2000`.
+`"ubuntu-24.04"`, work, put the server's labels back) and watch it with `scripts/ci/actions-minutes.sh --allowance 2000`.
 Keep the spending limit for Actions at $0 in Billing so nothing is ever charged. Whatever the runner, batch the work: open the
 pull request as a draft, check it locally, mark it ready once, and avoid a push per small fix; that is what spends minutes.
 
@@ -82,15 +82,15 @@ pull request as a draft, check it locally, mark it ready once, and avoid a push 
 The jobs read two repository variables (Settings > Secrets and variables > Actions > **Variables**; no code change,
 effective from the next run): `RUNNER` (heavy lane: `e2e*`, `idp-flow`) and `RUNNER_LIGHT` (everything else).
 Light jobs use `RUNNER_LIGHT`, else `RUNNER`, else GitHub-hosted (`fromJSON(vars.RUNNER_LIGHT || vars.RUNNER ||
-'"ubuntu-latest"')`); heavy jobs use `RUNNER`, else GitHub-hosted.
+'"ubuntu-24.04"')`); heavy jobs use `RUNNER`, else GitHub-hosted.
 
 | Goal | Variables |
 |---|---|
 | Everything on the server (today) | `RUNNER` = `["self-hosted","linux","x64","travelmap-ci"]`, `RUNNER_LIGHT` = `["self-hosted","linux","x64","travelmap-light"]` |
 | Everything on GitHub-hosted (free minutes available again) | delete both |
-| Light lane on GitHub, heavy lane on the server | keep `RUNNER`, set `RUNNER_LIGHT` = `"ubuntu-latest"` (with the quotes: it is JSON) |
+| Light lane on GitHub, heavy lane on the server | keep `RUNNER`, set `RUNNER_LIGHT` = `"ubuntu-24.04"` (with the quotes: it is JSON) |
 
-With `gh` (needs repository admin): `gh variable set RUNNER_LIGHT --body '"ubuntu-latest"'`, `gh variable delete
+With `gh` (needs repository admin): `gh variable set RUNNER_LIGHT --body '"ubuntu-24.04"'`, `gh variable delete
 RUNNER_LIGHT`, `gh variable set RUNNER --body '["self-hosted","linux","x64","travelmap-ci"]'`.
 
 Things to know before switching:
@@ -158,3 +158,9 @@ failed and passed on re-run is one failure out of two), because that is what fla
 attempts are left out. `--attempts latest` counts only the final attempt of each run. `scripts/ci/job-failure-rate.test.sh`
 runs it against a fixture and a stub `gh` (no network). Unverified: it has not been run against the real repository
 (the build sandbox has no Actions read access), so check the first real output against the Actions page.
+
+## Why the GitHub-hosted label is `ubuntu-24.04`, not `ubuntu-latest`
+Since December 2026 `ubuntu-latest` is Ubuntu 26.04: Playwright does not support it and it has no `postgresql-client-16`, so the
+E2E, accessibility and test-backend jobs fail there. Every GitHub-hosted fallback in `ci.yml`, `security.yml`, `keycloak-flow.yml`
+and `visual-baselines.yml` therefore names `ubuntu-24.04`. Move it to a newer image only after the Playwright and Postgres 16
+steps are checked on it.

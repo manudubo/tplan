@@ -111,7 +111,7 @@ jobs:
   deploy:
     needs: build
     # The production host, only for a release of main and only once the owner set both variables.
-    runs-on: ${{ fromJSON((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.MAIN_BUILD_ON_GITHUB == 'true' && vars.RUNNER_DEPLOY) || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.MAIN_BUILD_ON_GITHUB == 'true' && vars.RUNNER_DEPLOY) || '"ubuntu-24.04"') }}
     if: >-
       vars.RUNNER_DEPLOY != '' &&
       vars.MAIN_BUILD_ON_GITHUB == 'true' &&
