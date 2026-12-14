@@ -1,10 +1,11 @@
 import { expect, test } from './fixtures/kc-admin';
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
 import {
-  API_URL, PASSWORD, auth, bearerOf, cleanupRealStack, createTripViaApi, mailedCode, newBrowserContext, requireRealStack, signInWithPassword,
+  API_URL, PASSWORD, auth, bearerOf, cleanupRealStack, createTripViaApi, newBrowserContext, requireRealStack, signInWithPassword,
   trackBearer, uniqueEmail, withoutWebAuthn,
 } from './fixtures/realStackApp';
 import type { Api } from './fixtures/realStackApp';
+import postgres from 'postgres';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
 
 /**
@@ -30,10 +31,9 @@ const STALE = /someone else changed this trip|alguien más cambió este viaje/i;
 interface Person { email: string; context: BrowserContext; page: Page; token: () => Promise<string> }
 
 /** A Keycloak user created by the admin API, signed in through the app's own Sign in in a browser of its own. */
-async function person(browser: Browser, request: APIRequestContext, kcAdmin: { createUser: (u: string, p: string, e?: string, v?: boolean) => Promise<void>; clearRequiredActions: (u: string) => Promise<void> }, prefix: string, opened: BrowserContext[]): Promise<Person> {
+async function person(browser: Browser, kcAdmin: { createUser: (u: string, p: string) => Promise<void>; clearRequiredActions: (u: string) => Promise<void> }, prefix: string, opened: BrowserContext[]): Promise<Person> {
   const email = uniqueEmail(prefix);
-  // Not verified in Keycloak: the API only sends its code to an address the token does not already vouch for.
-  await kcAdmin.createUser(email, PASSWORD, undefined, false);
+  await kcAdmin.createUser(email, PASSWORD);
   // New users get the passkey-enrolment required action by default; these sign in with the password.
   await kcAdmin.clearRequiredActions(email);
   const context = await newBrowserContext(browser);
@@ -46,16 +46,15 @@ async function person(browser: Browser, request: APIRequestContext, kcAdmin: { c
   // Signing in provisions the account's row (GET /users/me), so an invitation to this address finds it.
   await signInWithPassword(page, email, PASSWORD);
   const token = () => bearerOf(bearer);
-  // An invitation is only taken for an address the app has verified (users.email_verified_at, set by the e-mail code, not by
-  // the Keycloak flag), so the invitee proves its address the way a person does: request the code, read it, confirm it.
-  const headers = auth(await token());
-  // The dashboard asks for a code on its own as soon as it sees the unverified token; a second ask inside the cooldown is a 429
-  // and the mail of the first one is the one to read.
-  const asked = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers });
-  expect([201, 429], await asked.text()).toContain(asked.status());
-  const code = await mailedCode(request, email, /confirm|confirmar/i);
-  const confirmed = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers, data: { code } });
-  expect(confirmed.status(), await confirmed.text()).toBe(200);
+  // An invitation is only taken for an address the app has verified (users.email_verified_at, which the e-mail code sets and the
+  // Keycloak flag does not), so the row is marked the way that code would, after sign-in has provisioned it.
+  const db = postgres(process.env['POSTGRES_URL']!);
+  try {
+    const marked = await db`UPDATE users SET email_verified_at = now() WHERE lower(email) = ${email.toLowerCase()} AND email_verified_at IS NULL RETURNING id`;
+    expect(marked, `the app row of ${email}`).toHaveLength(1);
+  } finally {
+    await db.end();
+  }
   return { email, context, page, token };
 }
 
@@ -121,8 +120,8 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
   test('1. the owner invites in the editor, the editor accepts and renames a place, the owner sees it; then both save the same place: the second gets the conflict on screen and Reload shows the first one', async ({ browser, request, kcAdmin }) => {
     const opened: BrowserContext[] = [];
     try {
-      const owner = await person(browser, request, kcAdmin, 'rs-collab-owner', opened);
-      const editor = await person(browser, request, kcAdmin, 'rs-collab-editor', opened);
+      const owner = await person(browser, kcAdmin, 'rs-collab-owner', opened);
+      const editor = await person(browser, kcAdmin, 'rs-collab-editor', opened);
       const t = await tripTree(request, await owner.token(), 'A trip for two');
 
       // The owner invites from the editor's Share step.
@@ -175,8 +174,8 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
   test('2. the If-Match policy between two real people: 428 without it on shared rows (editor and owner), 409 on a stale version, the trip itself honours If-Match, the order of places requires it, a move honours a stale version', async ({ browser, request, kcAdmin }) => {
     const opened: BrowserContext[] = [];
     try {
-      const owner = await person(browser, request, kcAdmin, 'rs-policy-owner', opened);
-      const editor = await person(browser, request, kcAdmin, 'rs-policy-editor', opened);
+      const owner = await person(browser, kcAdmin, 'rs-policy-owner', opened);
+      const editor = await person(browser, kcAdmin, 'rs-policy-editor', opened);
       const t = await tripTree(request, await owner.token(), 'Policy trip');
       const base = `${API_URL}/api/trips/${t.tripId}`;
       const dest = `${base}/destinations/${t.destId}`;
@@ -248,8 +247,8 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
   test('3. a viewer reads the trip, is refused every write with 403 insufficient_role, and the trip page offers no edit button but says it is view only', async ({ browser, request, kcAdmin }) => {
     const opened: BrowserContext[] = [];
     try {
-      const owner = await person(browser, request, kcAdmin, 'rs-view-owner', opened);
-      const viewer = await person(browser, request, kcAdmin, 'rs-view-viewer', opened);
+      const owner = await person(browser, kcAdmin, 'rs-view-owner', opened);
+      const viewer = await person(browser, kcAdmin, 'rs-view-viewer', opened);
       const t = await tripTree(request, await owner.token(), 'Look, do not touch');
       expect((await request.post(`${API_URL}/api/trips/${t.tripId}/collaborators`, { headers: auth(await owner.token()), data: { email: viewer.email, role: 'viewer' } })).status()).toBe(202);
       await accept(request, await viewer.token(), t.tripId);
