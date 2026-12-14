@@ -35,6 +35,17 @@ const livePending = sql`${tripCollaborators.status} = 'pending' and ${tripCollab
 
 export type LimitReached = 'trip_members' | 'pending_invitations';
 
+/** The ceiling named by `limit`, sent with the 409 as `maximum` so the owner is told the number. */
+export function limitMaximum(limit: LimitReached): number {
+  return limit === 'trip_members' ? COLLABORATOR_LIMITS.perTrip : COLLABORATOR_LIMITS.pendingPerOwner;
+}
+
+/**
+ * First key of the per-owner pg_advisory_xact_lock(namespace, owner_id) taken before the ceilings are counted. 7001 is
+ * the OTP issue lock (otp.ts), 7002 the trip date lock (migration 0008).
+ */
+export const OWNER_INVITE_LOCK_NAMESPACE = 7003;
+
 /**
  * Which ceiling (if any) stops the owner from sending one more invitation for `tripId`. Rows on the trip
  * (members, live and expired invitations) count toward the per-trip ceiling until removed or resent; only
@@ -47,6 +58,12 @@ export async function invitationLimitReached(
   ownerId: number,
   opts: { renewing?: boolean } = {},
 ): Promise<LimitReached | null> {
+  // The owner-wide ceiling spans trips, so the trip's write lock alone does not serialize it: two invitations on two
+  // trips would each count the owner's last free place. Inside a transaction (the route runs this under
+  // withTripWriteLock) this lock is held until commit, so the second one waits and counts the first. Order is always
+  // trip row first, then this lock, and nothing takes a trip lock while holding it, so it cannot deadlock. Outside a
+  // transaction (Neon HTTP) it is taken and released by its own statement: the documented window of that driver.
+  await db.execute(sql`SELECT pg_advisory_xact_lock(${OWNER_INVITE_LOCK_NAMESPACE}::int, ${ownerId}::int)`);
   const [row] = await db
     .select({
       onTrip: sql<number>`count(*) filter (where ${tripCollaborators.trip_id} = ${tripId})::int`,

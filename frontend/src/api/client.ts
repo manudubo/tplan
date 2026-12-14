@@ -133,6 +133,23 @@ export function tripQuotaOf(body: { code?: unknown; resource?: unknown; maximum?
   return { resource, maximum };
 }
 
+/** The extension members of a 409 `collaborator_limit` (backend/src/routes/trips.ts, limitProblem). */
+export interface CollaboratorLimit {
+  /** `trip_members`: this trip's people and pending invitations; `pending_invitations`: the owner's across all trips. */
+  limit: 'trip_members' | 'pending_invitations';
+  /** The ceiling; null from a server that does not send it yet. */
+  maximum: number | null;
+}
+
+/** Which invitation ceiling a 409 names, only when `limit` is one of the two known values (the body is not trusted). */
+export function collaboratorLimitOf(body: { code?: unknown; limit?: unknown; maximum?: unknown } | null): CollaboratorLimit | null {
+  if (body?.code !== 'collaborator_limit') return null;
+  const { limit, maximum } = body;
+  if (limit !== 'trip_members' && limit !== 'pending_invitations') return null;
+  const max = typeof maximum === 'number' && Number.isInteger(maximum) && maximum >= 1 ? maximum : null;
+  return { limit, maximum: max };
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -144,6 +161,10 @@ export class ApiError extends Error {
     public readonly retryAfterSec: number | null = null,
     /** A 422 `trip_quota_exceeded` (SV-03): which rows the trip is full of and its maximum, from the problem's own members. */
     public readonly quota: TripQuota | null = null,
+    /** A 409 `collaborator_limit`: which invitation ceiling was reached and its number. */
+    public readonly collaboratorLimit: CollaboratorLimit | null = null,
+    /** The problem's `reason` member when it is a bare word (the planner agent's 502: `auth`, `rate_limit`...), or null. */
+    public readonly reason: string | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -223,7 +244,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -256,6 +277,8 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
       tripQuotaOf(failedEnvelope),
+      collaboratorLimitOf(failedEnvelope),
+      typeof failedEnvelope?.reason === 'string' && /^[a-z_]{1,40}$/.test(failedEnvelope.reason) ? failedEnvelope.reason : null,
     );
   }
 
@@ -383,6 +406,29 @@ export async function exportMyData(): Promise<Blob> {
  */
 export async function deleteMyAccount(confirm: string): Promise<{ state: 'deleted' | 'deleting' }> {
   return request<{ state: 'deleted' | 'deleting' }>('/users/me', { method: 'DELETE', body: { confirm }, auth: true });
+}
+
+/** One passkey as GET /users/me/passkeys answers it (backend/src/auth/keycloak-admin.ts, KeycloakPasskey). */
+export interface ApiPasskey {
+  id: string;
+  type: string;
+  userLabel: string | null;
+  createdDate: number | null;
+}
+
+/**
+ * The caller's passkeys read by the backend (GET /users/me/passkeys, IDP-03 v2), or null when this backend does not
+ * serve that list (404: PASSKEYS_FROM_BACKEND is off) and the page reads Keycloak's Account REST API instead. Any other
+ * failure throws, like the Keycloak read it replaces.
+ */
+export async function listMyPasskeys(): Promise<ApiPasskey[] | null> {
+  try {
+    const list = await request<ApiPasskey[]>('/users/me/passkeys', { auth: true });
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
 }
 
 /**
@@ -847,8 +893,8 @@ export async function getCityFeed(
 }
 
 // ---------------------------------------------------------------------------
-// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). No screen calls these yet: the review UI is
-// still to build (docs/design/agente-planner.md).
+// Planner agent (item 15, behind AI_AGENT_ENABLED on the server, off). The trip editor's review sheet calls these
+// (pages/trip-edit/agent/), and shows its entry point only when getAgentStatus answers (docs/design/agente-planner.md).
 // ---------------------------------------------------------------------------
 
 export type AgentProviderId = 'gemini' | 'openai' | 'openrouter';
@@ -881,6 +927,18 @@ export interface AgentRun {
   steps: number;
   final: string | null;
   calls: { name: string; kind: string; outcome: string }[];
+}
+
+/** What GET /agent/status answers while the server's agent is on. Off, the call rejects with ApiError 404. */
+export interface AgentStatus {
+  available: true;
+  providers: AgentProviderId[];
+  max_request_chars: number;
+}
+
+/** Whether the server runs the planner agent: resolves while it is on, rejects with ApiError 404 while it is off. */
+export async function getAgentStatus(signal?: AbortSignal): Promise<AgentStatus> {
+  return request('/agent/status', { auth: true, signal });
 }
 
 /**

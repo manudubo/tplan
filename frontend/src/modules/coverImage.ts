@@ -7,6 +7,9 @@
  * draws it at most 1280x720 and re-encodes it (WebP, else JPEG) at the highest quality that stays under the budget.
  */
 
+import { formatNumber } from '@/i18n';
+import { intlLocale } from '@/i18n/locale';
+
 /** Frame of a cover: 16:9, like the card and the banner it is shown in. */
 export const COVER_WIDTH = 1280;
 export const COVER_HEIGHT = 720;
@@ -104,11 +107,11 @@ export async function fitToBudget<B>(
   return null;
 }
 
-/** "84 KB", "1.2 MB": for the line under the preview. */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+/** "84 KB", "1.2 MB" ("1,2 MB" in Spanish): for the line under the preview. Numbers through Intl in the app's language. */
+export function formatBytes(bytes: number, tag: string = intlLocale()): string {
+  if (bytes < 1000) return `${formatNumber(bytes, undefined, tag)} B`;
+  if (bytes < 1_000_000) return `${formatNumber(Math.round(bytes / 1000), undefined, tag)} KB`;
+  return `${formatNumber(bytes / 1_000_000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }, tag)} MB`;
 }
 
 /** What the server tells the page when a cover write is refused (backend routes/cover.ts), as a problem to show in words. */

@@ -260,24 +260,24 @@ export function transitLegViews(
 ): TransitLegView[] {
   const index = new Map(destinations.map((d, i) => [String(d.id), i]));
   const out: TransitLegView[] = [];
-  for (const t of sortTransits(legs ?? [])) {
-    const fromIndex = index.get(String(t.from_destination_id));
-    const toIndex = index.get(String(t.to_destination_id));
+  for (const leg of sortTransits(legs ?? [])) {
+    const fromIndex = index.get(String(leg.from_destination_id));
+    const toIndex = index.get(String(leg.to_destination_id));
     if (fromIndex === undefined || toIndex === undefined) continue;
-    const mode: ApiTransitMode = isTransitMode(t.mode) ? t.mode : 'other';
-    const fromPlace = (t.from_place ?? '').trim();
-    const toPlace = (t.to_place ?? '').trim();
+    const mode: ApiTransitMode = isTransitMode(leg.mode) ? leg.mode : 'other';
+    const fromPlace = (leg.from_place ?? '').trim();
+    const toPlace = (leg.to_place ?? '').trim();
     out.push({
-      id: String(t.id),
+      id: String(leg.id),
       mode,
-      name: describeTransitName({ mode, carrier: t.carrier, number: t.number }),
-      route: `${destinations[fromIndex]!.city_name} to ${destinations[toIndex]!.city_name}`,
+      name: describeTransitName({ mode, carrier: leg.carrier, number: leg.number }),
+      route: t('transit.route', { from: destinations[fromIndex]!.city_name, to: destinations[toIndex]!.city_name }),
       fromIndex,
       toIndex,
-      places: fromPlace && toPlace ? `${fromPlace} to ${toPlace}` : fromPlace || toPlace,
-      when: describeTransitTimes(t),
-      reference: (t.reference_code ?? '').trim(),
-      notes: (t.notes ?? '').trim(),
+      places: fromPlace && toPlace ? t('transit.route', { from: fromPlace, to: toPlace }) : fromPlace || toPlace,
+      when: describeTransitTimes(leg),
+      reference: (leg.reference_code ?? '').trim(),
+      notes: (leg.notes ?? '').trim(),
     });
   }
   // Array.prototype.sort is stable: legs from one stop keep their own order.

@@ -135,6 +135,13 @@ describe('off by default (AI_AGENT_ENABLED unset)', () => {
     expect((await testPool().query('SELECT count(*)::int AS n FROM agent_runs')).rows[0].n).toBe(0);
   });
 
+  it('the status probe is the same 404 while off, so the editor shows no entry point', async () => {
+    const missing = await call('GET', '/api/no-such-route', { sub: 'owner' });
+    const off = await call('GET', '/api/agent/status', { sub: 'owner' });
+    expect(off.status).toBe(404);
+    expect(off.body).toEqual(missing.body);
+  });
+
   it('"false", "0" or anything else is off too', async () => {
     for (const v of ['false', '0', 'yes', '']) {
       const res = await call('GET', '/api/agent/runs/1', { sub: 'owner', env: testEnv({ AI_AGENT_ENABLED: v }) });
@@ -288,6 +295,53 @@ describe('POST /api/agent/trips/:tripId/runs', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     // Another person is not affected.
     expect((await runAs('editor', w)).status).toBe(201);
+  });
+});
+
+describe('daily run limit under parallel requests', () => {
+  it(`parallel runs one short of ${AGENT_DAILY_RUN_LIMIT} let exactly one through; the others get 429 before the model`, async () => {
+    const w = await world();
+    await testPool().query(
+      `INSERT INTO agent_runs (user_id, trip_id, provider, model, status, steps, request_chars, context_chars)
+       SELECT $1, $2, 'gemini', 'm', 'done', 1, 1, 1 FROM generate_series(1, ${AGENT_DAILY_RUN_LIMIT - 1})`,
+      [w.owner.id, w.trip.id],
+    );
+    // Every model call answers with a final text after a pause, so each run that gets through makes exactly one call
+    // and is still running while the other requests count the day's runs (the window the reservation closes).
+    const fetchMock = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      return gemini([{ text: 'Nada que cambiar.' }]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const results = await Promise.all(Array.from({ length: 6 }, () => runAs('owner', w)));
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 429, 429, 429, 429, 429]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const { rows } = await testPool().query('SELECT status, count(*)::int AS n FROM agent_runs WHERE user_id = $1 GROUP BY status', [w.owner.id]);
+    expect(rows).toEqual([{ status: 'done', n: AGENT_DAILY_RUN_LIMIT }]);
+  });
+
+  it('the row reserved before the run is rewritten with its outcome (one row per run)', async () => {
+    const w = await world();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('boom'); }));
+    // A network failure is a finished run (provider_error / network): the reserved row is rewritten with it.
+    const res = await runAs('owner', w);
+    expect(res.status).toBe(502);
+    const { rows } = await testPool().query('SELECT status, error_kind FROM agent_runs WHERE user_id = $1', [w.owner.id]);
+    expect(rows).toEqual([{ status: 'provider_error', error_kind: 'network' }]);
+  });
+});
+
+describe('GET /api/agent/status', () => {
+  it('on: 200 with the providers and the request limit, for a signed-in person; 401 without a token; calls nothing', async () => {
+    await person('owner');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await call('GET', '/api/agent/status', { sub: 'owner', env: ON });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { available: true, providers: ['gemini', 'openai', 'openrouter'], max_request_chars: 1_500 } });
+    expect((await call('GET', '/api/agent/status', { env: ON })).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

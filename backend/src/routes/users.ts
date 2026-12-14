@@ -11,6 +11,7 @@ import { accountDeletingResponse, isTokenRevoked, provisionUser, tokenRevokedRes
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { deleteAccount, deletionAvailable, hasRecentSignIn } from '../account/deletion';
+import { hasStepUpAcr, stepUpAcrRequired, stepUpChallenge } from '../account/stepup';
 import { buildAccountExport, MAX_EXPORT_BYTES } from '../account/export';
 import { expireLoginHintCookies } from '../account/login-hint-cookie';
 import { acquireCredentialLease, releaseCredentialLease } from '../db/queries/credential-lease';
@@ -18,6 +19,8 @@ import {
   deleteKeycloakCredential,
   KeycloakAdminError,
   listKeycloakCredentials,
+  listKeycloakPasskeys,
+  type KeycloakPasskey,
   PASSKEY_CREDENTIAL_TYPE,
   recoveryClientConfig,
 } from '../auth/keycloak-admin';
@@ -50,7 +53,9 @@ usersRoute.use('*', authMiddleware, dbMiddleware);
 // `email_verified` and to finish sign-up); everything else here is gated.
 usersRoute.use('/me/trips', requireVerifiedEmail);
 // Removing a passkey is a security action on a verified address (an unverified, possibly squatted, account has recovery).
-usersRoute.use('/me/passkeys/*', requireVerifiedEmail);
+// Only the removal: `/me/passkeys/*` would also match the list, GET /me/passkeys, which stays open like the Account REST
+// read it replaces (IDP-03 v2).
+usersRoute.use('/me/passkeys/:credentialId', requireVerifiedEmail);
 
 /**
  * An account is "new" for its first week. The app user row is provisioned on
@@ -168,6 +173,8 @@ usersRoute.get('/me/export', rateLimit(POLICIES.accountExportPerIp, POLICIES.acc
  * The target is always the token's own subject: there is no id in the request and no admin variant.
  *
  *   body { confirm }  the account's e-mail, typed (a guard against a mis-click)
+ *   403 step_up_required  only with STEPUP_REQUIRE_ACR on: the token's `acr` is below 2 (passkey). Extensions
+ *                         `acr_values` and `max_age` say what the sign-in must ask for (account/stepup.ts).
  *   403 reauth_required   the token has no `auth_time` or the last interactive sign-in is older than
  *                         REAUTH_MAX_AGE_S: the page sends the person through prompt=login and retries.
  *                         Not 401 on purpose: the SPA treats every 401 as a dead session (revalidate, then
@@ -198,6 +205,11 @@ usersRoute.delete(
     if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
     if (!user.deletion_state) {
+      // Step-up first: one sign-in with acr_values also renews auth_time, so the page needs one round trip, not two.
+      if (stepUpAcrRequired(c.env) && !hasStepUpAcr(token.acr)) {
+        log.warn('account_deletion.step_up_required', { request_id: c.get('requestId'), has_acr: token.acr !== undefined });
+        return problem(c, 403, 'step_up_required', { extensions: stepUpChallenge() });
+      }
       const authTime = token.auth_time;
       if (!hasRecentSignIn(authTime)) {
         log.warn('account_deletion.reauth_required', { request_id: c.get('requestId'), has_auth_time: typeof authTime === 'number' });
@@ -217,6 +229,52 @@ usersRoute.delete(
     return c.json(response, state === 'deleted' ? 200 : 202);
   },
 );
+
+/**
+ * IDP-03 v2: is GET /me/passkeys served? "true" or "1" in PASSKEYS_FROM_BACKEND; anything else (the default) is off.
+ */
+export function passkeysFromBackend(env: { PASSKEYS_FROM_BACKEND?: string | undefined } | undefined): boolean {
+  const v = env?.PASSKEYS_FROM_BACKEND?.trim().toLowerCase();
+  return v === 'true' || v === '1';
+}
+
+/**
+ * GET /api/users/me/passkeys  (IDP-03 v2, docs/security/api-audience-and-scopes.md)
+ *
+ * The caller's passkeys, read by the service account from Keycloak's admin API, so the SPA can list them without
+ * manage-account in its own token. Only id, type, label and registration time (ms) leave the server; never the public
+ * key, the credential data or anything of another credential type.
+ *
+ *   404 not_found         PASSKEYS_FROM_BACKEND is off (the same 404 as an unknown route): the SPA reads the Account
+ *                         REST API as before. Turn it on before the v2 account roles of the SPA token.
+ *   503 try_again_later   this server cannot reach Keycloak (not configured, down): the SPA shows its list error
+ *   200 [{ id, type, userLabel, createdDate }]
+ *
+ * Open to accounts whose address is not verified yet, like the profile page that shows the list.
+ */
+usersRoute.get('/me/passkeys', rateLimit(POLICIES.passkeyListPerIp, POLICIES.passkeyListPerUser), async (c) => {
+  if (!passkeysFromBackend(c.env)) return problem(c, 404, 'not_found', { error: 'Not found' });
+  c.header('Cache-Control', 'no-store');
+  if (!recoveryClientConfig(c.env)) {
+    log.error('passkey_list.not_configured', { request_id: c.get('requestId') });
+    return problem(c, 503, 'try_again_later');
+  }
+  const token = c.get('user');
+  const { user } = await provisionUser(c);
+  if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+  if (user.deletion_state) return accountDeletingResponse(c);
+  try {
+    const passkeys = await listKeycloakPasskeys(c.env, token.sub);
+    const response: ApiResponse<KeycloakPasskey[]> = { success: true, data: passkeys };
+    return c.json(response);
+  } catch (err) {
+    if (err instanceof KeycloakAdminError) {
+      log.warn('passkey_list.failed', { request_id: c.get('requestId'), kind: err.kind });
+      return problem(c, 503, 'try_again_later');
+    }
+    throw err;
+  }
+});
 
 const CREDENTIAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

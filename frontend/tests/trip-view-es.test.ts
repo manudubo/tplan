@@ -14,7 +14,7 @@ import { apiDayToDay, apiDestinationToCityData } from '@/modules/tripAdapter';
 import { describeOffline } from '@/modules/offlineBanner';
 import { offlineBannerText } from '@/modules/tripCache';
 import { ROLE_HELP, ROLE_LABEL, readOnlyReason } from '@/modules/collaboration';
-import { describeTransitName, describeTransitTimes, TRANSIT_MODES } from '@/modules/transits';
+import { describeTransitName, describeTransitTimes, TRANSIT_MODES, transitLegViews } from '@/modules/transits';
 import { buildTransitItem } from '@/modules/transitView';
 import { describePeriod, renderWeatherView, type WeatherView } from '@/modules/tripWeather';
 import { getWeatherCondition } from '@/modules/weatherIcons';
@@ -162,6 +162,15 @@ describe('trip page pieces, Spanish and English', () => {
       }, 1);
       expect(text(li.querySelector('.transit-route'))).toBe('Llegada: Tokio a Kioto');
       expect(text(li.querySelector('.transit-ref'))).toBe('Código de reserva AB12');
+    });
+
+    it('transport legs: the route and the places say "a", never a fixed English "to" (FM2-13)', () => {
+      const [leg] = transitLegViews(
+        [{ id: 9, from_destination_id: 1, to_destination_id: 2, mode: 'train', from_place: 'Tokio Est.', to_place: 'Kioto Est.' } as never],
+        [{ id: 1, city_name: 'Tokio' }, { id: 2, city_name: 'Kioto' }],
+      );
+      expect(leg!.route).toBe('Tokio a Kioto');
+      expect(leg!.places).toBe('Tokio Est. a Kioto Est.');
     });
 
     it('weather: periods, headline, conditions, states', () => {

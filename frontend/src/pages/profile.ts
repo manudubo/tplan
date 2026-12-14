@@ -26,9 +26,12 @@ import { confirmSignOut } from '@/auth/signOutGuard';
 import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
+import { readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
+import { stepUpLoginOptions } from '@/modules/stepUpFlag';
+import { isPasskeySignalEnabled } from '@/modules/passkeySignalFlag';
 import {
   accountDeletedUrl,
   isFreshSignIn,
@@ -83,7 +86,7 @@ function showStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Passkeys (via Keycloak account REST API v1)
+// Passkeys (the backend when it serves the list, else Keycloak's account REST API v1)
 // ---------------------------------------------------------------------------
 
 // KC 26 Account API returns credential types with nested userCredentialMetadatas
@@ -92,8 +95,16 @@ interface CredentialTypeResponse {
   userCredentialMetadatas: Array<{ credential: PasskeyCredential }>;
 }
 
-/** The passkeys Keycloak holds for this account right now (throws on any failure). */
-async function fetchPasskeys(): Promise<PasskeyCredential[]> {
+/**
+ * The passkeys of this account right now (throws on any failure): from the backend when it serves the list (IDP-03 v2,
+ * PASSKEYS_FROM_BACKEND), else from Keycloak's Account REST API.
+ */
+function fetchPasskeys(): Promise<PasskeyCredential[]> {
+  return readAccountPasskeys(fetchPasskeysFromKeycloak);
+}
+
+/** The passkeys Keycloak's Account REST API lists for this account (throws on any failure). */
+async function fetchPasskeysFromKeycloak(): Promise<PasskeyCredential[]> {
   const token = keycloak.token;
   const res = await fetch(
     `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/account/credentials?type=webauthn-passwordless`,
@@ -120,6 +131,15 @@ function showLastingStatus(id: string, message: string): void {
   el.removeAttribute('hidden');
 }
 
+/** Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (never awaited, never shown). */
+function signalPasskeyDetails(count: number): void {
+  const info = getUserInfo();
+  if (!info) return;
+  void import('@/modules/passkeySignal')
+    .then((m) => m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL))
+    .catch(() => {});
+}
+
 async function loadPasskeys(): Promise<void> {
   const list = document.getElementById('passkey-list');
   if (!list) return;
@@ -127,6 +147,7 @@ async function loadPasskeys(): Promise<void> {
   try {
     const credentials = await fetchPasskeys();
     listedPasskeyIds = credentials.map((c) => c.id);
+    if (isPasskeySignalEnabled() && credentials.length > 0) signalPasskeyDetails(credentials.length);
 
     // SEC-09: labels are user-controlled — rendered via textContent only.
     renderPasskeyList(list, credentials, (id) => { void openDeleteConfirm(id); });
@@ -191,7 +212,7 @@ function changePassword(): void {
 /** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
 function startDeleteReauth(): Promise<void> {
   rememberDeleteReauth();
-  return reauthenticate(appPageUrl('profile.html'));
+  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions());
 }
 
 // The dialogs load on first use: most visits to the profile never open them (bundle budget).

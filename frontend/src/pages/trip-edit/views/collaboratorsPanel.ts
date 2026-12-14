@@ -9,7 +9,7 @@
 
 import '@/i18n/areas/collab';
 import { formatDateTime, t as tr } from '@/i18n';
-import type { ApiCollaborator, ApiTransfer } from '@/api/client';
+import type { ApiCollaborator, ApiTransfer, CollaboratorLimit } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';
 import { OFFER_DAYS, openTransferDialog } from '@/pages/transferDialog';
 import { announce, h } from '../ui/h';
@@ -21,8 +21,15 @@ const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 /** What the person is told after "Send invitation". Identical for every address. */
 export const inviteSentText = (): string => tr('editor.collab.inviteSent');
 
-export function inviteErrorText(status: number | undefined, code?: string): string {
+/**
+ * What the owner is told when an invitation or a Resend fails. A 409 says which ceiling was reached when the server
+ * names it (`limit`, with `maximum`): this trip's people, or the owner's pending invitations across all trips.
+ */
+export function inviteErrorText(status: number | undefined, code?: string, limit?: CollaboratorLimit | null): string {
   if (status === 422 && code === 'invite_self') return tr('editor.collab.errSelf');
+  if (status === 409 && limit?.maximum) {
+    return tr(limit.limit === 'pending_invitations' ? 'editor.collab.err409Owner' : 'editor.collab.err409Trip', { max: limit.maximum });
+  }
   if (status === 409) return tr('editor.collab.err409');
   if (status === 422) return tr('editor.collab.err422');
   if (status === 429) return tr('editor.collab.err429');
@@ -44,6 +51,10 @@ function statusOf(err: unknown): number | undefined {
 
 function codeOf(err: unknown): string | undefined {
   return (err as { code?: string } | null)?.code;
+}
+
+function limitOf(err: unknown): CollaboratorLimit | null {
+  return (err as { collaboratorLimit?: CollaboratorLimit | null } | null)?.collaboratorLimit ?? null;
 }
 
 export interface MountedPanel {
@@ -154,7 +165,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       resend.disabled = true;
       api.resend(tripId, c.id)
         .then(() => { say(tr('editor.collab.resent', { who })); void load(); })
-        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err), codeOf(err))); });
+        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err), codeOf(err), limitOf(err))); });
     });
 
     // Ownership: only to somebody who already accepted. The row of the person an offer is open for says so in words.
@@ -236,7 +247,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
       .then(() => { email.value = ''; say(inviteSentText()); void load(); })
-      .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err))); })
+      .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err), limitOf(err))); })
       .finally(() => { send.disabled = false; });
   });
 

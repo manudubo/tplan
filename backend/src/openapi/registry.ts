@@ -162,7 +162,8 @@ export const ROUTES: readonly RouteDoc[] = [
     anyEmail: true,
     body: AccountDeleteSchema,
     ok: [json('Everything finished.'), json('Accepted; the sweeper finishes it.', 202)],
-    problems: { 403: ['reauth_required'], 422: ['confirmation_mismatch'], 503: ['try_again_later'] },
+    // step_up_required only with STEPUP_REQUIRE_ACR on (account/stepup.ts); off by default.
+    problems: { 403: ['reauth_required', 'step_up_required'], 422: ['confirmation_mismatch'], 503: ['try_again_later'] },
   },
   {
     method: 'get',
@@ -174,6 +175,14 @@ export const ROUTES: readonly RouteDoc[] = [
     problems: { 413: ['export_too_large'] },
   },
   { method: 'get', path: '/api/users/me/trips', summary: 'The trips the user owns.', tag: ACCOUNT },
+  {
+    method: 'get',
+    path: '/api/users/me/passkeys',
+    summary: 'The passkeys of the account: id, type, label and registration time. 404 while PASSKEYS_FROM_BACKEND is off.',
+    tag: ACCOUNT,
+    anyEmail: true,
+    problems: { 404: ['not_found'], 503: ['try_again_later'] },
+  },
   {
     method: 'delete',
     path: '/api/users/me/passkeys/{credentialId}',
@@ -548,6 +557,13 @@ export const ROUTES: readonly RouteDoc[] = [
   },
 
   // Planner agent (item 15, docs/design/agente-planner.md), off by default
+  {
+    method: 'get',
+    path: '/api/agent/status',
+    summary: 'Whether the planner agent is on, its providers and the longest request. The editor shows its entry point only on this 200.',
+    tag: AGENT,
+    description: AGENT_OFF,
+  },
   {
     method: 'post',
     path: '/api/agent/trips/{tripId}/runs',

@@ -162,6 +162,9 @@ Then run:
 DATABASE_URL=postgres://... npm run db:seed
 ```
 
+The notes of the places are in English (the app default); `SEED_LOCALE=es` writes them in Spanish (`seed-notes.ts`).
+The seed is skipped once the demo user has a trip, so the language is chosen at the first run.
+
 ---
 
 ## 4. Drizzle Studio

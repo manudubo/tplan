@@ -3,7 +3,7 @@
  * Pure: the DOM side only renders what these return.
  */
 
-import { plural, t } from '@/i18n';
+import { dateLocale, plural, t } from '@/i18n';
 import type { QueueSnapshot } from './saveQueue';
 
 export type StatusState = 'idle' | 'saved' | 'saving' | 'error' | 'offline';
@@ -17,7 +17,8 @@ export interface StatusView {
 
 function whenText(at: number | null): string {
   if (at === null) return t('editor.status.neverSaved');
-  const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  // FP-37: the app's language, never the browser's ("Guardado a las 9:41 PM" in a Spanish page).
+  const time = new Date(at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
   return t('editor.status.lastSaved', { time });
 }
 
@@ -42,6 +43,17 @@ function storageNote(s: QueueSnapshot): string {
   if (s.storage === 'full') return t('editor.outbox.storageFull');
   if (s.storage === 'unavailable') return t('editor.outbox.storageOff');
   return '';
+}
+
+/**
+ * FP-01: the sentence for an outbox that could not be read at opening (no storage, a read error) or that held unreadable
+ * changes; '' when it read fine. Shown once: as a toast, or inside the offline or error banner when one is up (UX-14).
+ */
+export function deviceLoadNote(s: Pick<QueueSnapshot, 'deviceLoad'>): string {
+  const d = s.deviceLoad;
+  if (!d) return '';
+  if (d.failed) return t('editor.outbox.loadFailed');
+  return d.unreadable > 0 ? plural('editor.outbox.unreadable', d.unreadable) : '';
 }
 
 /** FP-01: how many changes wait, when it is more than the one the banner speaks of. */
@@ -76,7 +88,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
     return {
       kind: 'error',
       title: verify ? t('editor.banner.verify') : t('editor.banner.notSaved'),
-      detail: join(s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message, waitingNote(s), storageNote(s)),
+      detail: join(s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message, waitingNote(s), storageNote(s), deviceLoadNote(s)),
       retry: !auth,
       reload: false,
       session: auth,
@@ -87,7 +99,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
       kind: 'offline',
       title: t('editor.banner.offlineTitle'),
       // FP-01: the truth about where the waiting changes are: on the device (they survive the tab) or only on this page.
-      detail: allStored(s) ? plural('editor.outbox.offlineStored', s.pending) : storageNote(s) || t('editor.banner.offlineDetail'),
+      detail: join(allStored(s) ? plural('editor.outbox.offlineStored', s.pending) : storageNote(s) || t('editor.banner.offlineDetail'), deviceLoadNote(s)),
       retry: false,
       reload: false,
       session: false,

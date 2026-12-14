@@ -72,6 +72,9 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
   // the deletion's own gate, not the verified-address one.
   'GET /api/users/me/export',
   'DELETE /api/users/me',
+  // IDP-03 v2: the caller's own passkeys, read only. It replaces a read of Keycloak's Account REST API that every signed-in
+  // account can make, and the profile page shows the list to every account (removing one stays gated).
+  'GET /api/users/me/passkeys',
 ]);
 /** Not authenticated routes: the gate does not apply. */
 const NOT_AUTHENTICATED = (path: string) =>

@@ -82,6 +82,7 @@ export const en = {
   'accountDelete.confirm.submit': 'Delete my account permanently',
   'accountDelete.confirm.signInAgain': 'Sign in again',
   'accountDelete.failure.reauth': 'Your sign-in is too old to delete an account. Nothing was deleted. Sign in again to continue.',
+  'accountDelete.failure.stepup': 'Deleting an account needs a sign-in with your passkey. Nothing was deleted. Sign in again with your passkey to continue.',
   'accountDelete.failure.mismatch': 'That is not the address of this account. Nothing was deleted.',
   'accountDelete.failure.rate': 'Too many attempts. Nothing was deleted. Wait an hour and try again.',
   'accountDelete.failure.unavailable':

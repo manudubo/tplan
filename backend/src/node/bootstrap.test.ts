@@ -66,6 +66,9 @@ const SELFHOST: RawEnv = {
   ACCOUNT_SWEEP_INTERVAL_MIN: '15',
   OTP_TOKEN_HEADER: '1',
   API_STATUS_V2: 'false',
+  PASSKEYS_FROM_BACKEND: 'false',
+  AI_AGENT_ENABLED: 'false',
+  STEPUP_REQUIRE_ACR: 'false',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',
@@ -88,6 +91,16 @@ afterEach(() => {
 });
 
 describe('prepareServer', () => {
+  it('the contract names every variable of the app (Env): one left out cannot be set on the self-hosted server', () => {
+    // AI_AGENT_ENABLED was missing (item 1 of round 3): the compose file could not pass it, so the agent could not be
+    // turned on in production. Read from the Env interface's source, as the compose block below is.
+    const source = readFileSync(resolve(__dirname, '../types/index.ts'), 'utf8');
+    const body = source.slice(source.indexOf('export interface Env {'));
+    const envKeys = [...body.slice(0, body.indexOf('\n}')).matchAll(/^  ([A-Z][A-Z0-9_]*)\??:/gm)].map((m) => m[1]!);
+    expect(envKeys).toContain('DATABASE_URL');
+    expect(envKeys.filter((k) => !(SERVER_ENV_CONTRACT as readonly string[]).includes(k))).toEqual([]);
+  });
+
   it('the fixture sets every name of the contract (so the checks below cover all of them)', () => {
     expect(Object.keys(SELFHOST).sort()).toEqual([...SERVER_ENV_CONTRACT].sort());
   });

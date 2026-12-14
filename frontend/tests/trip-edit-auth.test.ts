@@ -49,6 +49,10 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/api/client', () => api);
 
+// FP-01: the changes this device keeps for a trip (IndexedDB in the browser; a number here).
+const kept = vi.hoisted(() => ({ count: vi.fn(async (_account: string, _trip: string) => 0) }));
+vi.mock('@/pages/trip-edit/outbox', async (orig) => ({ ...(await orig<object>()), keptChangeCount: kept.count }));
+
 const BODY = (() => {
   const html = readFileSync(resolve(__dirname, '..', 'trip-edit.html'), 'utf8');
   return html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
@@ -78,6 +82,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   redirects = [];
   api.getTrip.mockReset().mockResolvedValue({ id: 7, name: 'Trip', destinations: [] });
+  kept.count.mockReset().mockResolvedValue(0);
   sections.mountEditor.mockReset();
   document.body.innerHTML = BODY;
   document.body.className = '';
@@ -197,5 +202,33 @@ describe('trip-edit auth handling (S1)', () => {
     expect(sections.mountEditor).toHaveBeenCalledWith({ trip: expect.objectContaining({ id: 7 }) });
     expect(document.body.classList.contains('ready')).toBe(true);
     expect(redirects).toEqual([]);
+  });
+
+  it('offline, the trip cannot load but this device keeps 2 changes for it: one toast says they are safe, then My trips', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    // The connection dropped after sign-in: the fetch fails as a network failure (a TypeError).
+    api.getTrip.mockRejectedValue(new TypeError('Failed to fetch'));
+    kept.count.mockResolvedValue(2);
+    await loadPage();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kept.count).toHaveBeenCalledWith('user-1', '7');
+    const msgs = Array.from(document.querySelectorAll('#toast-container .toast-msg')).map((n) => n.textContent);
+    expect(msgs).toEqual(['You are offline and the trip could not open. 2 changes stay saved on this device and go out the next time you open the trip with a connection.']);
+    // A longer sentence gets the time to be read before the page moves on.
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(redirects).toEqual([]);
+    await vi.advanceTimersByTimeAsync(4600);
+    expect(redirects).toHaveLength(1);
+  });
+
+  it('a load error with nothing kept (or online) keeps the short toast and the quick return', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    api.getTrip.mockRejectedValue(Object.assign(new Error('500'), { status: 500 }));
+    await loadPage();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kept.count).not.toHaveBeenCalled();
+    expect(document.querySelector('#toast-container .toast-msg')!.textContent).toBe('Could not load trip — returning to dashboard');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(redirects).toHaveLength(1);
   });
 });

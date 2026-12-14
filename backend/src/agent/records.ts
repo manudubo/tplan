@@ -2,6 +2,7 @@
 // for how long is decided here, in one place (docs/design/agente-planner.md, "Auditoria y retencion").
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../db';
+import { detectAtomicity } from '../db/queries/import';
 import { agentProposals, agentRuns, type AgentProposalStatus } from '../db/schema';
 import type { AgentRunResult } from './loop';
 import type { AgentProviderId, ProviderUsage } from './providers';
@@ -13,6 +14,12 @@ export const AGENT_RECORD_RETENTION_DAYS = 30;
 export const AGENT_PROPOSAL_TTL_HOURS = 24;
 /** Most runs one person may start in 24 hours, counted from the audit table (the per-instance rate limit is the other bound). */
 export const AGENT_DAILY_RUN_LIMIT = 50;
+/**
+ * First key of the per-user pg_advisory_xact_lock(namespace, user_id) taken before the daily runs are counted. 7001 is
+ * the OTP issue lock (otp.ts), 7002 the trip date lock (migration 0008), 7003 the owner's invitation lock
+ * (collaborators.ts).
+ */
+export const AGENT_RUN_LOCK_NAMESPACE = 7004;
 /** Rows one prune deletes per table, so a cleanup never holds a long lock. */
 export const PRUNE_BATCH = 500;
 
@@ -84,32 +91,68 @@ export function auditCalls(result: AgentRunResult): unknown[] {
 const clamp = (n: number, max: number) => Math.max(0, Math.min(Math.round(n), max));
 const INT_MAX = 2_147_483_647;
 
-export async function insertRun(db: Db, input: RunRecordInput): Promise<number> {
+/** The columns of a finished run's audit row. */
+function finishedValues(input: RunRecordInput) {
   const { result, usage } = input;
-  const [row] = await asPgDatabase(db)
-    .insert(agentRuns)
-    .values({
-      user_id: input.userId,
-      trip_id: input.tripId,
-      provider: input.provider,
-      model: input.model,
-      status: result.status,
-      error_kind: result.error,
-      steps: clamp(result.steps, 32_767),
-      request_chars: clamp(input.requestChars, INT_MAX),
-      context_chars: clamp(result.contextChars, INT_MAX),
-      model_requests: clamp(usage?.requests ?? 0, 32_767),
-      input_tokens: clamp(usage?.inputTokens ?? 0, INT_MAX),
-      output_tokens: clamp(usage?.outputTokens ?? 0, INT_MAX),
-      sent_chars: clamp(usage?.requestChars ?? 0, INT_MAX),
-      received_chars: clamp(usage?.responseChars ?? 0, INT_MAX),
-      tool_calls: auditCalls(result),
-      op_count: clamp(result.proposal?.ops.length ?? 0, 32_767),
-      proposal_id: input.proposalId,
-    })
-    .returning({ id: agentRuns.id });
-  if (!row) throw new Error('insertRun: insert returned no rows');
-  return row.id;
+  return {
+    status: result.status,
+    error_kind: result.error,
+    steps: clamp(result.steps, 32_767),
+    request_chars: clamp(input.requestChars, INT_MAX),
+    context_chars: clamp(result.contextChars, INT_MAX),
+    model_requests: clamp(usage?.requests ?? 0, 32_767),
+    input_tokens: clamp(usage?.inputTokens ?? 0, INT_MAX),
+    output_tokens: clamp(usage?.outputTokens ?? 0, INT_MAX),
+    sent_chars: clamp(usage?.requestChars ?? 0, INT_MAX),
+    received_chars: clamp(usage?.responseChars ?? 0, INT_MAX),
+    tool_calls: auditCalls(result),
+    op_count: clamp(result.proposal?.ops.length ?? 0, 32_767),
+    proposal_id: input.proposalId,
+  };
+}
+
+export type RunReservation = Pick<RunRecordInput, 'userId' | 'tripId' | 'provider' | 'model' | 'requestChars'>;
+
+/**
+ * Takes one of the person's daily runs before the model is called: under a per-user advisory lock, counts the runs of
+ * the last 24 hours and, below AGENT_DAILY_RUN_LIMIT, writes the run's audit row at once. Answers its id, or null at
+ * the limit. Counting and inserting under one lock is what keeps parallel requests from all passing the count; the
+ * lock is held only for these two statements, never for the run itself (a run can take a minute and would hold a
+ * pool connection). On the Neon HTTP driver (no interactive transactions) the lock is released by its own statement:
+ * the documented window of that driver, as for the invitation ceiling.
+ *
+ * Until finishRun writes the outcome the row reads as `provider_error` / `timeout`: the status set of 0038 has no
+ * "running", and a run whose process died before it reported back is, for the audit and for the limit, one whose
+ * provider never answered in time. It keeps counting toward the limit either way.
+ */
+export async function reserveRun(db: Db, input: RunReservation): Promise<number | null> {
+  const reserve = async (h: Db): Promise<number | null> => {
+    await h.execute(sql`SELECT pg_advisory_xact_lock(${AGENT_RUN_LOCK_NAMESPACE}::int, ${input.userId}::int)`);
+    if ((await runsInLastDay(h, input.userId)) >= AGENT_DAILY_RUN_LIMIT) return null;
+    const [row] = await asPgDatabase(h)
+      .insert(agentRuns)
+      .values({
+        user_id: input.userId,
+        trip_id: input.tripId,
+        provider: input.provider,
+        model: input.model,
+        status: 'provider_error',
+        error_kind: 'timeout',
+        steps: 0,
+        request_chars: clamp(input.requestChars, INT_MAX),
+        context_chars: 0,
+      })
+      .returning({ id: agentRuns.id });
+    if (!row) throw new Error('reserveRun: insert returned no rows');
+    return row.id;
+  };
+  if (detectAtomicity(db) === 'transaction') return asPgDatabase(db).transaction((tx) => reserve(tx as unknown as Db));
+  return reserve(db);
+}
+
+/** Writes the outcome of a run reserved with reserveRun. */
+export async function finishRun(db: Db, runId: number, input: RunRecordInput): Promise<void> {
+  await asPgDatabase(db).update(agentRuns).set(finishedValues(input)).where(eq(agentRuns.id, runId));
 }
 
 /** Runs the person started in the last 24 hours. */

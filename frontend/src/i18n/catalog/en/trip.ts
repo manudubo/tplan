@@ -126,6 +126,8 @@ export const en = {
   'todayNow.diffMin': '{m} min',
   'transit.arriving': 'Arriving: ',
   'transit.leaving': 'Leaving: ',
+  // FM2-13: a leg's stops and its places, in the page's language (was a fixed English "to").
+  'transit.route': '{from} to {to}',
   'transit.reference': 'Booking reference {code}',
 
   // Weather card (modules/tripWeather.ts)

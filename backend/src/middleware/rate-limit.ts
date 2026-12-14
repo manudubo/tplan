@@ -255,6 +255,10 @@ export const POLICIES = {
   // Deleting a passkey through the backend (ID-D05): a rare, security-relevant action that needs a fresh sign-in.
   passkeyDeletePerIp: { name: 'passkey-delete-ip', limit: 20, windowMs: HOUR, key: byIp },
   passkeyDeletePerUser: { name: 'passkey-delete-user', limit: 10, windowMs: HOUR, key: byUser },
+  // Listing the passkeys through the backend (IDP-03 v2, PASSKEYS_FROM_BACKEND): one read per profile visit, each a call of
+  // the service account to Keycloak's admin API, so bounded like a page view rather than a security action.
+  passkeyListPerIp: { name: 'passkey-list-ip', limit: 300, windowMs: HOUR, key: byIp },
+  passkeyListPerUser: { name: 'passkey-list-user', limit: 120, windowMs: HOUR, key: byUser },
   accountExportPerIp: { name: 'account-export-ip', limit: 20, windowMs: HOUR, key: byIp },
   accountExportPerUser: { name: 'account-export-user', limit: 5, windowMs: HOUR, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },

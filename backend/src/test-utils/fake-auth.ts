@@ -12,6 +12,7 @@ import { problem } from '../http/problem';
  * `x-test-iat` sets the issued-at claim in seconds (default 0, which a security epoch refuses).
  * `x-test-auth-age` sets `auth_time` to that many seconds ago (default: no claim);
  * `x-test-auth-time` sets it verbatim ("abc" gives a non-numeric claim).
+ * `x-test-acr` sets the `acr` claim verbatim (default: no claim).
  */
 export async function authMiddleware(
   c: Context<{ Bindings: Env; Variables: ContextVariables }>,
@@ -44,6 +45,8 @@ export async function authMiddleware(
   if (age !== undefined) user.auth_time = Math.floor(Date.now() / 1000) - Number(age);
   const authTime = c.req.header('x-test-auth-time');
   if (authTime !== undefined) (user as unknown as Record<string, unknown>).auth_time = Number.isNaN(Number(authTime)) ? authTime : Number(authTime);
+  const acr = c.req.header('x-test-acr');
+  if (acr !== undefined) user.acr = acr;
   c.set('user', user);
   await next();
 }

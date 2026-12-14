@@ -130,3 +130,18 @@ describe('getLatestUnexpiredOtp', () => {
     expect(await getLatestUnexpiredOtp(testDb(), a.id)).toBeUndefined();
   });
 });
+
+describe('deleteStaleOtps also drops ended AU-02 failure windows', () => {
+  it('a window older than 24 hours goes (it counts as 0 anyway); a live one stays, per-network rows included', async () => {
+    await testPool().query(
+      `INSERT INTO otp_failures (subject, purpose, window_started_at, failures) VALUES
+         ('u:1', 'recovery', now() - interval '25 hours', 10),
+         ('u:1|r:old-net', 'recovery', now() - interval '25 hours', 10),
+         ('u:1|r:live-net', 'recovery', now() - interval '23 hours', 4),
+         ('u:2', 'login', now(), 1)`,
+    );
+    await deleteStaleOtps(testDb(), now);
+    const { rows } = await testPool().query('SELECT subject FROM otp_failures ORDER BY subject');
+    expect(rows.map((r) => r.subject)).toEqual(['u:1|r:live-net', 'u:2']);
+  });
+});

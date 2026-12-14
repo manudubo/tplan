@@ -1,5 +1,6 @@
 // The planner agent's API (item 15 of the 2026-12-12 audit follow-up), off unless AI_AGENT_ENABLED is "true" or "1".
 //
+//   GET  /api/agent/status                       200 while on: lets the editor show its entry point (off: the 404 below)
 //   POST /api/agent/trips/:tripId/runs           run the agent on a trip the caller can read, with their own model key
 //   GET  /api/agent/runs/:runId                  one of the caller's runs and its proposal
 //   POST /api/agent/proposals/:proposalId/accept apply one of the caller's proposals, if they can still edit the trip
@@ -11,18 +12,17 @@ import { Hono, type Context } from 'hono';
 import { AI_KEY_HEADER, agentEnabled } from '../agent/flag';
 import { applyChangeSet, ProposalQuotaError, StaleProposalError, type AppliedOp } from '../agent/accept';
 import { AgentRunRequestSchema } from '../agent/http-schemas';
-import { runPlannerAgent } from '../agent/loop';
-import { API_KEY, createProvider, DEFAULT_MODELS, modelHoldsKey } from '../agent/providers';
+import { MAX_REQUEST_CHARS, runPlannerAgent } from '../agent/loop';
+import { AGENT_PROVIDER_IDS, API_KEY, createProvider, DEFAULT_MODELS, modelHoldsKey } from '../agent/providers';
 import {
-  AGENT_DAILY_RUN_LIMIT,
   claimProposal,
+  finishRun,
   getProposalForUser,
   getRunForUser,
   insertProposal,
-  insertRun,
   markProposalStale,
   pruneAgentRecords,
-  runsInLastDay,
+  reserveRun,
   type StoredProposal,
 } from '../agent/records';
 import { dbTripReader } from '../agent/trip-view';
@@ -88,6 +88,14 @@ function proposalView(p: StoredProposal) {
 }
 
 /**
+ * GET /api/agent/status: the agent is on for this server. The trip editor asks once per tab and shows its entry point
+ * only on this 200; off, it gets the plain 404 of the first middleware, like every path here. Calls no provider.
+ */
+agentRoute.get('/status', (c) =>
+  c.json({ success: true, data: { available: true, providers: [...AGENT_PROVIDER_IDS], max_request_chars: MAX_REQUEST_CHARS } }),
+);
+
+/**
  * POST /api/agent/trips/:tripId/runs  { provider, model?, request }  with X-AI-Key.
  * Runs the agent (read and propose tools only), keeps the proposal for the caller and writes the audit row.
  */
@@ -114,7 +122,10 @@ agentRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'read');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
-    if ((await runsInLastDay(db, userId)) >= AGENT_DAILY_RUN_LIMIT) {
+    // The count and the audit row are one reserved step (records.ts reserveRun), so parallel requests cannot all pass
+    // the count before any of them is recorded.
+    const runId = await reserveRun(db, { userId, tripId, provider: body.provider, model, requestChars: body.request.length });
+    if (runId === null) {
       return problem(c, 429, 'agent_daily_limit', { error: 'Too many planner runs today', retryAfter: 3_600 });
     }
 
@@ -129,7 +140,7 @@ agentRoute.post(
     }
 
     const proposal = result.proposal ? await insertProposal(db, userId, result.proposal) : null;
-    const runId = await insertRun(db, {
+    await finishRun(db, runId, {
       userId,
       tripId,
       provider: body.provider,

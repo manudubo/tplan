@@ -57,7 +57,7 @@ describe('noteRecoveryClientUse', () => {
     expect(used[0]!.level).toBe('info');
     expect(used[0]!.obj).toMatchObject({ operation: 'account_recovery', client_id: 'travelmap-recovery', uses_in_window: 1, total: 1, window_min: 60 });
     expect(used[1]!.obj).toMatchObject({ operation: 'password_change', uses_in_window: 2, total: 2 });
-    expect(getRecoveryUsageCounters()).toEqual({ total: 2, anomalies: 0, byOperation: { account_recovery: 1, password_change: 1, passkey_delete: 0 } });
+    expect(getRecoveryUsageCounters()).toEqual({ total: 2, anomalies: 0, byOperation: { account_recovery: 1, password_change: 1, passkey_delete: 0, passkey_list: 0 } });
   });
 
   it('does not alert at or below the threshold, and alerts once above it', () => {

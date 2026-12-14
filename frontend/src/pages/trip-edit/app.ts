@@ -6,7 +6,7 @@
 
 import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover, runPlannerAgent, acceptAgentProposal } from '@/api/client';
 import type { CoverApi } from './ui/coverField';
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
@@ -15,6 +15,7 @@ import { accessNote, enforceReadOnly } from './ui/readOnly';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
+import { showToast } from '@/modules/toast';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
@@ -23,7 +24,7 @@ import { saveDraft, loadDraft, clearDraft, planRestore, applyRestore, type Resto
 import { scopedPlaceSearch, type PlaceSearch } from './placeSearch';
 import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
-import { allStored, describeBanner, describeStatus } from './status';
+import { allStored, describeBanner, describeStatus, deviceLoadNote } from './status';
 import { formatHash, parseHash } from './nav';
 import { openingView } from './openingView';
 import { recallLastDay } from './lastDay';
@@ -44,6 +45,7 @@ import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
+import { agentAvailable, markAgentUnavailable } from './agent/availability';
 
 export const realApi: EditorApi = {
   updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
@@ -63,6 +65,8 @@ export interface EditorDeps {
   outboxPort?: () => OutboxPort | null;
   /** FP-01: the signed-in account (the outbox is per account and trip). */
   account?: () => string | undefined;
+  /** Round 3 item 2: whether the server runs the planner agent ("Ask AI" in the tools). Absent: never offered. */
+  agentAvailable?: (account: string | undefined) => Promise<boolean>;
 }
 
 export const realDeps: EditorDeps = {
@@ -73,6 +77,7 @@ export const realDeps: EditorDeps = {
   createSearch: (scope) => scopedPlaceSearch(scope),
   outboxPort: () => createIdbOutboxPort(),
   account: () => getUserInfo()?.id,
+  agentAvailable,
 };
 
 const BLANK_TRIP: ApiTrip = {
@@ -177,6 +182,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const sheetOptIn = isMapSheetEnabled() && sheetLayoutRequested(location.search, sessionStore());
   let sheet: MapSheet | null = null;
   let sheetLoading = false;
+  /** Round 3 item 2: "Ask AI" shows once the server said the planner agent is on (agent/availability.ts). */
+  let agentOn = false;
 
   // ---- navigation -------------------------------------------------------------------
   function viewFromHash(hash: string): View {
@@ -463,6 +470,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (btn.dataset['tool'] === 'budget') btn.hidden = !ctx.access.can('owner_data');
       // V4-01: a Viewer can neither share nor save anything, so Share is not offered (an Editor still gets the page that says who can).
       if (btn.dataset['tool'] === 'share') btn.hidden = ctx.access.readOnly;
+      // Ask AI: only while the server runs the agent, and only for someone who may apply what it proposes.
+      if (btn.dataset['tool'] === 'agent') btn.hidden = !agentOn || ctx.access.readOnly;
     });
     // Nothing a Viewer does is saved: "Changes save automatically" would be false.
     statusEl.hidden = ctx.access.readOnly;
@@ -634,9 +643,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     forStore.attachOutbox(box);
     if (!replay) { then?.(); return; }
     forQueue.hold();
-    void box.load().then((left) => {
+    void box.loadReport().then((report) => {
       if (store !== forStore || disposed) return;
-      const res = forStore.replayOutbox(left);
+      const res = forStore.replayOutbox(report.entries);
+      // The kept changes could not be read (no storage, a read error) or some were unreadable: say it once (FP-01). With the
+      // offline or error banner up, the banner carries the sentence; otherwise a toast, never a second banner (UX-14).
+      if (report.failed || report.unreadable > 0) {
+        if (describeBanner(forQueue.snapshot())) forQueue.setDeviceLoad(report);
+        else showToast(deviceLoadNote({ deviceLoad: report }), report.unreadable > 0 ? 'error' : 'info');
+      }
       if (res.gone.length > 0) forQueue.addIssues(res.gone.map((label) => ({ label, message: tr('editor.queue.gone') })));
       if (res.replayed > 0) {
         recovered = true;
@@ -695,7 +710,36 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tool]');
     const s = btn?.dataset['tool'];
     if (s === 'share' || s === 'budget') go({ step: s });
+    if (s === 'agent' && btn) openAgent(btn);
   });
+
+  // ---- Ask AI (the planner agent's review sheet, round 3 item 2) -------------------------------------------------
+  // Its code is fetched on first use. Applying a proposal goes through the server's own writes; the editor then loads
+  // the trip again, so what is on screen is what the server applied.
+  function openAgent(opener: HTMLElement): void {
+    if (isNew || !agentOn) return;
+    void import('./agent/panel').then((m) => {
+      if (disposed) return;
+      m.openAgentSheet({
+        tripId: String(store.trip.id),
+        trip: () => store.trip,
+        account: () => deps.account?.(),
+        run: runPlannerAgent,
+        accept: acceptAgentProposal,
+        settle: async () => { store.flush(); await queue.idle(); },
+        reload: () => reloadFromServer(),
+        onOff: () => { markAgentUnavailable(deps.account?.()); agentOn = false; renderChrome(); },
+        opener,
+      });
+    }, () => announce(tr('editor.agent.errGeneric')));
+  }
+  if (deps.agentAvailable) {
+    void deps.agentAvailable(deps.account?.()).then((on) => {
+      if (disposed) return;
+      agentOn = on;
+      renderChrome();
+    });
+  }
 
   // ---- page lifecycle ------------------------------------------------------------------------------------
   window.addEventListener('popstate', onPopState, lifeOpt);

@@ -43,6 +43,8 @@ export const es: CatalogOf<typeof en> = {
   'editor.collab.inviteSent': 'Invitación guardada. Si esa persona tiene una cuenta, la va a ver en su panel después de iniciar sesión. Si no, queda esperando 14 días y aparece cuando se registre con esta dirección. No le escribimos: avisale vos.',
   'editor.collab.errSelf': 'No podés invitarte a vos mismo. Ingresá el correo de otra persona.',
   'editor.collab.err409': 'Este viaje, o tu cuenta, llegó al límite de personas e invitaciones pendientes. Quitá a alguien o esperá las respuestas.',
+  'editor.collab.err409Trip': 'Este viaje llegó al límite de {max} personas e invitaciones pendientes. Quitá a alguien para invitar a otra persona.',
+  'editor.collab.err409Owner': 'Tenés {max} invitaciones pendientes entre todos tus viajes, el máximo. Esperá las respuestas o quitá una invitación pendiente para enviar otra.',
   'editor.collab.err422': 'Ingresá una dirección de correo válida.',
   'editor.collab.err429': 'Enviaste muchas invitaciones. Esperá un rato e intentá de nuevo.',
   'editor.collab.err403': 'Solo la persona propietaria puede invitar gente.',

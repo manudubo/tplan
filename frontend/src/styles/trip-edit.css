@@ -633,3 +633,29 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* UX-03: "your trip is ready, but <city> was not added" (modules/firstStopNotice.ts). A one-time notice above the save banners;
    it scrolls away with the page instead of stacking a second sticky layer over the content. */
 .te-banners.te-first-stop { position: static; }
+
+/* ---- Ask AI (the planner agent's review sheet, pages/trip-edit/agent/panel.ts; round 3 item 2) ---------------------------
+   Inside the Sheet frame (dialogs.md): content only. Square corners, tokens only; the state of a proposal is a word, not a colour. */
+.te-agent { display: grid; gap: var(--jp-space-3); }
+.te-agent-lead, .te-agent-final, .te-agent-why { margin: 0; font-size: var(--jp-text-md); overflow-wrap: anywhere; }
+.te-agent-final { white-space: pre-line; }
+.te-agent-form { display: grid; gap: var(--jp-space-3); }
+.te-agent-form textarea, .te-agent-form input, .te-agent-form select { width: 100%; }
+/* The sheet lives outside `.te` (a top-layer dialog), so the editor's 44 px phone rule does not reach it: the token, everywhere. */
+.te-agent-form input, .te-agent-form select { min-height: var(--jp-control-h); }
+.te-agent-count { margin: 0; }
+.te-agent-progress { margin: 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.te-agent-progress[hidden] { display: none; }
+.te-agent-runs { display: grid; gap: var(--jp-space-3); margin: 0; padding: 0; list-style: none; }
+.te-agent-run { display: grid; gap: var(--jp-space-2); padding: var(--jp-space-3); border: 1px solid var(--jp-border); background: var(--jp-surface); }
+.te-agent-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--jp-space-2); }
+.te-agent-title { margin: 0; }
+.te-agent-state, .te-agent-label { margin: 0; font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text-secondary); }
+.te-agent-ops { display: grid; gap: var(--jp-space-2); margin: 0; padding-inline-start: 20px; }
+.te-agent-op { overflow-wrap: anywhere; }
+.te-agent-op[data-known="false"] .te-agent-op-text { text-decoration: line-through; }
+.te-agent-op-details { margin: 4px 0 0; padding-inline-start: 18px; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.te-agent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--jp-space-2); }
+.te-agent-actions .btn { min-height: var(--jp-control-h); }
+.te-agent-message { margin: 0; font-size: var(--jp-text-sm); }
+.te-agent-footer { display: contents; }

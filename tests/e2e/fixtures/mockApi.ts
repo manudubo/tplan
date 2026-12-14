@@ -83,7 +83,14 @@ export interface MockApiOptions {
    * password (`hasPassword`), 409 passkey_busy / 503 / 429 by `outcome`, else 200 and the id leaves `ids`.
    * Share `ids` with mockAccountCredentials(), so the list Keycloak shows follows the deletes.
    */
-  passkeys?: { ids: string[]; hasPassword?: boolean; outcome?: 'busy' | 'unavailable' | 'rate'; /** The next N delete attempts answer 403 reauth_required (a sign-in older than 300 s), then the sign-in is fresh. */ reauthFirst?: number };
+  passkeys?: {
+    ids: string[]; hasPassword?: boolean; outcome?: 'busy' | 'unavailable' | 'rate'; /** The next N delete attempts answer 403 reauth_required (a sign-in older than 300 s), then the sign-in is fresh. */ reauthFirst?: number;
+    /**
+     * IDP-03 v2, GET /users/me/passkeys: true is the backend with PASSKEYS_FROM_BACKEND on (the list of `ids`); unset is
+     * the default deployment, the same 404 not_found as an unknown route, and the page reads Keycloak instead.
+     */
+    fromBackend?: boolean;
+  };
   /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
   cityFeed?: CityFeedMock;
 }
@@ -151,6 +158,12 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill({ status: 204 });
     }
+    // The planner agent (backend routes/agent.ts) is off on the real server unless AI_AGENT_ENABLED: the trip editor asks
+    // GET /agent/status once and gets the plain 404 of a missing route. Answered here the same way and not recorded (it is
+    // not what a spec asserts on); a spec that turns the agent on routes /api/agent/** itself (trip-edit-agent.spec.ts).
+    if (path.startsWith('/agent/')) {
+      return route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ success: false, error: 'Not found', code: 'not_found', status: 404, title: 'Not Found' }) });
+    }
     const raw = request.postData();
     let body: unknown = null;
     if (raw) {
@@ -195,6 +208,12 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
         headers: { 'content-disposition': 'attachment; filename="travelmap-export-2026-10-28.json"', 'cache-control': 'no-store' },
         body: JSON.stringify(doc, null, 2),
       });
+    }
+    if (path === '/users/me/passkeys') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /users/me/passkeys');
+      const pk = options.passkeys ?? { ids: [] };
+      if (!pk.fromBackend) return route.fulfill(json(404, { success: false, error: 'Not found', code: 'not_found' }));
+      return route.fulfill(json(200, { success: true, data: pk.ids.map((id, i) => ({ id, type: 'webauthn-passwordless', userLabel: `Passkey ${i + 1}`, createdDate: 1_760_000_000_000 + i })) }));
     }
     const passkeyPath = /^\/users\/me\/passkeys\/([^/]+)$/.exec(path);
     if (passkeyPath) {

@@ -30,13 +30,24 @@ export interface Env {
   DATABASE_URL: string;
   /** "neon" (HTTP, default on Workers) | "pg" (TCP, Node dev/seed/tests) — ARCH-02 */
   DB_DRIVER?: string;
-  /** Planner agent spike (src/agent/): "true" or "1" turns it on. Off by default; no route uses it yet. */
+  /** Planner agent (src/agent/, routes/agent.ts): "true" or "1" turns it on. Off by default (docs/design/agente-planner.md). */
   AI_AGENT_ENABLED?: string;
   /**
    * BE-08 points 4, 6, 7 and 8 (http/status-v2.ts, docs/api/status-codes-transition.md): "true" or "1" answers the new
    * HTTP statuses. Off by default; the owner turns it on after the frontend that accepts both is deployed.
    */
   API_STATUS_V2?: string;
+  /**
+   * IDP-03 v2 (docs/security/api-audience-and-scopes.md): "true" or "1" serves GET /api/users/me/passkeys, the account's
+   * passkeys read through the service account, so the SPA no longer needs manage-account to list them. Off by default:
+   * the route answers 404 and the SPA reads the Account REST API as before.
+   */
+  PASSKEYS_FROM_BACKEND?: string;
+  /**
+   * Step-up for the account deletion (account/stepup.ts, docs/design/roadmap/03-step-up-acr-borrado.md): "true" or "1"
+   * also asks for `acr` of level 2 (passkey) in the token. Off by default; only with the realm's LoA flow in place.
+   */
+  STEPUP_REQUIRE_ACR?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"
@@ -169,6 +180,11 @@ export interface KeycloakJwtPayload {
    * it, so it is older than `iat` after one. ACC-01 asks for a recent one before deleting an account.
    */
   auth_time?: number;
+  /**
+   * Authentication Context Class Reference: with the realm's `acr.loa.map` it is the Level of Authentication of the
+   * sign-in ("1" password, "2" passkey). Read only when STEPUP_REQUIRE_ACR is on (account/stepup.ts).
+   */
+  acr?: string;
 }
 
 // ---------------------------------------------------------------------------

@@ -112,6 +112,11 @@ function nextSeq(now: number): number {
 export interface Outbox {
   /** The entries left for this scope, oldest first. Unreadable records are left out (and never crash the editor). */
   load(): Promise<OutboxEntry[]>;
+  /**
+   * `load`, and what went wrong while reading: the storage could not be read at all (`failed`), or some records of this
+   * scope were unreadable (`unreadable`; they are deleted, so the next opening does not report them again).
+   */
+  loadReport(): Promise<OutboxLoad>;
   /** Write one change; resolves true when it is stored, false when the storage refused it (reported through onStorage). */
   add(id: string, label: string, intent: Intent): Promise<boolean>;
   remove(id: string): Promise<void>;
@@ -120,6 +125,15 @@ export interface Outbox {
   /** A save answered `version` for `row`: the entries still waiting on that row are based on it now. */
   rebase(row: string, version: number): Promise<void>;
   readonly storage: StorageState;
+}
+
+/** What reading the outbox found (FP-01 load notice). */
+export interface OutboxLoad {
+  entries: OutboxEntry[];
+  /** The storage could not be read (no IndexedDB, private mode, a read error): changes kept earlier may exist but are not shown. */
+  failed: boolean;
+  /** Records of this scope that could not be read (corrupt or from an unknown version); they were deleted. */
+  unreadable: number;
 }
 
 export interface OutboxOptions {
@@ -155,6 +169,16 @@ export function createOutbox(port: OutboxPort, scope: string, opts: OutboxOption
   };
   const readAll = async (): Promise<OutboxEntry[]> =>
     (await port.list(scope)).filter(isOutboxEntry).filter((e) => e.scope === scope).sort((a, b) => a.seq - b.seq);
+  const readReport = async (): Promise<OutboxLoad> => {
+    const rows = await port.list(scope);
+    const entries = rows.filter(isOutboxEntry).filter((e) => e.scope === scope).sort((a, b) => a.seq - b.seq);
+    const bad = rows.filter((r) => !isOutboxEntry(r));
+    // An unreadable record is never sent; it is deleted (when it has a key) so it is reported once, not at every opening.
+    const ids = bad.map((r) => (typeof r === 'object' && r !== null ? (r as { id?: unknown }).id : undefined))
+      .filter((id): id is string => typeof id === 'string' && id !== '');
+    if (ids.length > 0) await port.remove(ids).catch(() => undefined);
+    return { entries, failed: false, unreadable: bad.length };
+  };
   const rewrite = (change: (e: OutboxEntry) => OutboxEntry | null): Promise<void> => serial(async () => {
     const changed: OutboxEntry[] = [];
     for (const e of await readAll()) {
@@ -166,6 +190,7 @@ export function createOutbox(port: OutboxPort, scope: string, opts: OutboxOption
   return {
     get storage() { return storage; },
     load: () => serial(readAll, [] as OutboxEntry[]),
+    loadReport: () => serial(readReport, { entries: [], failed: true, unreadable: 0 } as OutboxLoad),
     add: (id, label, intent) => serial(async () => {
       const at = now();
       await port.put([{ v: 1, id, scope, seq: nextSeq(at), createdAt: at, label, intent }]);
@@ -182,6 +207,18 @@ export function createOutbox(port: OutboxPort, scope: string, opts: OutboxOption
       return { ...e, intent: { ...e.intent, version } as Intent };
     }),
   };
+}
+
+/**
+ * How many changes this device keeps for one account and trip; 0 when there are none or the storage cannot be read.
+ * For the page that could not open the trip (offline): it says the changes are still there (FP-01).
+ */
+export async function keptChangeCount(account: string, tripId: string, port: OutboxPort = createIdbOutboxPort()): Promise<number> {
+  try {
+    return (await createOutbox(port, outboxScope(account, tripId)).load()).length;
+  } catch {
+    return 0;
+  }
 }
 
 // ---- IndexedDB ------------------------------------------------------------------------------------------------------

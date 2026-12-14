@@ -759,14 +759,14 @@ describe('AU-02: cumulative cap on failed guesses per account (24 h)', () => {
     expect((await confirm(a.email, code)).status).toBe(200);
   });
 
-  it('Keycloak-only recovery has the same cap, keyed by the subject (no address stored)', async () => {
+  it('Keycloak-only recovery: 10 failures of the account from other networks alone lock nobody out (no address stored)', async () => {
+    // Before, this account-wide count of 10 locked the purpose for everyone: the outsider lockout this test now rules out.
     const email = `cap-pending-${++seq}-${process.pid}@example.test`;
     const id = uuid();
     kc.users.push({ id, email, enabled: true, emailVerified: false, requiredActions: [], credentials: [] });
     await sql(dbUrl, `insert into otp_failures (subject, purpose, failures) values ($1, 'recovery', 10)`, [`k:${id}`]);
     const code = await issue(email);
-    expect((await confirm(email, code)).status).toBe(400);
-    expect(kc.passwordSets).toEqual([]);
+    expect((await confirm(email, code)).status).toBe(200);
     const rows = await sql<{ subject: string }>(dbUrl, `select subject from otp_failures where subject like 'k:%' and subject = $1`, [`k:${id}`]);
     expect(rows[0]!.subject).not.toContain('@');
   });
@@ -779,6 +779,97 @@ describe('AU-02: cumulative cap on failed guesses per account (24 h)', () => {
     expect((await confirm(email, wrong(code))).status).toBe(400);
     const [row] = await sql<{ failures: number }>(dbUrl, `select failures from otp_failures where subject = $1`, [`k:${id}`]);
     expect(row!.failures).toBe(1);
+  });
+});
+
+describe('AU-02 without outsider lockout: recovery failures are counted per account AND requesting network', () => {
+  // /recovery/request and /confirm are unauthenticated and keyed by an address in the body: anyone who knows the
+  // address could spend the account's 10 daily failures and lock its owner out of recovery every day. The cap now
+  // counts per (account, keyed hash of the client network), and a locked guesser never spends a pending code.
+  const from = (peer: string) =>
+    ({ ...envBase, incoming: { socket: { remoteAddress: peer } } }) as unknown as Env;
+  const ATTACKER = '203.0.113.90';
+  const OWNER = '198.51.100.20';
+  const confirmFrom = async (env: Env, email: string, code: string) => {
+    const res = await call('/api/auth/recovery/confirm', { email, code, new_password: NEW_PASSWORD }, env);
+    await __settleSecurityNoticesForTests();
+    return res;
+  };
+
+  it('10 wrong guesses from one network: that network stays locked, the right code from another network recovers', async () => {
+    const a = await account();
+    let failures = 0;
+    while (failures < 10) {
+      const code = await issue(a.email);
+      for (let i = 0; i < 4 && failures < 10; i++, failures++) {
+        expect((await confirmFrom(from(ATTACKER), a.email, wrong(code))).status).toBe(400);
+      }
+      await sql(dbUrl, `update email_otp_codes set used_at = now() where user_id = $1 and used_at is null`, [a.userId]);
+    }
+    await sql(dbUrl, `delete from email_otp_codes where user_id = $1`, [a.userId]); // skip the hourly issue cap
+    const code = await issue(a.email);
+
+    // The attacker's network is at its cap: even the right code is refused there...
+    const locked = await confirmFrom(from(ATTACKER), a.email, code);
+    expect(locked.status).toBe(400);
+    expect(locked.body).toMatchObject({ success: false, error: 'invalid_code' });
+    expect(kc.passwordSets).toEqual([]);
+    // ...and that refusal neither burned the freshly issued code nor spent one of its guesses.
+    expect(await otpRows(a.userId)).toEqual([{ purpose: 'recovery', attempts: 0, used_at: null }]);
+
+    // The owner, from another network, recovers with that same code.
+    expect((await confirmFrom(from(OWNER), a.email, code)).status).toBe(200);
+    expect(kc.passwordSets).toHaveLength(1);
+
+    const rows = await sql<{ subject: string; failures: number }>(
+      dbUrl, `select subject, failures from otp_failures where purpose = 'recovery' and (subject = $1 or subject like $2) order by subject`,
+      [`u:${a.userId}`, `u:${a.userId}|r:%`]);
+    expect(rows.map((r) => r.failures)).toEqual([10, 10]); // the account total, and the attacker's network
+    expect(rows[1]!.subject).not.toContain(ATTACKER); // a keyed hash, never the address
+    expect(rows[1]!.subject).not.toContain('203.0.113');
+  });
+
+  it('the attacker network stays locked for the next code too, while the owner network has its own allowance', async () => {
+    const a = await account();
+    for (let round = 0; round < 3; round++) {
+      const code = await issue(a.email);
+      for (let i = 0; i < 4; i++) await confirmFrom(from(ATTACKER), a.email, wrong(code));
+      await sql(dbUrl, `update email_otp_codes set used_at = now() where user_id = $1 and used_at is null`, [a.userId]);
+    }
+    await sql(dbUrl, `delete from email_otp_codes where user_id = $1`, [a.userId]);
+    const code = await issue(a.email);
+    for (let i = 0; i < 3; i++) expect((await confirmFrom(from(ATTACKER), a.email, code)).status).toBe(400);
+    expect(await otpRows(a.userId)).toEqual([{ purpose: 'recovery', attempts: 0, used_at: null }]);
+    // A typo by the owner counts against the owner's own network only, and the right code still works after it.
+    expect((await confirmFrom(from(OWNER), a.email, wrong(code))).status).toBe(400);
+    expect((await confirmFrom(from(OWNER), a.email, code)).status).toBe(200);
+  });
+
+  it('Keycloak-only challenge: 10 wrong guesses from one network never lock the owner out or burn the next challenge', async () => {
+    const email = `lockout-pending-${++seq}-${process.pid}@example.test`;
+    const id = uuid();
+    kc.users.push({ id, email, enabled: true, emailVerified: false, requiredActions: [], credentials: [] });
+    for (let round = 0; round < 2; round++) {
+      const code = await issue(email);
+      for (let i = 0; i < 5; i++) expect((await confirmFrom(from(ATTACKER), email, wrong(code))).status).toBe(400);
+      await sql(dbUrl, `update pending_recovery set used_at = now() where email = $1`, [email]);
+    }
+    const code = await issue(email);
+    expect((await confirmFrom(from(ATTACKER), email, code)).status).toBe(400);
+    const [pending] = await sql<{ attempts: number; used_at: Date | null }>(dbUrl, 'select attempts, used_at from pending_recovery where email = $1', [email]);
+    expect(pending).toEqual({ attempts: 0, used_at: null });
+    expect((await confirmFrom(from(OWNER), email, code)).status).toBe(200);
+    expect(kc.passwordSets).toHaveLength(1);
+  });
+
+  it('under a spread attack (50 failures on the account), a network with 3 failures is locked; a clean one still recovers', async () => {
+    const a = await account();
+    await sql(dbUrl, `insert into otp_failures (subject, purpose, failures) values ($1, 'recovery', 50)`, [`u:${a.userId}`]);
+    const code = await issue(a.email);
+    for (let i = 0; i < 3; i++) expect((await confirmFrom(from('203.0.113.91'), a.email, wrong(code))).status).toBe(400);
+    expect((await confirmFrom(from('203.0.113.91'), a.email, code)).status).toBe(400);
+    expect(kc.passwordSets).toEqual([]);
+    expect((await confirmFrom(from(OWNER), a.email, code)).status).toBe(200);
   });
 });
 
