@@ -19,7 +19,8 @@ import { LONG_NOTE, PRINT_SLUG, lisbonPortoTrip, sharedLisbonPortoTrip } from '.
  * PDF pages are checked by text, structure and page count instead.
  */
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// Blocked: a registered worker answers fetches itself, past the page.route mocks (a flaky "Couldn't reach the server" on the second page).
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
 /** Number of pages of a PDF made by Chromium (page objects are `/Type /Page`, the tree is `/Type /Pages`). */
 const pageCount = (pdf: Buffer): number => (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
@@ -74,7 +75,8 @@ test.describe('trip page in print', () => {
       const [r, g, b] = c.match(/\d+/g)!.map(Number);
       expect(r === g && g === b, c).toBe(true);
     }
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    // Polled: the page colour is still easing out of the screen theme for a moment after the switch to print.
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     // A row is never split by a page break.
     expect(await doc.locator('.pd-row').first().evaluate((n) => getComputedStyle(n).breakInside)).toBe('avoid');
   });

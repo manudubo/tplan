@@ -1,0 +1,108 @@
+name: Agent PR review
+
+# Repository agent: a model reviews each pull request and keeps ONE comment with its findings
+# (audit 2026-12-12, annex 13, Frente 1; docs/design/agentes-repo.md; guarded by frontend/tests/workflows-agents.test.ts).
+#
+# OFF until the owner turns it on: every job requires the repository variable AGENT_PR_REVIEW_ENABLED == 'true'.
+#
+#   review   reads untrusted data (the diff, title and body of the pull request, and the model's answer) with a
+#            read-only token. It runs the scripts of the BASE commit, never the pull request's copy, executes
+#            nothing from the diff, and holds the one secret it needs (AGENT_PR_REVIEW_API_KEY). Its only output is
+#            review.json, checked against a closed schema (scripts/agents/review-schema.mjs).
+#   publish  holds the only write permission (pull-requests: write) and no secret. It runs no model and nothing
+#            from the pull request; it validates review.json again and creates or edits a single comment.
+#
+# Never on a fork, on Dependabot, on a draft, or on a pull request labelled agents:off. It never approves, merges
+# or pushes. GitHub-hosted runners only: the self-hosted runner is for trusted runs of main (A1, OPS-01).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: agent-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: vars.AGENT_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'agents:off')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The base commit: the review code and AGENTS.md come from the target branch, not from the pull request.
+      - name: Checkout the base commit (agent scripts only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/agents
+            scripts/qa
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+
+      # The diff as text, through the API: nothing from the pull request is checked out or executed.
+      - name: Fetch the diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.diff' "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.diff"
+
+      - name: Review with the model (untrusted input, validated output)
+        env:
+          AGENT_API_KEY: ${{ secrets.AGENT_PR_REVIEW_API_KEY }}
+          AGENT_MODEL: ${{ vars.AGENT_PR_REVIEW_MODEL }}
+          AGENTS_MD: AGENTS.md
+        run: node scripts/agents/pr-review.mjs "$RUNNER_TEMP/pr.diff" "$RUNNER_TEMP/review.json"
+
+      - name: Upload the validated review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-pr-review
+          path: ${{ runner.temp }}/review.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: review
+    if: vars.AGENT_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout the base commit (agent scripts only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/agents
+            scripts/qa
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+
+      - name: Download the validated review
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-pr-review
+          path: ${{ runner.temp }}/agent-pr-review
+
+      - name: Create or edit the one review comment (validated again, inert text)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/agents/publish-review.mjs "$RUNNER_TEMP/agent-pr-review/review.json"

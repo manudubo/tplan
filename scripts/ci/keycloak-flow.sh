@@ -62,6 +62,25 @@ wait_http_200() {
   return 1
 }
 
+# IDP-04: the HTTP and management ports must listen on loopback only. Reads the listening
+# sockets of the container's network namespace (the host's, with --network host) from
+# /proc/net/tcp and tcp6, so it needs no ss on the runner and works with rootless Docker too.
+# 0100007F is 127.0.0.1, ...01000000 is ::1 and ...FFFF00000100007F is ::ffff:127.0.0.1.
+assert_loopback_only() {
+  local sockets port hex open
+  if ! sockets="$(docker exec "$KC_CONTAINER" cat /proc/net/tcp /proc/net/tcp6 2>/dev/null)"; then
+    echo "::warning::could not read the Keycloak container's sockets: loopback check skipped (IDP-04)"
+    return 0
+  fi
+  for port in "$KC_PORT" "$KC_MGMT_PORT"; do
+    hex="$(printf '%04X' "$port")"
+    open="$(printf '%s\n' "$sockets" | awk -v p=":$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { print $2 }' \
+      | grep -Ev '^(0100007F|00000000000000000000000001000000|0000000000000000FFFF00000100007F):' || true)"
+    [ -z "$open" ] || die "Keycloak listens on port $port beyond loopback ($open): set its host to 127.0.0.1 (IDP-04)"
+  done
+  echo "Keycloak listens on loopback only (ports $KC_PORT and $KC_MGMT_PORT)"
+}
+
 cmd_start() {
   umask 077
   mkdir -p "$KC_WORK"
@@ -77,9 +96,13 @@ cmd_start() {
   "$REPO/scripts/ci/docker-pull-retry.sh" "$KC_IMAGE" "$MAILPIT_IMAGE" || die "could not pull the Keycloak / Mailpit images"
 
   # Host networking: same command works on the Actions runner and in a sandbox whose
-  # dockerd runs with --iptables=false (no published ports).
+  # dockerd runs with --iptables=false (no published ports). IDP-04: with host networking and
+  # no http-host Quarkus listens on 0.0.0.0, and the CI host can be the production server, so
+  # this dev-mode Keycloak (admin console, test users) is bound to loopback; the management
+  # interface follows http-host. assert_loopback_only below fails the job otherwise.
   docker run -d --pull never --name "$KC_CONTAINER" --network host \
     --env-file "$KC_WORK/kc.env" \
+    -e KC_HTTP_HOST=127.0.0.1 \
     -e KC_HTTP_PORT="$KC_PORT" \
     -e KC_HTTP_MANAGEMENT_PORT="$KC_MGMT_PORT" \
     -e KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS=UPDATE_CREDENTIAL,REMOVE_CREDENTIAL \
@@ -97,7 +120,7 @@ cmd_start() {
 
   for _ in $(seq 1 60); do
     case "$(docker inspect --format '{{.State.Health.Status}}' "$KC_CONTAINER")" in
-      healthy) echo "Keycloak is healthy at $KC_URL"; return 0 ;;
+      healthy) assert_loopback_only; echo "Keycloak is healthy at $KC_URL"; return 0 ;;
       unhealthy) break ;;
     esac
     sleep 3

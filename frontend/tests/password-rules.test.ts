@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { allMet, checkPassword, passwordLength, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '@/auth/passwordRules';
 

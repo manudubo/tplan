@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { providerById } from '../src/data/aiProviders';
 import { requestQuestions } from '../src/modules/ai/questions';

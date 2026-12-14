@@ -1,3 +1,4 @@
+// @vitest-environment node
 // WP-11: the requests the queue makes (the same ones the editor makes, plus Idempotency-Key on creates and If-Match on
 // updates) and how each answer is sorted for the engine.
 import { describe, it, expect, vi, beforeEach } from 'vitest';

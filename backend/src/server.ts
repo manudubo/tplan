@@ -21,6 +21,7 @@ import { describeConfig, ServerConfigError } from './node/config';
 import { prepareServer, type PreparedServer } from './node/bootstrap';
 import { installDeletionLedger, startAccountSweeper } from './node/account-sweep';
 import { gracefulShutdown, installJsonConsole, logLine } from './node/runtime';
+import { appCommit } from './node/build-info';
 
 installJsonConsole();
 
@@ -50,7 +51,7 @@ const server = serve(
     hostname: config.host,
   },
   () => {
-    logLine('info', 'server listening', describeConfig(config));
+    logLine('info', 'server listening', { ...describeConfig(config), commit: appCommit(process.env) });
     if (!ledgerInstalled && config.environment === 'production') {
       logLine('warn', 'DELETION_LEDGER_PATH is not set: deleting an account is refused until it is');
     }

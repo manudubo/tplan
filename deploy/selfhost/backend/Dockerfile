@@ -18,12 +18,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
-# Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
+# No lifecycle scripts (audit 2026-12-12 OPS-04), as in CI: esbuild and sharp find their platform
+# packages without them. Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
 #   docker build --secret id=extra_ca,src=/path/ca.crt ...
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
-    npm ci --workspace=backend --include-workspace-root=false --no-audit --no-fund
+    npm ci --ignore-scripts --workspace=backend --include-workspace-root=false --no-audit --no-fund
 
 FROM deps AS source
 COPY backend/ backend/
@@ -41,9 +42,14 @@ FROM source AS build
 RUN npm run build:node --workspace=backend
 
 FROM ${NODE_IMAGE} AS runtime
+# Deployed commit (audit 2026-12-12 annex 14): deploy.sh passes `git rev-parse HEAD`. Shown by
+# `docker inspect` and scripts/status.sh, and logged at start; the API never serves it (SEC-24).
+ARG APP_COMMIT=
+LABEL org.opencontainers.image.revision=${APP_COMMIT}
 ENV NODE_ENV=production \
     PORT=8787 \
-    HOST=0.0.0.0
+    HOST=0.0.0.0 \
+    APP_COMMIT=${APP_COMMIT}
 WORKDIR /app
 COPY --from=build --chown=root:root /app/backend/dist/server.mjs /app/server.mjs
 # Operator mail test (scripts/mail-test.sh): the same mail code as the server, run on demand.

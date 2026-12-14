@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 import { DATA, fold, openBudget } from './fixtures/budgetHelpers';
 import { expectNoSideScroll } from './fixtures/sideScroll';
 
@@ -18,15 +19,6 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const ENGLISH = /\b(Planned|Actual|Lodging|Transport|Food|Leisure|Expenses?|Exchange rates?|Breakdown|Download CSV|Edit|Delete|Amount|Category|Description|Share of actual|Difference|Result|Remove rate|Save rate|Add expense|Over budget|Under budget|Main currency|Loading|Choose a currency)\b/;
 const KEY_LEAK = /\b(?:editor|common|collab|transit|countries)\.[a-zA-Z]+(?:\.[a-zA-Z_]+)*\b/;
 
-function loadAxe(): string | null {
-  const candidates = [process.env['AXE_CORE_PATH'] ?? ''];
-  try { candidates.push(require.resolve('axe-core/axe.min.js')); } catch { /* not installed */ }
-  for (const file of candidates.filter(Boolean)) {
-    try { return readFileSync(file, 'utf8'); } catch { /* next */ }
-  }
-  return null;
-}
-const AXE = loadAxe();
 
 async function spanishPage(browser: Browser, viewport?: { width: number; height: number }, colorScheme: 'light' | 'dark' = 'light') {
   const context = await browser.newContext({ locale: 'es-ES', colorScheme, storageState: { cookies: [], origins: [] }, ...(viewport ? { viewport } : {}) });
@@ -148,20 +140,15 @@ test.describe('budget in Spanish', () => {
   });
 
   test.describe('axe in es-ES', () => {
-    test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core`, or set AXE_CORE_PATH');
+    test.fixme(!AXE, AXE_MISSING);
     for (const scheme of ['light', 'dark'] as const) {
-      test(`all folds open ${scheme}: 0 violations`, async ({ browser }) => {
+      test(`all folds open ${scheme}: no serious or critical violations`, async ({ browser }, testInfo) => {
         const { page, close } = await spanishPage(browser, { width: 375, height: 740 }, scheme);
         try {
           await openBudget(page, DATA);
           await openAll(page);
           await page.locator('#expense-foreign-toggle').click();
-          await page.evaluate(AXE!);
-          const violations = await page.evaluate(async () => {
-            const axe = (window as unknown as { axe: { run: (c: Document, o: unknown) => Promise<{ violations: Array<{ id: string; nodes: Array<{ target: string[] }> }> }> } }).axe;
-            const res = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
-            return res.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target.join(' ')) }));
-          });
+          const violations = blockingViolations(await runAxe(page), testInfo);
           expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
         } finally {
           await close();

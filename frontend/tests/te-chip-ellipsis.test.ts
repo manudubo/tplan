@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Place-row chips (Option A, General area, Note) shrink with an ellipsis in the compact row instead of being
 // cut mid-letter, and carry their full text in a title.
 import { describe, it, expect } from 'vitest';

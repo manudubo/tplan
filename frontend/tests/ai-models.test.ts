@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { providerById } from '../src/data/aiProviders';
 import { listModels, parseModelList, pickDefaultModel } from '../src/modules/ai/models';

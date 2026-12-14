@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Vite 8 escapes `'` as `&#39;` in the attributes of an injected tag; cspPlugin writes plain quotes back so
 // the emitted pages read the same as before (build/cspPlugin.ts restoreCspQuotes), and checks the real build.
 import { describe, it, expect } from 'vitest';

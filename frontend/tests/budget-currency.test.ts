@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The budget's main currency is only PRE-FILLED from the country of the first stop; never forced, never guessed.
 import { describe, expect, it } from 'vitest';
 import { suggestedBudgetCurrency } from '@/modules/budgetCurrency';

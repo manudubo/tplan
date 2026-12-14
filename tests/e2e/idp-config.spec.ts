@@ -211,7 +211,9 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(bindings.map((b) => b.name).sort()).toEqual(['browser_flow', 'master_browser_flow']);
     expect(attr(bindings.find((b) => b.name === 'browser_flow')!.body, 'browser_flow')).toBe('keycloak_authentication_flow.browser_passkey.alias');
     const master = bindings.find((b) => b.name === 'master_browser_flow')!;
-    expect(attr(master.body, 'browser_flow')).toBe('keycloak_authentication_flow.master_browser_passkey[0].alias');
+    // The ONE pointer (MASTER-MFA-01, master-mfa.tf): v1 by default, v2 only when the owner opts in.
+    expect(attr(master.body, 'browser_flow')).toBe('local.master_active_browser_flow');
+    expect(all).toMatch(/master_active_browser_flow\s*=\s*var\.master_browser_flow_version == "v2" \? "master-browser-passkey-v2" : "master-browser-passkey"/);
     // Only the browser flow: direct grant (admin-cli password grant of keycloak-apply.sh) stays the server's.
     expect(master.body).not.toMatch(/direct_grant_flow|registration_flow|reset_credentials_flow/);
     // No other artifact may set the realm's flow.

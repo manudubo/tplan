@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Build toolchain floor: Vite 8 needs Node 20.19+/22.12+ but Vitest 5 needs 22.12+/24+/26+ (its own engines), so
 // `engines` follows the stricter one, and every workflow that
 // builds or tests, and the Docker build image must not drop below that, and the toolchain majors

@@ -52,7 +52,7 @@ export function routeShim(): { page: Page; fetch: (method: string, url: string, 
       postDataBuffer: () => (raw === null ? null : Buffer.from(raw)),
       postDataJSON: () => (raw === null ? null : JSON.parse(raw)),
     };
-    for (const { match, handler } of handlers.filter((h) => matches(h.match, url))) {
+    for (const { handler } of handlers.filter((h) => matches(h.match, url))) {
       let answer: ShimAnswer | null = null;
       let passed = false;
       const route = {

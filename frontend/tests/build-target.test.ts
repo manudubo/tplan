@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Browser floor (iOS 16 / Chrome 100 / Firefox 115 / Samsung 20): builds the app into a temporary directory
 // and replays esbuild with the strictest target over every emitted JS and CSS file. A new syntax the floor
 // cannot run (or a build that stops honouring the target) fails here instead of on a phone.

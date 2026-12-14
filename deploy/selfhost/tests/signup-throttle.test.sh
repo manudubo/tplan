@@ -50,8 +50,10 @@ if [ "${KC_STRIP_AUTH:-0}" = 1 ]; then
   sed -i "s#^\treverse_proxy $kc_host {#\turi strip_prefix /auth\n\treverse_proxy $kc_host {#" "$WORK/caddy/snippets.caddy"
 fi
 cp "$REPO/deploy/selfhost/caddy/frontend-pages.caddy" "$WORK/caddy/frontend-pages.caddy"
+# The tailnet-only admin listener (:8081, A3) is dropped: this test needs only the public site, and a
+# fixed port must never be bound on a CI host.
 sed -e "s#/etc/caddy/snippets.caddy#$WORK/caddy/snippets.caddy#" -e "s#/etc/caddy/frontend-#$WORK/caddy/frontend-#" -e "s#^:80 {#:$PROXY_PORT {#" \
-    "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$WORK/caddy/single-host.Caddyfile"
+    -e '/^:8081 {/,/^}/d' "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$WORK/caddy/single-host.Caddyfile"
 PUBLIC_HOST=signup-test.example.ts.net "$CADDY" validate --config "$WORK/caddy/single-host.Caddyfile" --adapter caddyfile >"$WORK/validate.log" 2>&1 \
   || { cat "$WORK/validate.log"; die "the rendered Caddyfile does not validate"; }
 

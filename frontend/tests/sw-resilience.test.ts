@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Review N7: the service worker must not grow one cache entry per query-string
 // variant of a page, and one missing precache file must not throw away the
 // whole offline cache, while a broken core shell still fails the install.

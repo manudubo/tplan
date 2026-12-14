@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import type { HtmlTagDescriptor } from 'vite';
 import { AI_PAGES, buildCsp, cspPlugin, pageAllowsAiProviders } from '../build/cspPlugin';

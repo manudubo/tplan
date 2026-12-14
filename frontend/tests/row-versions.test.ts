@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue, classifyError } from '@/pages/trip-edit/saveQueue';

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Editor ergonomics at phone width (docs/design/ux-redesign-v2/06-editor.md): 44px targets also where the pointer reports "fine",
 // the title on its own line, Delete apart from Edit, the title of a place row on its own line, room above the bottom bar.
 import { describe, it, expect } from 'vitest';

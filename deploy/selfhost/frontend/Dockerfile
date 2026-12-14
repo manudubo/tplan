@@ -25,12 +25,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/
 COPY backend/package.json backend/
-# Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
+# No lifecycle scripts (audit 2026-12-12 OPS-04), as in CI: esbuild and sharp find their platform
+# packages without them. Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
 #   docker build --secret id=extra_ca,src=/path/ca.crt ...
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
-    npm ci --workspace=frontend --include-workspace-root=false --no-audit --no-fund
+    npm ci --ignore-scripts --workspace=frontend --include-workspace-root=false --no-audit --no-fund
 
 FROM deps AS build
 COPY frontend/ frontend/
@@ -79,6 +80,11 @@ RUN npm exec --workspace=frontend -- vite build
 # the CSP hashes from the originals; the originals stay byte for byte. To turn it off, delete this
 # line: Caddy then falls back to its own `encode zstd gzip`.
 RUN node frontend/build/precompress.mjs frontend/dist
+# Deployed commit in /version.json (audit 2026-12-12 annex 14; frontend/build/versionFile.mjs). deploy.sh passes
+# `git rev-parse HEAD`; empty or not a commit = "unknown". Declared here, after the build and the compression, so a
+# new commit only redoes this one small step. The file is under the compression threshold: no stale sidecar.
+ARG APP_COMMIT=
+RUN node frontend/build/versionFile.mjs frontend/dist "${APP_COMMIT}"
 
 FROM scratch AS dist
 COPY --from=build /app/frontend/dist /

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // WP-13: the reader of pasted Google Maps links (modules/googleMapsLink.ts). Pure, no network.
 import { describe, it, expect } from 'vitest';
 import { looksLikeMapsLink, readGoogleMapsLink, MAX_STORED_URL } from '@/modules/googleMapsLink';

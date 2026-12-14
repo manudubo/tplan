@@ -302,6 +302,40 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
 expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
 expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
 
+# MASTER-MFA-01 (A3): second factor for the admin console, cloned flow plus one pointer, both off by default.
+apply_stubbed
+expect_eq "tfvars: the master MFA flow is off and the pointer stays on v1 by default" "False v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true
+expect_eq "MASTER_MFA_FLOW_ENABLED=true plans (clone created, pointer unchanged)" 0 "$rc"
+expect_eq "  tfvars: clone on, pointer v1" "True v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["master_mfa_flow_enabled"], d["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "MASTER_BROWSER_FLOW_VERSION=v2 with the clone plans" 0 "$rc"
+expect_eq "  tfvars: pointer v2" v2 \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["master_browser_flow_version"])' "$tfvars")"
+apply_stubbed MASTER_MFA_FLOW_ENABLED=true
+expect_eq "keycloak-apply.sh: the MFA flow without MASTER_PASSKEYS_ENABLED is refused" 1 "$rc"
+expect_has "  and says why" "MASTER_MFA_FLOW_ENABLED=true needs MASTER_PASSKEYS_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v2
+expect_eq "keycloak-apply.sh: pointer v2 without the clone is refused" 1 "$rc"
+expect_has "  and says to create the clone first" "MASTER_BROWSER_FLOW_VERSION=v2 needs MASTER_MFA_FLOW_ENABLED=true" "$out"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=yes
+expect_eq "keycloak-apply.sh: MASTER_MFA_FLOW_ENABLED=yes refused" 1 "$rc"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true MASTER_MFA_FLOW_ENABLED=true MASTER_BROWSER_FLOW_VERSION=v3
+expect_eq "keycloak-apply.sh: MASTER_BROWSER_FLOW_VERSION=v3 refused" 1 "$rc"
+envex_mfa="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: MASTER_MFA_FLOW_ENABLED=false and MASTER_BROWSER_FLOW_VERSION=v1 are written out" 2 \
+  "$(grep -cE '^(MASTER_MFA_FLOW_ENABLED=false|MASTER_BROWSER_FLOW_VERSION=v1)$' <<<"$envex_mfa")"
+mfa_tf="$(cat "$HERE/../../../terraform/keycloak/master-mfa.tf")"
+expect_has "master-mfa.tf: the clone is named -v2 (practice: clone, edit, repoint)" 'alias       = "master-browser-passkey-v2"' "$mfa_tf"
+expect_has "master-mfa.tf: the OTP form is REQUIRED" 'authenticator     = "auth-otp-form"' "$mfa_tf"
+case "$mfa_tf" in *'alias       = "master-browser-passkey"'*) t_fail "master-mfa.tf: the v1 flow is not redefined there" ;; *) t_ok "master-mfa.tf: the v1 flow is not redefined there" ;; esac
+expect_has "master-passkeys.tf: the binding reads the one pointer" "browser_flow = local.master_active_browser_flow" \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+expect_has "master-passkeys.tf: v1 keeps its alias" 'alias       = "master-browser-passkey"' \
+  "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+
 expect_eq "tfvars: Keycloak's delete_credential action is switched off by default (the backend deletes passkeys)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["delete_credential_action_enabled"]).lower())' "$tfvars")"
 apply_stubbed DELETE_CREDENTIAL_ACTION_ENABLED=true
@@ -441,6 +475,11 @@ grep -q '"127.0.0.1:${KC_ADMIN_PORT:-28081}:8080"' "$HERE/../docker-compose.prod
 grep -q '@kc_admin path /auth/admin /auth/admin/\* /auth/realms/master /auth/realms/master/\*' "$HERE/../caddy/snippets.caddy" \
   && t_ok "snippets.caddy: /auth/admin and the master realm are matched and never proxied" \
   || t_fail "snippets.caddy: /auth/admin and the master realm are matched and never proxied"
+# A3: the tailnet-only admin listener is published on loopback only.
+# shellcheck disable=SC2016  # the literal ${KC_ADMIN_PROXY_PORT...} is the compose text
+grep -q '"127.0.0.1:${KC_ADMIN_PROXY_PORT:-28082}:8081"' "$HERE/../docker-compose.prod.yml" \
+  && t_ok "docker-compose.prod.yml: the tailnet admin listener is published on 127.0.0.1 only" \
+  || t_fail "docker-compose.prod.yml: the tailnet admin listener is published on 127.0.0.1 only"
 
 # --- Open sign-up WITHOUT reCAPTCHA is a supported setup -----------------------------------------
 : > "$TF_LOG"
@@ -893,34 +932,177 @@ expect_eq "sweep-accounts.sh with a bad --max exits 2" 2 "$rc"
 out="$(pgenv "$SCRIPTS/sweep-accounts.sh" --delete-all 2>&1)"; rc=$?
 expect_eq "sweep-accounts.sh with an unknown argument exits 2" 2 "$rc"
 
+# OPS-02: a stub age (stands in for the real one, which backend/tests/system/encrypted-backup.test.ts uses
+# against a real Postgres): "encrypts" by writing the age header and base64, refuses to decrypt with another key.
+cat > "$FB/age" <<'EOS'
+#!/usr/bin/env bash
+echo "age $*" >> "$FAKE_LOG"
+mode=enc; out=""; ident=""; in=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d) mode=dec; shift ;;
+    -R|-r) shift 2 ;;
+    -i) ident="$2"; shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    *) in="$1"; shift ;;
+  esac
+done
+if [ "$mode" = enc ]; then
+  { echo "age-encryption.org/v1"; base64 -w0; echo; } > "$out"
+else
+  grep -q 'AGE-SECRET-KEY-STUB' "$ident" || { echo "age: no identity matched" >&2; exit 1; }
+  tail -n +2 "$in" | base64 -d > "$out"
+fi
+EOS
+chmod +x "$FB/age"
+printf '# public key only\nage1stubrecipient0000000000000000000000000000000000000000000000\n' > "$WORK/recipients.txt"
+printf 'AGE-SECRET-KEY-STUB\n' > "$WORK/stub-identity.txt"
+encenv() { pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/recipients.txt" "$@"; }
+
 # OPS-03: off-site failure is a failure, and nothing is rotated before the off-site copy works.
 cat > "$FB/rclone" <<'EOS'
 #!/usr/bin/env bash
 echo "rclone $*" >> "$FAKE_LOG"
-echo "BACKUPS-AT-RCLONE-TIME: $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' ')" >> "$FAKE_LOG"
-exit "${RCLONE_RC:-0}"
+case "$1" in
+  copy) echo "BACKUPS-AT-RCLONE-TIME: $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' ')" >> "$FAKE_LOG"
+        exit "${RCLONE_RC:-0}" ;;
+  check) exit "${RCLONE_CHECK_RC:-0}" ;;
+  lsf) [ -f "$FAKE/remote-dirs" ] && cat "$FAKE/remote-dirs"; exit 0 ;;
+  purge) exit 0 ;;
+esac
+exit 0
 EOS
 chmod +x "$FB/rclone"
 fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+out="$(encenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
 expect_eq "backup.sh succeeds when rclone succeeds" 0 "$rc"
 expect_has "  the off-site copy ran while all 3 backups still existed (rotation comes after)" "BACKUPS-AT-RCLONE-TIME: 3" "$(cat "$FAKE_LOG")"
+expect_has "  and is checked against the local backup" "rclone check" "$(cat "$FAKE_LOG")"
 expect_eq "  then rotates" 1 "$(ndirs)"
 fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-out="$(pgenv RCLONE_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+out="$(encenv RCLONE_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
 expect_eq "backup.sh fails when rclone fails" 1 "$rc"
 expect_has "  says old backups were not rotated" "NOT rotated" "$out"
 expect_eq "  nothing was deleted (2 old + the new one)" 3 "$(ndirs)"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(encenv RCLONE_CHECK_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh fails when the off-site copy does not match" 1 "$rc"
+expect_eq "  nothing was deleted" 3 "$(ndirs)"
+
+# OPS-02: the off-site copy is rotated too (only folders named like a backup), and never gets a plaintext backup.
+fake_reset
+printf '20250101-000000/\n20250102-000000/\n20250103-000000/\nnotes/\n' > "$FAKE/remote-dirs"
+out="$(encenv BACKUP_KEEP=2 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh rotates the off-site copy" 0 "$rc"
+expect_has "  purges the oldest off-site backup" "rclone purge r:tm/20250101-000000" "$(cat "$FAKE_LOG")"
+expect_eq "  and only that one" 1 "$(grep -c 'rclone purge' "$FAKE_LOG")"
+case "$(cat "$FAKE_LOG")" in *"purge r:tm/notes"*) t_fail "  never touches a folder that is not a backup" ;; *) t_ok "  never touches a folder that is not a backup" ;; esac
+fake_reset
+printf '20250101-000000/\n20250102-000000/\n20250103-000000/\n' > "$FAKE/remote-dirs"
+out="$(encenv BACKUP_KEEP=1 BACKUP_OFFSITE_KEEP=0 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "BACKUP_OFFSITE_KEEP=0 never deletes off-site" 0 "$(grep -c 'rclone purge' "$FAKE_LOG")"
+rm -f "$FAKE/remote-dirs"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "an unencrypted backup is never copied off-site" 1 "$rc"
+expect_has "  says why and where the fix is" "docs/security/backups-cifrados.md" "$out"
+case "$(cat "$FAKE_LOG")" in *"rclone copy"*) t_fail "  rclone never ran" ;; *) t_ok "  rclone never ran" ;; esac
+expect_eq "  keeps the old backups and the new local one" 3 "$(ndirs)"
 rm -f "$FB/rclone"
 if command -v rclone >/dev/null 2>&1; then
   printf 'skip rclone-missing test (rclone is installed on this host)\n'
 else
   fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
-  out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+  out="$(encenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
   expect_eq "backup.sh fails when BACKUP_RCLONE_REMOTE is set but rclone is missing" 1 "$rc"
   expect_has "  says why" "rclone is not installed" "$out"
   expect_eq "  keeps the old backups and the new local one" 3 "$(ndirs)"
 fi
+
+# OPS-02: the recipients file holds public keys only.
+fake_reset
+printf 'AGE-SECRET-KEY-1NOTAREALKEY\n' > "$WORK/bad-recipients.txt"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/bad-recipients.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a private key in BACKUP_AGE_RECIPIENTS_FILE is refused" 1 "$rc"
+expect_has "  says only the public key belongs on the server" "Only the public key (age1...) belongs on the server" "$out"
+expect_eq "  and makes no backup" 0 "$(ndirs)"
+printf 'not a key\n' > "$WORK/bad-recipients.txt"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/bad-recipients.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a recipients file without an age1 key is refused" 1 "$rc"
+out="$(pgenv BACKUP_AGE_RECIPIENTS_FILE="$WORK/missing.txt" "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "a missing recipients file is refused" 1 "$rc"
+expect_eq "  no backup from either" 0 "$(ndirs)"
+
+# OPS-02: the encrypted backup holds only .age files and the checksums; the ledger is inside.
+fake_reset; printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+out="$(encenv "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "encrypted backup.sh succeeds" 0 "$rc"
+nb="$BK/$(newest)"
+expect_eq "  files are the five .age files and SHA256SUMS" \
+  "SHA256SUMS deletion-ledger.log.age env.age keycloak.dump.age terraform.tar.gz.age travelmap.dump.age" \
+  "$(find "$nb" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+expect_has "  the ledger copy is in the backup" "$ID1" "$(tail -n +2 "$nb/deletion-ledger.log.age" | base64 -d)"
+expect_eq "  nothing is left next to it" 0 "$(leftovers)"
+expect_has "  --list says encrypted" "encrypted" "$(pgenv "$SCRIPTS/backup.sh" --list 2>&1)"
+
+# OPS-02: restoring an encrypted backup needs the key, and a wrong key changes nothing.
+fake_reset; out="$(encenv "$SCRIPTS/backup.sh" 2>&1)"; echo LIVE1 > "$FAKE/live-travelmap"; rm -f "$FAKE_LOG"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore of an encrypted backup without --identity fails" 1 "$rc"
+expect_has "  says to pass the key" "--identity" "$out"
+printf 'AGE-SECRET-KEY-OTHER\n' > "$WORK/wrong-identity.txt"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes --identity "$WORK/wrong-identity.txt" 2>&1)"; rc=$?
+expect_eq "restore with the wrong key fails" 1 "$rc"
+expect_has "  says nothing was changed" "Nothing was changed" "$out"
+expect_eq "  live data untouched" LIVE1 "$(cat "$FAKE/live-travelmap")"
+case "$(cat "$FAKE_LOG")" in *"compose"*" stop "*) t_fail "  no service was stopped" ;; *) t_ok "  no service was stopped" ;; esac
+expect_eq "  no working copy left" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" latest --yes --identity "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "restore with the key succeeds" 0 "$rc"
+expect_eq "  live app data is the backup's" LIVE0 "$(cat "$FAKE/live-travelmap")"
+expect_eq "  no decrypted working copy left" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" --drill --identity "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "the drill decrypts and restores an encrypted backup" 0 "$rc"
+expect_eq "  and leaves no decrypted copy" 0 "$(leftovers)"
+out="$(encenv "$SCRIPTS/restore.sh" --drill --identity - < "$WORK/stub-identity.txt" 2>&1)"; rc=$?
+expect_eq "--identity - reads the key from standard input" 0 "$rc"
+
+# OPS-02: the ledger copy inside the backup is replayed too, and its missing lines go back into the live ledger
+# (a server rebuilt from an off-site backup starts with an empty ledger volume).
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\nnot an id; rm -rf /\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+# shellcheck disable=SC2016  # run later by bash -c
+APPEND='while read -r l; do echo "LEDGER-APPEND $l" >> "$FAKE_LOG"; done'
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD="$APPEND" "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore replays the backup's ledger copy" 0 "$rc"
+log="$(cat "$FAKE_LOG")"
+expect_has "  the live ledger's account" "LEDGER-DELETE $ID1" "$log"
+expect_has "  the account only in the backup's copy (app)" "LEDGER-DELETE $ID2" "$log"
+expect_has "  and in Keycloak" "KC-DELETE $ID2" "$log"
+expect_has "  writes the missing line back into the live ledger" "LEDGER-APPEND $ID2 2026-10-29T01:02:03.000Z" "$log"
+expect_eq "  once, and only the missing valid one" 1 "$(grep -c 'LEDGER-APPEND' "$FAKE_LOG")"
+append_line="$(grep -n 'LEDGER-APPEND' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+up_line="$(grep -n 'compose.* up ' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ "$append_line" -lt "$up_line" ] && t_ok "  before any service starts" || t_fail "  before any service starts" "$log"
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD="$APPEND" "$SCRIPTS/restore.sh" latest --only keycloak --yes 2>&1)"; rc=$?
+expect_eq "restore --only keycloak replays the backup's copy in Keycloak" 0 "$rc"
+expect_has "  deletes the user" "KC-DELETE $ID2" "$(cat "$FAKE_LOG")"
+expect_has "  and writes the line back" "LEDGER-APPEND $ID2" "$(cat "$FAKE_LOG")"
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-29T01:02:03.000Z\n' "$ID2" > "$BK/20250101-000000/deletion-ledger.log"
+(cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" LEDGER_APPEND_CMD='exit 1' "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore fails when the ledger cannot be written back" 1 "$rc"
+expect_has "  says why" "Could not write the backup's ledger lines" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" up "*) t_fail "  nothing is started" ;; *) t_ok "  nothing is started" ;; esac
+fake_reset; out="$(pgenv LEDGER_READ_CMD='exit 3' "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh fails when the ledger exists but cannot be read" 1 "$rc"
+expect_eq "  and keeps no partial backup" 0 "$(ndirs)"
 
 cp "$WORK/.env.before-backup-tests" "$WORK/.env"
 
@@ -951,7 +1133,7 @@ import json, sys
 c = json.load(sys.stdin)
 print(" ".join(sorted("%s:%s" % (p.get("host_ip") or "0.0.0.0", p["published"]) for s in c["services"].values() for p in s.get("ports", []))))'
   )"
-  expect_eq "single-host publishes only on 127.0.0.1" "127.0.0.1:28080 127.0.0.1:28081" "$published"
+  expect_eq "single-host publishes only on 127.0.0.1 (proxy, Keycloak, tailnet admin listener)" "127.0.0.1:28080 127.0.0.1:28081 127.0.0.1:28082" "$published"
   # HOST-FE-01: with FRONTEND_MODE=selfhost the proxy is BUILT from the frontend Dockerfile (same services,
   # same ports); in pages mode it stays the stock Caddy image.
   check_compose "single-host selfhost" "backend keycloak postgres proxy " FRONTEND_MODE=selfhost
@@ -969,10 +1151,16 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
   ",".join(sorted("%s:%s" % (x.get("host_ip") or "0.0.0.0", x["published"]) for x in p.get("ports", [])))]))'
     )
   }
+  # A3: the proxy also publishes the tailnet-only admin listener, on 127.0.0.1 too.
+  # OPS-03: the stock Caddy image is whatever the compose default says (tag, or tag@sha256 once pinned).
+  # shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
+  caddy_default="$(sed -n 's/^  image: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
-    "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080" "$(proxy_json FRONTEND_MODE=selfhost)"
+    "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json FRONTEND_MODE=selfhost)"
   expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
-    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080" "$(proxy_json)"
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
+  expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
+    "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -1267,16 +1455,47 @@ kcadm_vars() { # KEY=VAL... -> "<gate state>|<login>|<KC_HOSTNAME_ADMIN_URL>" or
   ) 2>&1
 }
 base_env
-KCU=https://legion-server.tailad4a36.ts.net/auth
+# A3: with the gate on, hostname-admin is the tailnet-only listener (public name, tailnet port), never the public URL.
+KCU=https://legion-server.tailad4a36.ts.net:9443/auth
 expect_eq "admin gate: default (variable unset) is ON but without a login it is closed, no abort" "no-login||http://localhost:28081/auth" "$(kcadm_vars)"
 expect_eq "admin gate: empty variable is the same as unset" "no-login||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=)"
 expect_eq "admin gate: explicit true without a login is closed too (no abort)" "no-login||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=true)"
 expect_eq "admin gate: explicit false is OFF" "off||http://localhost:28081/auth" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=false)"
 expect_eq "admin gate: KC_ADMIN_PORT follows into the closed URL" "no-login||http://localhost:39000/auth" "$(kcadm_vars KC_ADMIN_PORT=39000)"
-expect_eq "admin gate: a login with the variable unset turns it ON (hostname-admin = public URL)" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
+expect_eq "admin gate: a login with the variable unset turns it ON (hostname-admin = tailnet listener)" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_eq "admin gate: explicit true + login is ON" "on|me@example.com|$KCU" "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_eq "admin gate: several logins, a name@provider login" "on|me@example.com,you+x@provider|$KCU" \
   "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider)"
+expect_eq "admin gate: KC_ADMIN_TAILNET_PORT follows into hostname-admin" "on|me@example.com|https://legion-server.tailad4a36.ts.net:9444/auth" \
+  "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=9444)"
+for fp in 443 8443 10000; do
+  expect_has "admin gate: KC_ADMIN_TAILNET_PORT=$fp (a Funnel port) is refused" "a port Tailscale Funnel can open" \
+    "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=$fp)"
+done
+expect_has "admin gate: a non-numeric KC_ADMIN_TAILNET_PORT is refused" "is not a TCP port" \
+  "$(kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com KC_ADMIN_TAILNET_PORT=94x3)"
+expect_has "admin gate: a non-numeric KC_ADMIN_PROXY_PORT is refused" "KC_ADMIN_PROXY_PORT '2808x' is not a TCP port" \
+  "$(kcadm_vars KC_ADMIN_PROXY_PORT=2808x)"
+# A3: deploy.sh's port check knows the tailnet admin listener and refuses one port for two settings.
+ports_check() { # KEY=VAL... -> planned ports on one line, then check_port_conflicts output and status
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
+    . "$SCRIPTS/lib/checks.sh"
+    # Stubs for the host probes (called by check_port_conflicts): nothing is listening, nothing is ours yet.
+    # shellcheck disable=SC2317
+    our_published_ports() { :; }; port_in_use() { return 1; }; listening_ports() { :; }
+    load_config >/dev/null 2>&1
+    printf 'planned:%s\n' "$(planned_host_ports | tr '\n' ' ')"
+    check_port_conflicts && echo "ports ok" || echo "ports refused"
+  ) 2>&1
+}
+expect_has "port check: single-host plans the tailnet admin listener port" "planned:28081 28080 28082 " "$(ports_check)"
+expect_has "port check: distinct ports pass" "ports ok" "$(ports_check)"
+expect_has "port check: KC_ADMIN_PROXY_PORT equal to PROXY_PORT is refused" "ports refused" "$(ports_check KC_ADMIN_PROXY_PORT=28080)"
+expect_has "  and says which port" "Port(s) 28080 planned twice" "$(ports_check KC_ADMIN_PROXY_PORT=28080)"
 expect_has "admin gate: a login with false is OFF and says so" "off|me@example.com|http://localhost:28081/auth" \
   "$(kcadm_vars KC_ADMIN_VIA_TAILSCALE=false KC_ADMIN_TAILSCALE_LOGIN=me@example.com)"
 expect_has "admin gate: ...with a warning" "KC_ADMIN_TAILSCALE_LOGIN is set but KC_ADMIN_VIA_TAILSCALE=false" \
@@ -1320,18 +1539,61 @@ kcadm_vars KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider >/dev/null
 gate="$(cat "$KC_ADMIN_GATE_DIR/kc-admin.caddy")"
 expect_has "caddy gate ON: header match on the first login" $'\theader Tailscale-User-Login me@example.com' "$gate"
 expect_has "caddy gate ON: header match on the second login" $'\theader Tailscale-User-Login you+x@provider' "$gate"
-expect_has "caddy gate ON: the same paths as the 404 matcher" $'\tpath /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*' "$gate"
+expect_has "caddy gate ON: the admin paths plus the console's static resources" $'\tpath /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/* /auth/resources/*' "$gate"
 # shellcheck disable=SC2016  # literal Caddy placeholder
-expect_eq "caddy gate ON: one handle per login, each proxying to Keycloak" 2 "$(grep -c '^	import keycloak_proxy {\$PUBLIC_HOST}$' <<<"$gate")"
+expect_eq "caddy gate ON: one handle per login, each proxying to Keycloak with the tailnet port" 2 "$(grep -c '^	import keycloak_admin_proxy {\$PUBLIC_HOST} {\$KC_ADMIN_TAILNET_PORT:9443}$' <<<"$gate")"
 hash_on="$(KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=me@example.com,you+x@provider gate_hash)"
 [ -n "$hash_on" ] && [ "$hash_on" != "$hash_off" ] && t_ok "KC_ADMIN_GATE_HASH changes with the gate (recreates the proxy container)" || t_fail "KC_ADMIN_GATE_HASH changes with the gate" "$hash_off / $hash_on"
 kcadm_vars >/dev/null
 expect_has "caddy gate: back to closed rewrites the file" "admin gate no-login" "$(cat "$KC_ADMIN_GATE_DIR/kc-admin.caddy")"
 # Wiring in the static files.
 snip="$(cat "$HERE/../caddy/snippets.caddy")"
-expect_has "snippets.caddy imports the generated gate before the 404" "import /etc/caddy/generated/*.caddy" "$snip"
-case "${snip%%@kc_admin path*}" in *"import /etc/caddy/generated/*.caddy"*) t_ok "snippets.caddy: the gate import precedes the @kc_admin 404 handle" ;; *) t_fail "snippets.caddy: the gate import precedes the @kc_admin 404 handle" ;; esac
-expect_eq "snippets.caddy: identity headers are stripped on the backend and Keycloak proxies" 2 "$(grep -c '^\s*import strip_tailscale_headers' "$HERE/../caddy/snippets.caddy")"
+# A3 (updated: these checks used to pin the generated gate INSIDE keycloak_routes, the public site).
+expect_eq "snippets.caddy imports the generated gate exactly once" 1 "$(grep -c 'import /etc/caddy/generated/\*.caddy' <<<"$snip")"
+kc_routes="$(awk '/^\(keycloak_routes\)/{p=1} p{print} p&&/^}/{exit}' <<<"$snip")"
+case "$kc_routes" in *"generated"*) t_fail "snippets.caddy: keycloak_routes (the public site) never imports the generated gate" ;; *) t_ok "snippets.caddy: keycloak_routes (the public site) never imports the generated gate" ;; esac
+kc_tailnet="$(awk '/^\(kc_admin_tailnet\)/{p=1} p{print} p&&/^}/{exit}' <<<"$snip")"
+case "${kc_tailnet%%respond*}" in *"import /etc/caddy/generated/*.caddy"*) t_ok "snippets.caddy: kc_admin_tailnet imports the gate before its 404" ;; *) t_fail "snippets.caddy: kc_admin_tailnet imports the gate before its 404" "$kc_tailnet" ;; esac
+sh_file="$(cat "$HERE/../caddy/single-host.Caddyfile")"
+expect_eq "single-host.Caddyfile: kc_admin_tailnet is imported once, by the :8081 site" 1 "$(grep -c 'import kc_admin_tailnet' <<<"$sh_file")"
+site80="$(awk '/^:80 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+case "$site80" in *kc_admin_tailnet*) t_fail "single-host.Caddyfile: the public :80 site does not import kc_admin_tailnet" ;; *) t_ok "single-host.Caddyfile: the public :80 site does not import kc_admin_tailnet" ;; esac
+expect_has "single-host.Caddyfile: the :8081 site imports kc_admin_tailnet" "import kc_admin_tailnet" "$(awk '/^:8081 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+for f in subdomains-https subdomains-tunnel; do
+  case "$(cat "$HERE/../caddy/$f.Caddyfile")" in *kc_admin_tailnet*|*generated*) t_fail "$f.Caddyfile: no admin gate" ;; *) t_ok "$f.Caddyfile: no admin gate" ;; esac
+done
+# A3 regression, static (runs without a caddy binary): nothing on a public site can serve the admin paths,
+# whatever header a request carries. The live checks with a real Caddy are below and in frontend-static.test.sh.
+adm_handle="$(awk '/^\thandle @kc_admin \{/{p=1} p{print} p&&/^\t\}/{exit}' <<<"$kc_routes")"
+expect_eq "A3: keycloak_routes answers the admin paths with a bare 404 and nothing else" \
+  $'\thandle @kc_admin {\n\t\trespond "Not found" 404\n\t}' "$adm_handle"
+expect_has "A3: keycloak_routes refuses JAX-RS matrix parameters under /auth (/auth/admin;x/)" \
+  $'@kc_matrix {\n\t\tpath /auth/*\n\t\tpath_regexp kc_matrix ;\n\t}\n\thandle @kc_matrix {\n\t\trespond "Not found" 404\n\t}' "$kc_routes"
+expect_eq "A3: the public @kc_admin matcher is a path matcher only (no header exception)" \
+  "@kc_admin path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*" "$(grep -E '^\s*@kc_admin\b' <<<"$kc_routes" | sed 's/^[[:space:]]*//')"
+for f in snippets.caddy single-host.Caddyfile subdomains-https.Caddyfile subdomains-tunnel.Caddyfile frontend-pages.caddy frontend-selfhost.caddy; do
+  stray="$(grep -n 'Tailscale-User-Login' "$HERE/../caddy/$f" | grep -vE '^[0-9]+:[[:space:]]*#|header_up -Tailscale-User-Login$|request>headers>Tailscale-User-Login delete$' || true)"
+  [ -z "$stray" ] && t_ok "A3: $f reads Tailscale-User-Login nowhere (it only deletes it)" || t_fail "A3: $f reads Tailscale-User-Login nowhere (it only deletes it)" "$stray"
+done
+for f in single-host subdomains-https subdomains-tunnel; do
+  # Every site block but the tailnet-only :8081 one is public.
+  pub="$(awk '/^[^#[:space:](].*\{$/ && $0 != "{" {site=$0} site!="" && site!=":8081 {" {print} /^}$/{site=""}' "$HERE/../caddy/$f.Caddyfile")"
+  case "$pub" in *_routes*) ;; *) t_fail "A3: the public sites of $f.Caddyfile were found (test parser)" "$pub" ;; esac
+  case "$pub" in *kc_admin_tailnet*|*keycloak_admin_proxy*|*generated*) t_fail "A3: no public site of $f.Caddyfile imports the admin gate or the admin upstream" "$pub" ;;
+    *) t_ok "A3: no public site of $f.Caddyfile imports the admin gate or the admin upstream" ;; esac
+done
+site8081="$(awk '/^:8081 \{/{p=1} p{print} p&&/^}/{exit}' <<<"$sh_file")"
+expect_eq "A3: the :8081 site imports only the log, the header hiding and the tailnet gate" \
+  "import access_log|import hide_server|import kc_admin_tailnet" "$(grep -E '^\s*import ' <<<"$site8081" | sed 's/^[[:space:]]*//' | paste -sd'|' -)"
+expect_eq "A3: keycloak_admin_proxy is only defined in snippets.caddy, never imported there" 0 "$(grep -c 'import keycloak_admin_proxy' <<<"$snip")"
+gate_on_txt="$(KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN=me@example.com bash -c '. "$1/lib/common.sh" && kc_admin_gate_content' _ "$SCRIPTS")"
+case "$gate_on_txt" in *"import keycloak_proxy "*) t_fail "A3: the generated gate uses the admin upstream, not the public one" "$gate_on_txt" ;;
+  *) t_ok "A3: the generated gate uses the admin upstream, not the public one" ;; esac
+grep -A6 '^  proxy-public:' "$HERE/../docker-compose.prod.yml" | grep -q '8081' \
+  && t_fail "A3: proxy-public (0.0.0.0:80/443) never publishes the admin listener" \
+  || t_ok "A3: proxy-public (0.0.0.0:80/443) never publishes the admin listener"
+expect_eq "A3: every published :8081 is bound to 127.0.0.1" "" "$(grep -E ':8081"' "$HERE/../docker-compose.prod.yml" | grep -v '"127.0.0.1:' || true)"
+expect_eq "snippets.caddy: identity headers are stripped on the backend, Keycloak and admin proxies" 3 "$(grep -c '^\s*import strip_tailscale_headers' "$HERE/../caddy/snippets.caddy")"
 for hname in User-Login User-Name User-Profile-Pic Headers-Info; do
   expect_has "snippets.caddy strips Tailscale-$hname" "header_up -Tailscale-$hname" "$snip"
 done
@@ -1347,6 +1609,7 @@ expect_eq ".env.example: KC_ADMIN_TAILSCALE_LOGIN is empty by default" 1 "$(grep
 expect_has "deploy.sh reports the tailnet console setting" "Admin console from the tailnet" "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "deploy.sh warns for no-login/unsupported" "kc_admin_gate_warnings" "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "status.sh warns for no-login/unsupported" "kc_admin_gate_warnings" "$(cat "$SCRIPTS/status.sh")"
+expect_has "status.sh (gate on) checks the public proxy refuses the owner's identity (A3)" "404 for the admin console even with the owner's identity" "$(cat "$SCRIPTS/status.sh")"
 if docker compose version >/dev/null 2>&1; then
   for on in false true; do
     kcenv="$(
@@ -1358,7 +1621,7 @@ if docker compose version >/dev/null 2>&1; then
 import json, sys
 c = json.load(sys.stdin)["services"]
 print(c["keycloak"]["environment"]["KC_HOSTNAME_ADMIN"], bool(c["proxy"]["environment"]["KC_ADMIN_GATE_HASH"]))')"
-    if [ "$on" = true ]; then expect_eq "compose config ON: KC_HOSTNAME_ADMIN is the public URL" "$KCU True" "$kcenv"
+    if [ "$on" = true ]; then expect_eq "compose config ON: KC_HOSTNAME_ADMIN is the tailnet listener URL" "$KCU True" "$kcenv"
     else expect_eq "compose config OFF: KC_HOSTNAME_ADMIN is the loopback URL" "http://localhost:28081/auth True" "$kcenv"; fi
   done
 fi
@@ -1373,7 +1636,8 @@ name = sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        body = ("%s %s tsl=%s tsn=%s\n" % (name, self.path, self.headers.get("Tailscale-User-Login"), self.headers.get("Tailscale-User-Name"))).encode()
+        body = ("%s %s tsl=%s tsn=%s xfh=%s xfp=%s\n" % (name, self.path, self.headers.get("Tailscale-User-Login"), self.headers.get("Tailscale-User-Name"),
+                 self.headers.get("X-Forwarded-Host"), self.headers.get("X-Forwarded-Port"))).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 s = ThreadingHTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(s.server_port)); s.serve_forever()
@@ -1381,7 +1645,11 @@ PY
   python3 -I "$CG/echo.py" "$CG/kc.port" keycloak & kc_pid=$!
   python3 -I "$CG/echo.py" "$CG/be.port" backend & be_pid=$!
   for _ in $(seq 50); do [ -s "$CG/kc.port" ] && [ -s "$CG/be.port" ] && break; sleep 0.1; done
-  KCP="$(cat "$CG/kc.port")"; BEP="$(cat "$CG/be.port")"; LP=$((KCP + 1))
+  KCP="$(cat "$CG/kc.port")"; BEP="$(cat "$CG/be.port")"
+  # Ports for the public site and the tailnet admin listener from the kernel, not KCP+1/+2 (a port next to an
+  # ephemeral one may already be taken by another process, and then the probes talk to it).
+  cg_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  LP="$(cg_port)"; AP="$(cg_port)"; [ "$AP" != "$LP" ] || AP="$(cg_port)"
   caddy_pid=""
   cu() { curl -s -o "$CG/body" -w '%{http_code}' --max-time 5 "$@"; }
   for mode in off on; do
@@ -1394,25 +1662,36 @@ PY
     fi
     sed -e "s#/etc/caddy/generated#$CG/gen#" -e "s#keycloak:8080#127.0.0.1:$KCP#" -e "s#backend:8787#127.0.0.1:$BEP#g" "$HERE/../caddy/snippets.caddy" > "$CG/snippets.caddy"
     cp "$HERE/../caddy/frontend-pages.caddy" "$CG/frontend-pages.caddy"
-    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
+    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" -e "s#^:8081 {#:$AP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
     PUBLIC_HOST=x.ts.net "$cb" adapt --config "$CG/Caddyfile" --adapter caddyfile >/dev/null 2>"$CG/adapt.err" \
       && t_ok "caddy adapt ($mode): snippets + generated gate parse" || t_fail "caddy adapt ($mode)" "$(head -3 "$CG/adapt.err")"
     PUBLIC_HOST=x.ts.net "$cb" run --config "$CG/Caddyfile" --adapter caddyfile >"$CG/caddy.log" 2>&1 & caddy_pid=$!
     for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$LP/x" && break; sleep 0.2; done
-    P="http://127.0.0.1:$LP"
+    P="http://127.0.0.1:$LP"; A="http://127.0.0.1:$AP"
+    # A3 (updated: "caddy ON: owner header on /auth/admin/ = 200" on the PUBLIC site pinned the old
+    # header exception). The public site is 404 for the admin paths in both modes, header or not.
+    expect_eq "caddy $mode: public /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
+    expect_eq "caddy $mode: public /auth/admin/ WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
+    expect_eq "caddy $mode: public master realm WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+    expect_eq "caddy $mode: public admin API WITH the owner header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/realms/japan-trip/users")"
+    expect_eq "caddy $mode: public admin console behind a matrix parameter WITH the owner header = 404" 404 "$(cu --path-as-is -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin;x/master/console/")"
+    expect_eq "caddy $mode: tailnet listener, a non-admin path = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/japan-trip/.well-known/openid-configuration")"
+    expect_eq "caddy $mode: tailnet listener, anything else = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/api/health")"
     if [ "$mode" = off ]; then
-      expect_eq "caddy OFF: /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
-      expect_eq "caddy OFF: /auth/admin/ WITH the owner header = still 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
-      expect_eq "caddy OFF: master realm with the header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy OFF: tailnet listener /auth/admin/ no header = 404" 404 "$(cu "$A/auth/admin/")"
+      expect_eq "caddy OFF: tailnet listener /auth/admin/ WITH the owner header = still 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/admin/")"
+      expect_eq "caddy OFF: tailnet listener master realm with the header = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
     else
-      expect_eq "caddy ON: /auth/admin/ no header = 404" 404 "$(cu "$P/auth/admin/")"
-      expect_eq "caddy ON: master realm no header = 404" 404 "$(cu "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
-      expect_eq "caddy ON: another login = 404" 404 "$(cu -H 'Tailscale-User-Login: evil@example.com' "$P/auth/admin/")"
-      expect_eq "caddy ON: an extension of the login = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com.evil' "$P/auth/admin/master/console/")"
-      expect_eq "caddy ON: owner header on /auth/admin/ = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener /auth/admin/ no header = 404" 404 "$(cu "$A/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener master realm no header = 404" 404 "$(cu "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy ON: tailnet listener, another login = 404" 404 "$(cu -H 'Tailscale-User-Login: evil@example.com' "$A/auth/admin/")"
+      expect_eq "caddy ON: tailnet listener, an extension of the login = 404" 404 "$(cu -H 'Tailscale-User-Login: me@example.com.evil' "$A/auth/admin/master/console/")"
+      expect_eq "caddy ON: tailnet listener, owner header on /auth/admin/ = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/admin/")"
       expect_has "caddy ON: Keycloak never sees the identity header" "tsl=None" "$(cat "$CG/body")"
-      expect_eq "caddy ON: owner header on the master realm = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$P/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
-      expect_eq "caddy ON: the second owner login = 200" 200 "$(cu -H 'Tailscale-User-Login: you+x@provider' "$P/auth/admin/")"
+      expect_has "caddy ON: Keycloak sees the public name and the tailnet port (hostname-admin)" "xfh=x.ts.net xfp=9443" "$(cat "$CG/body")"
+      expect_eq "caddy ON: tailnet listener, owner header on the master realm = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/realms/master/protocol/openid-connect/3p-cookies/step1.html")"
+      expect_eq "caddy ON: tailnet listener, owner header on the console resources = 200" 200 "$(cu -H 'Tailscale-User-Login: me@example.com' "$A/auth/resources/v1/admin/keycloak.v2/x.js")"
+      expect_eq "caddy ON: tailnet listener, the second owner login = 200" 200 "$(cu -H 'Tailscale-User-Login: you+x@provider' "$A/auth/admin/")"
     fi
     expect_eq "caddy $mode: the japan-trip realm is still public" 200 "$(cu "$P/auth/realms/japan-trip/.well-known/openid-configuration")"
     cu -H 'Tailscale-User-Login: me@example.com' -H 'Tailscale-User-Name: Me' "$P/auth/realms/japan-trip/x" >/dev/null
@@ -1451,7 +1730,7 @@ smoke() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SM/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
-    PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+    PROXY_PORT="$SP" KC_ADMIN_PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 }
 smoke_fails() { # name flag expected-text [VAR=value...]
   local name="$1" flag="$2" want="$3"; shift 3
@@ -1493,7 +1772,9 @@ smoke_fails "the admin console reachable publicly" admin_open "reachable on the 
 ON_VARS=(KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test)
 smoke kc_gated -- "${ON_VARS[@]}"
 expect_eq "smoke ON (server): healthy gate passes" 0 "$rc"
-expect_has "  header-required behaviour is checked on the LOCAL proxy" "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's" "$out"
+expect_has "  public URL and local proxy refuse the owner header; the tailnet listener requires it (A3)" "admin console and master realm: 404 on the public URL and the local proxy even with the owner's Tailscale-User-Login; on the tailnet admin listener 404 without it, served with it" "$out"
+expect_has "  the tailnet listener is probed with the public name and the tailnet port" "Host: smoke.example.test:9443" "$(cat "$SM/curl.log")"
+expect_has "  the master realm issuer is checked on the tailnet port" "master realm issuer is the tailnet admin URL (https://smoke.example.test:9443/auth)" "$out"
 expect_has "  the owner is told the exact external spoof test" "KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test PUBLIC_HOST=smoke.example.test ./scripts/smoke.sh --public-only" "$out"
 expect_has "  as a fixed WARN, mandatory until run" "[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet" "$out"
 smoke kc_gated -- KC_ADMIN_VIA_TAILSCALE= KC_ADMIN_TAILSCALE_LOGIN=owner@example.test
@@ -1501,6 +1782,12 @@ expect_eq "smoke default-on (variable empty) + login: gate checks pass" 0 "$rc"
 expect_has "  the mandatory WARN is there too" "MANDATORY until you have run it" "$out"
 smoke_fails "ON (server): console open without the header" "admin_open" "without header=200 (expected 404)" "${ON_VARS[@]}"
 smoke_fails "ON (server): the owner header is refused" "gate_denies_owner" "with the owner header=404" "${ON_VARS[@]}"
+smoke_fails "ON (server): the public proxy honours the owner header (pre-A3 behaviour)" "public_gate" "local proxy /auth/admin/ with the owner header=200 (expected 404)" "${ON_VARS[@]}"
+smoke_fails "ON (server): a forged header works on the public URL" "spoof_accepted" "public URL /auth/admin/ with the owner header=200 (expected 404)" "${ON_VARS[@]}"
+smoke_fails "OFF: a forged header works on the public URL" "spoof_accepted" "/auth/admin/ with FORGED header=200" KC_ADMIN_TAILSCALE_LOGIN=owner@example.test
+smoke kc_gated master_iss_public -- "${ON_VARS[@]}"
+expect_eq "smoke ON: master realm Frontend URL not set is a warning, not a failure" 0 "$rc"
+expect_has "  and says what to set" "the browser console cannot log in until the master realm's Frontend URL is https://smoke.example.test:9443/auth" "$out"
 smoke kc_gated -- KC_ADMIN_VIA_TAILSCALE=
 expect_eq "smoke default-on without a login does not fail (console closed)" 0 "$rc"
 expect_has "  but warns that the login is missing" "KC_ADMIN_TAILSCALE_LOGIN is empty: the console stays CLOSED for everyone" "$out"
@@ -1573,10 +1860,11 @@ expect_has "  keeps the usual message" "public http://127.0.0.1:$SP/api/health/r
 expect_eq "  and each of the 2 public health checks tried exactly 3 times (2 retries each)" 6 "$(hits /api/health/ready)"
 fake_reset; pub transient=99 -- KC_ADMIN_VIA_TAILSCALE=false SMOKE_MAX_RETRIES=1
 expect_eq "smoke retry: the per-run cap limits the retries (1 retry in all, the next check gets one attempt)" 3 "$(hits /api/health/ready)"
+# 2 requests, not 1: smoke.sh asks each admin path once without and once with a forged Tailscale-User-Login (A3).
 fake_reset; pub -- KC_ADMIN_VIA_TAILSCALE=false
-expect_eq "smoke retry: a real 404 is never retried" 1 "$(hits /auth/admin/)"
+expect_eq "smoke retry: a real 404 is never retried (one request without, one with the forged header)" 2 "$(hits /auth/admin/)"
 fake_reset; pub admin_open -- KC_ADMIN_VIA_TAILSCALE=false
-expect_eq "smoke retry: a real 200 where 404 is expected is not retried either" 1 "$(hits /auth/admin/)"
+expect_eq "smoke retry: a real 200 where 404 is expected is not retried either" 2 "$(hits /auth/admin/)"
 fake_reset; smoke transient=2 --
 expect_eq "smoke retry: full mode with a flaky local proxy passes" 0 "$rc"
 expect_has "  reports the retries" "(after 2 retries)" "$out"
@@ -1927,6 +2215,7 @@ bh() { # AGE_HOURS|none REMOTE [max] -> report text; sets rc
     # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
     . "$SCRIPTS/lib/checks.sh"
     export BACKUP_RCLONE_REMOTE="$remote"
+    export BACKUP_AGE_RECIPIENTS_FILE="${BH_RCP-$WORK/recipients.txt}"
     backup_health_report "$dir" ${3:+"$3"}
   ) 2>&1 )"; rc=$?
 }
@@ -1949,6 +2238,50 @@ bh 37 "gdrive:tm" 48
 expect_has "backup health: a 48 h limit accepts 37 h" "[ OK ] last backup" "$out"
 bh none "gdrive:tm"
 expect_has "backup health: no backup at all warns with the commands" "[WARN] no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install" "$out"
+# OPS-02: status.sh says whether backups are encrypted, with the same checks backup.sh makes.
+bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file with an age1 key is OK" "[ OK ] backups encrypted with age" "$out"
+BH_RCP="" bh 3 "gdrive:tm"
+expect_has "backup health: empty BACKUP_AGE_RECIPIENTS_FILE warns that backups are not encrypted" "[WARN] backups are NOT encrypted (BACKUP_AGE_RECIPIENTS_FILE is empty)" "$out"
+expect_has "  with the runbook" "docs/security/backups-cifrados.md" "$out"
+expect_eq "  and it is only a warning (exit 0)" 0 "$rc"
+BH_RCP="$WORK/missing.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a missing recipients file warns that no backup will be made" "is not a readable file: backup.sh makes NO backup" "$out"
+printf 'AGE-SECRET-KEY-1NOTAREALKEY\n' > "$WORK/bh-private.txt"
+BH_RCP="$WORK/bh-private.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a private key in the recipients file warns" "holds an age PRIVATE key" "$out"
+expect_not_has "  and never prints the key" "NOTAREALKEY" "$out"
+printf 'not a key\n' > "$WORK/bh-nokey.txt"
+BH_RCP="$WORK/bh-nokey.txt" bh 3 "gdrive:tm"
+expect_has "backup health: a recipients file without age1 warns" "holds no age public key" "$out"
+# A3: the admin section describes the tailnet-only listener, not the old header gate on the public name.
+admin_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_not_has "SELF-HOSTING.md no longer sends anyone to the console on the public URL" "https://<PUBLIC_HOST>/auth/admin/" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer offers the master account console on the public URL" "https://<PUBLIC_HOST>/auth/realms/master/account" "$admin_doc"
+expect_not_has "SELF-HOSTING.md no longer describes a header-gated route on the public name" "header-gated one of option A" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailnet console URL" "https://<PUBLIC_HOST>:9443/auth/admin/" "$admin_doc"
+expect_has "SELF-HOSTING.md gives the tailscale serve command for the listener" "sudo tailscale serve --bg --https=9443 http://127.0.0.1:28082" "$admin_doc"
+expect_has "SELF-HOSTING.md sets the master Frontend URL" "attributes.frontendUrl=https://<PUBLIC_HOST>:9443/auth" "$admin_doc"
+expect_has "SELF-HOSTING.md points to the master MFA runbook" "docs/security/mfa-master-realm.md" "$admin_doc"
+if [ -f "$HERE/../../../docs/security/mfa-master-realm.md" ]; then t_ok "docs/security/mfa-master-realm.md exists"; else t_fail "docs/security/mfa-master-realm.md exists"; fi
+mfa_doc="$(cat "$HERE/../../../docs/security/mfa-master-realm.md" 2>/dev/null)"
+for want in MASTER_MFA_FLOW_ENABLED MASTER_BROWSER_FLOW_VERSION master-browser-passkey-v2 "kcadm.sh update realms/master -s browserFlow=master-browser-passkey" "https://<PUBLIC_HOST>:9443/auth/admin/"; do
+  expect_has "mfa-master-realm.md mentions $want" "$want" "$mfa_doc"
+done
+# OPS-02 / M3: the setting is documented where an operator looks for it.
+envex="$(cat "$HERE/../.env.example")"
+expect_eq ".env.example: BACKUP_AGE_RECIPIENTS_FILE is written out, empty by default (plaintext, local only)" 1 \
+  "$(grep -c '^BACKUP_AGE_RECIPIENTS_FILE=$' <<<"$envex")"
+expect_has ".env.example: gives the recommended recipients path" "/etc/travelmap/backup-recipients.txt" "$envex"
+expect_has ".env.example: documents BACKUP_OFFSITE_KEEP" "# BACKUP_OFFSITE_KEEP=14" "$envex"
+expect_not_has ".env.example: no longer says the off-site copy is not rotated" "does NOT rotate the off-site copy" "$envex"
+expect_has "root .env.example points to the self-hosting settings" "BACKUP_AGE_RECIPIENTS_FILE" "$(cat "$HERE/../../../.env.example")"
+selfhost_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_has "SELF-HOSTING.md documents BACKUP_AGE_RECIPIENTS_FILE" "BACKUP_AGE_RECIPIENTS_FILE=/etc/travelmap/backup-recipients.txt" "$selfhost_doc"
+expect_has "SELF-HOSTING.md links the encrypted backups runbook" "docs/security/backups-cifrados.md" "$selfhost_doc"
+expect_has "SELF-HOSTING.md restores with --identity" "--identity -" "$selfhost_doc"
+expect_not_has "SELF-HOSTING.md no longer says the off-site copy is not rotated" "is **not** rotated by this script" "$selfhost_doc"
+expect_not_has "compose no longer says the ledger is never in a backup" "never rotated, never in a backup" "$(cat "$HERE/../docker-compose.prod.yml")"
 # shellcheck disable=SC2016  # the literal $BACKUP_DIR is the text status.sh must contain
 expect_has "status.sh uses backup_health_report" 'backup_health_report "$BACKUP_DIR"' "$(cat "$SCRIPTS/status.sh")"
 
@@ -2007,6 +2340,185 @@ for f in "$HERE"/../systemd/examples/travelmap-healthcheck.*.example; do
 done
 expect_has "healthcheck example service runs the script" "scripts/healthcheck-ping.sh" "$(cat "$HERE/../systemd/examples/travelmap-healthcheck.service.example")"
 if grep -rnE 'hc-ping\.com/[0-9a-f-]{20,}' "$HERE/../.." "$HERE/../../../docs" >/dev/null 2>&1; then t_fail "no real monitor URL committed"; else t_ok "no real monitor URL committed"; fi
+
+# --- OPS-03: third-party images pinned by digest (scripts/pin-image-digests.sh) ----------------------------
+PIN="$SCRIPTS/pin-image-digests.sh"
+out="$("$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: every third-party image of the kit is pinned or listed in image-digests.pending" 0 "$rc"
+expect_has "  and says how many are pending" "every third-party image" "$out"
+PIN_N=0
+pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
+  PIN_N=$((PIN_N + 1)); PD="$WORK/pin$PIN_N"
+  mkdir -p "$PD/tests" "$PD/backend" "$PD/frontend" "$PD/keycloak"
+  for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile image-digests.pending; do
+    cp "$HERE/../$f" "$PD/$f"
+  done
+}
+pin_fixture
+expect_has "pin --list: finds the Caddy default of the production compose" "docker-compose.prod.yml:" "$(PIN_ROOT="$PD" "$PIN" --list | grep 'caddy:')"
+expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
+expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
+printf '  redis:\n    image: docker.io/library/redis:7-alpine\n' >> "$PD/tests/compose.test.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a new image referenced by tag only fails" 1 "$rc"
+expect_has "  naming the image and the file" "docker.io/library/redis:7-alpine (tests/compose.test.yml:" "$out"
+printf 'FROM public.ecr.aws/docker/library/alpine:3.22 AS extra\nFROM extra\n' >> "$PD/backend/Dockerfile"
+expect_has "pin --check: a literal FROM by tag only fails too" "alpine:3.22 (backend/Dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"
+pin_fixture
+printf 'example.org/gone/image:1\n' >> "$PD/image-digests.pending"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a stale line in image-digests.pending fails" 1 "$rc"
+expect_has "  and names it" "stale line in image-digests.pending: example.org/gone/image:1" "$out"
+pin_fixture
+cat > "$WORK/fake-resolve" <<'EOF'
+#!/usr/bin/env bash
+# Fake resolver: a stable sha256 per reference, no network.
+printf 'sha256:%s\n' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"
+EOF
+chmod +x "$WORK/fake-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: resolves and pins every tag-only image" 0 "$rc"
+caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpine | sha256sum | cut -d' ' -f1)"
+expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
+expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
+expect_eq "  image-digests.pending keeps only its comments" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$PD/image-digests.pending")"
+expect_eq "  every listed reference now carries a digest" 0 "$(PIN_ROOT="$PD" "$PIN" --list | cut -f2 | grep -cv '@sha256:[0-9a-f]\{64\}$')"
+expect_eq "  the compose files are still valid YAML with the same services" "ok" "$(python3 -I - "$PD" "$HERE/.." <<'PY'
+import sys, yaml
+a, b = sys.argv[1], sys.argv[2]
+for f in ("docker-compose.prod.yml", "docker-compose.frontend.yml", "tests/compose.test.yml"):
+    x, y = yaml.safe_load(open(f"{a}/{f}")), yaml.safe_load(open(f"{b}/{f}"))
+    assert sorted(x["services"]) == sorted(y["services"]), f
+print("ok")
+PY
+)"
+changed="$(for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done | grep '^>' || true)"
+expect_eq "  the diff touches only image references" 0 "$(printf '%s\n' "$changed" | grep -v '^$' | grep -cv '@sha256:')"
+before="$(cat "$PD/docker-compose.prod.yml")"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write >/dev/null 2>&1
+expect_eq "pin --write twice: the second run changes nothing (no double digest)" "$before" "$(cat "$PD/docker-compose.prod.yml")"
+cat > "$WORK/fake-resolve2" <<'EOF'
+#!/usr/bin/env bash
+printf 'sha256:%064d\n' 7
+EOF
+chmod +x "$WORK/fake-resolve2"
+PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve2" "$PIN" --refresh >/dev/null 2>&1
+expect_has "pin --refresh: re-resolves a pinned tag and replaces its digest" "postgres:16-alpine@sha256:$(printf '%064d' 7)}" "$(cat "$PD/docker-compose.prod.yml")"
+expect_eq "  without leaving the old digest behind" 0 "$(grep -c 'postgres:16-alpine@sha256:[0-9a-f]*@' "$PD/docker-compose.prod.yml")"
+pin_fixture
+cat > "$WORK/bad-resolve" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in *keycloak*) echo "unauthorized" ;; *) printf 'sha256:%064d\n' 1 ;; esac
+EOF
+chmod +x "$WORK/bad-resolve"
+out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/bad-resolve" "$PIN" --write 2>&1)"; rc=$?
+expect_eq "pin --write: a reference that does not resolve to a digest fails" 1 "$rc"
+expect_eq "  and nothing is written (all or nothing)" "" "$(diff "$HERE/../docker-compose.prod.yml" "$PD/docker-compose.prod.yml")"
+
+# --- OPS-01/OPS-03: releases built on GitHub, deployed here by digest (deploy-release.sh) ------------------
+FBA="$SCRIPTS/frontend-build-args.sh"
+out="$(env -i PATH="$PATH" "$FBA")"
+expect_has "frontend-build-args: compose defaults from an empty environment" "VITE_FEATURE_TODAY=true" "$out"
+# shellcheck disable=SC2016  # the literal ${CADDY_IMAGE:-...} text of the compose file
+expect_has "  the base image is the compose default too" "CADDY_IMAGE=$(sed -n 's/^        CADDY_IMAGE: \${CADDY_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.frontend.yml")" "$out"
+expect_eq "  the commit is not a setting (APP_COMMIT left out)" 0 "$(printf '%s\n' "$out" | grep -c '^APP_COMMIT=')"
+expect_has "frontend-build-args: a setting of this server changes the arg" "VITE_FEATURE_TODAY=false" "$(env -i PATH="$PATH" FEATURE_TODAY=false "$FBA")"
+expect_has "  an empty setting falls back to the default (like :- in compose)" "VITE_FEATURE_TODAY=true" "$(env -i PATH="$PATH" FEATURE_TODAY= "$FBA")"
+
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  base_env; sed -i 's/^APP_DB_PASSWORD=$/APP_DB_PASSWORD=test-only/' "$WORK/.env"
+  rel_images="$(
+    d0="$(printf '%063d' 0)"
+    export FRONTEND_MODE=selfhost BACKEND_IMAGE="ghcr.io/o/travelmap-backend@sha256:${d0}1" \
+      BACKEND_TOOLS_IMAGE="ghcr.io/o/travelmap-backend-tools@sha256:${d0}2" \
+      KEYCLOAK_IMAGE="ghcr.io/o/travelmap-keycloak@sha256:${d0}3" PROXY_IMAGE="ghcr.io/o/travelmap-proxy@sha256:${d0}4"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+    COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}tools" compose config --format json | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["services"]
+print(" ".join(s[k]["image"].split("@sha256:")[1][-1] + ":" + k if k in s else "missing:" + k for k in ("backend", "migrate", "keycloak", "proxy")))'
+  )"
+  expect_eq "compose: BACKEND_IMAGE, BACKEND_TOOLS_IMAGE, KEYCLOAK_IMAGE and PROXY_IMAGE replace the local builds" "1:backend 2:migrate 3:keycloak 4:proxy" "$rel_images"
+else
+  printf 'skip release image compose check (no docker compose CLI)\n'
+fi
+
+DR="$SCRIPTS/deploy-release.sh"
+HEAD_SHA="$(git -C "$HERE/../../.." rev-parse HEAD)"
+PARENT_SHA="$(git -C "$HERE/../../.." rev-parse HEAD~1)"
+mkdir -p "$WORK/rel"
+manifest() { # <file> <commit> [extra line] -> a well-formed manifest for prefix ghcr.io/owner/travelmap-
+  {
+    printf 'RELEASE_COMMIT=%s\n' "$2"
+    printf 'BACKEND_IMAGE=ghcr.io/owner/travelmap-backend@sha256:%064d\n' 1
+    printf 'BACKEND_TOOLS_IMAGE=ghcr.io/owner/travelmap-backend-tools@sha256:%064d\n' 2
+    printf 'KEYCLOAK_IMAGE=ghcr.io/owner/travelmap-keycloak@sha256:%064d\n' 3
+    printf 'PROXY_IMAGE=ghcr.io/owner/travelmap-proxy@sha256:%064d\n' 4
+    printf 'FRONTEND_BUILD_ARGS=%s\n' "$(env -i PATH="$PATH" "$FBA" | paste -sd ';' -)"
+    [ -z "${3:-}" ] || printf '%s\n' "$3"
+  } > "$1"
+}
+dr() { out="$(env RELEASE_MAIN_REF="${RMR:-HEAD}" RELEASE_STATE_DIR="$WORK/rel/state" RELEASE_SPOOL_DIR="$WORK/rel/spool" "$@" 2>&1)"; rc=$?; }
+base_env
+manifest "$WORK/rel/ok.env" "$HEAD_SHA"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release: off (exit 1) while RELEASE_IMAGE_PREFIX is not set" 1 "$rc"
+expect_has "  and says so" "RELEASE_IMAGE_PREFIX is not set" "$out"
+printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate: a manifest of main, pinned by digest, at the checkout commit passes" 0 "$rc"
+expect_has "  and says what it checked" "pinned by digest" "$out"
+dr_bad() { # <label> <expected message> <manifest file>
+  dr "$DR" --validate "$3"
+  expect_eq "deploy-release --validate refuses $1" 1 "$rc"
+  expect_has "  ($1)" "$2" "$out"
+}
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=ghcr.io/owner/travelmap-backend:latest|" "$WORK/rel/m.env"
+dr_bad "an image by tag" "is not ghcr.io/owner/travelmap-backend@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"; sed -i "s|^KEYCLOAK_IMAGE=ghcr.io/owner/|KEYCLOAK_IMAGE=ghcr.io/evil/|" "$WORK/rel/m.env"
+dr_bad "an image of another namespace" "is not ghcr.io/owner/travelmap-keycloak@sha256" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'EXTRA_HOOK=x'
+dr_bad "an unknown key" "unknown key EXTRA_HOOK" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA" "RELEASE_COMMIT=$HEAD_SHA"
+dr_bad "a key given twice" "RELEASE_COMMIT given twice" "$WORK/rel/m.env"
+# shellcheck disable=SC2016  # the literal $(...) is the point: the manifest is data, never run
+manifest "$WORK/rel/m.env" "$HEAD_SHA" 'PROXY_IMAGE=$(touch /tmp/pwned)'
+dr_bad "a line with shell syntax (it is never sourced)" "unexpected line" "$WORK/rel/m.env"
+ln -sf "$WORK/rel/ok.env" "$WORK/rel/link.env"
+dr_bad "a symlink" "missing or a symlink" "$WORK/rel/link.env"
+manifest "$WORK/rel/m.env" "$(printf '%040d' 9)"
+dr_bad "a commit this checkout does not have" "is not in this checkout" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$PARENT_SHA"
+dr_bad "an older commit (no silent downgrade)" "use --rollback" "$WORK/rel/m.env"
+manifest "$WORK/rel/m.env" "$HEAD_SHA"
+RMR="$PARENT_SHA" dr "$DR" --validate "$WORK/rel/m.env"
+expect_eq "deploy-release --validate refuses a commit that is not on main" 1 "$rc"
+expect_has "  (not on main)" "is not on $PARENT_SHA" "$out"
+printf 'FRONTEND_MODE=selfhost\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): same frontend settings as this .env passes" 0 "$rc"
+printf 'FEATURE_TODAY=false\n' >> "$WORK/.env"
+dr "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release --validate (selfhost): a frontend built with other settings is refused" 1 "$rc"
+expect_has "  naming the setting" "VITE_FEATURE_TODAY=false" "$out"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+mkdir -p "$WORK/rel/spool"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: nothing waiting is not an error" 0 "$rc"
+expect_has "  and says so" "No release waiting" "$out"
+manifest "$WORK/rel/spool/release-$PARENT_SHA.env" "$PARENT_SHA"
+dr "$DR" --spool
+expect_eq "deploy-release --spool: a refused manifest fails the unit" 1 "$rc"
+expect_eq "  and is kept in state/failed, out of the spool" "1 0" "$(find "$WORK/rel/state/failed" -name 'release-*.env' | wc -l | tr -d ' ') $(find "$WORK/rel/spool" -name 'release-*.env' | wc -l | tr -d ' ')"
+dr "$DR" --rollback
+expect_eq "deploy-release --rollback without a previous release fails" 1 "$rc"
+expect_has "  and says so" "no previous release recorded" "$out"
+for f in travelmap-release.path travelmap-release.service; do
+  expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
+done
+expect_has "the release service runs as the deploy user, from the spool" "ExecStart=@SELFHOST_DIR@/scripts/deploy-release.sh --spool" "$(cat "$HERE/../systemd/examples/travelmap-release.service.example")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

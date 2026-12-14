@@ -88,7 +88,7 @@ say "  listening now: $(listening_ports | cut -f1 | tr '\n' ' ')"
 if [ -f "$ENV_FILE" ]; then
   ( load_config >/dev/null && check_port_conflicts && ok "planned ports free: $(planned_host_ports | tr '\n' ' ')" ) || true
 else
-  for p in 28080 28081; do port_in_use "$p" && warn "default port $p is taken: change it in .env" || ok "default port $p free"; done
+  for p in 28080 28081 28082; do port_in_use "$p" && warn "default port $p is taken: change it in .env" || ok "default port $p free"; done
 fi
 
 step "Firewall (read-only check)"

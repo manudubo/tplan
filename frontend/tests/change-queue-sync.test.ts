@@ -1,3 +1,4 @@
+// @vitest-environment node
 // WP-11: the outbox and the engine that sends it. Memory port and a fake server; the real IndexedDB path is exercised in
 // tests/e2e/mobile-change-queue.spec.ts. Every rule of modules/changeQueue/sync.ts is pinned here.
 import { describe, it, expect, vi } from 'vitest';

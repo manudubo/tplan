@@ -1,3 +1,4 @@
+// @vitest-environment node
 // IR-01: activation may only retire this app's own old caches (CacheStorage is shared
 // by every project on the same origin). IR-02: a build whose JS/CSS chunks could not be
 // cached at all must not install, so the previous complete worker stays in charge.

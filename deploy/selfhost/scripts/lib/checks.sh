@@ -34,13 +34,19 @@ planned_host_ports() {
   echo "$KC_ADMIN_PORT"
   case "$COMPOSE_PROFILES" in
     *public-proxy*) echo 80; echo 443 ;;
-    *local-proxy*) echo "$PROXY_PORT" ;;
+    *local-proxy*) echo "$PROXY_PORT"; echo "$KC_ADMIN_PROXY_PORT" ;;
   esac
 }
 
 # Fail when a planned port is taken by something that is not this stack.
 check_port_conflicts() {
-  local port ours conflicts=0
+  local port ours dup conflicts=0
+  # Two settings on one port (e.g. KC_ADMIN_PROXY_PORT = PROXY_PORT): compose would fail half-way.
+  dup="$(planned_host_ports | sort | uniq -d | tr '\n' ' ')"
+  if [ -n "$dup" ]; then
+    fail "Port(s) ${dup% } planned twice: PROXY_PORT, KC_ADMIN_PORT and KC_ADMIN_PROXY_PORT must all differ."
+    return 1
+  fi
   ours="$(our_published_ports)"
   for port in $(planned_host_ports); do
     if printf '%s\n' "$ours" | grep -qx "$port"; then
@@ -52,7 +58,7 @@ check_port_conflicts() {
     fi
   done
   if [ "$conflicts" = 1 ]; then
-    say "  Pick free ports in .env (PROXY_PORT, KC_ADMIN_PORT). Used ports: $(listening_ports | cut -f1 | tr '\n' ' ')"
+    say "  Pick free ports in .env (PROXY_PORT, KC_ADMIN_PORT, KC_ADMIN_PROXY_PORT). Used ports: $(listening_ports | cut -f1 | tr '\n' ' ')"
     return 1
   fi
   return 0
@@ -146,7 +152,7 @@ mail_status_report() {
 
 # Backup health for status.sh (RESILIENCE-02). Prints [ OK ] / [WARN] lines with the exact remedy command.
 #   backup_health_report <backup dir> [max age in hours, default BACKUP_MAX_AGE_H or 36]
-# Reads BACKUP_RCLONE_REMOTE from the environment. Warnings only: a missing off-site copy or an old backup is
+# Reads BACKUP_RCLONE_REMOTE and BACKUP_AGE_RECIPIENTS_FILE from the environment. Warnings only: a missing off-site copy or an old backup is
 # something to fix today, not a reason to fail the whole status. Never prints the remote's value, only whether it is set.
 backup_health_report() {
   local dir="$1" max_h="${2:-${BACKUP_MAX_AGE_H:-36}}" latest age_h
@@ -166,5 +172,19 @@ backup_health_report() {
     warn "no off-site backup (BACKUP_RCLONE_REMOTE is empty): every backup lives on this one server, so a dead disk loses the data AND the backups. Fix: rclone config   then set BACKUP_RCLONE_REMOTE=<remote>:travelmap-backups in .env   then ./scripts/backup.sh   (docs/SELF-HOSTING.md 'Backups and restore')"
   else
     ok "off-site copy configured (BACKUP_RCLONE_REMOTE is set; backup.sh copies every backup there before rotating)"
+  fi
+  # OPS-02: the same checks backup.sh makes before writing anything, so a broken setting shows here before the
+  # nightly run fails. Prints the file's path (public keys only), never its content.
+  local rcp="${BACKUP_AGE_RECIPIENTS_FILE:-}"
+  if [ -z "$rcp" ]; then
+    warn "backups are NOT encrypted (BACKUP_AGE_RECIPIENTS_FILE is empty): each one holds a plaintext copy of .env and the personal data, and backup.sh refuses to copy it off-site. Fix: docs/security/backups-cifrados.md steps 1 and 2, then ./scripts/backup.sh --dry-run"
+  elif [ ! -f "$rcp" ] || [ ! -r "$rcp" ]; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp is not a readable file: backup.sh makes NO backup until it is. Fix: docs/security/backups-cifrados.md step 2, then ./scripts/backup.sh --dry-run"
+  elif grep -q 'AGE-SECRET-KEY-' "$rcp"; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp holds an age PRIVATE key: backup.sh makes NO backup, and the key must not be on this server. Fix: delete the file, keep the private key offline, put only the public key (age1...) in a new file"
+  elif ! grep -qE '^[[:space:]]*(age1[0-9a-z]+|ssh-(ed25519|rsa) )' "$rcp"; then
+    warn "BACKUP_AGE_RECIPIENTS_FILE=$rcp holds no age public key (a line starting with age1...): backup.sh makes NO backup until it does"
+  else
+    ok "backups encrypted with age (BACKUP_AGE_RECIPIENTS_FILE holds a public key)"
   fi
 }

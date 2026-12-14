@@ -20,10 +20,16 @@ concurrency:
   group: security-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Runner trust (audit 2026-12-12 A1, OPS-01, OPS-04): the self-hosted runners live on the production host, so they
+# only run code that is already on main: a push, the weekly schedule or a manual run of main, never by Dependabot.
+# Pull requests, Dependabot and feature branches always run on GitHub-hosted runners. Every npm install skips
+# lifecycle scripts (--ignore-scripts); nothing in the lockfiles needs one (esbuild, workerd and sharp find their
+# platform packages without it; the Playwright browsers have their own explicit step).
+# Guarded by frontend/tests/workflows-runner-trust.test.ts.
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -37,7 +43,7 @@ jobs:
         run: scripts/ci/changed-paths.sh "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   gitleaks:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,19 +64,24 @@ jobs:
         run: ./gitleaks detect --source . --redact --no-banner --verbose
 
   accessibility:
-    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (vars.RUNNER_LIGHT || vars.RUNNER)) || '"ubuntu-24.04"') }}
     needs: [changes]
     if: needs.changes.outputs.ui == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: tests
-      - run: npm i --no-save axe-core@4.12.1
+      - run: npm i --no-save --ignore-scripts axe-core@4.12.1
+      # The version every axe step below reports against (tests/e2e/fixtures/axe.ts AXE_VERSION, ui-review skill).
+      - name: axe-core is 4.12.1
+        run: node -e "const v = require('axe-core/package.json').version; if (v !== '4.12.1') { console.error('axe-core ' + v + ', expected 4.12.1'); process.exit(1); }"
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       - run: npm run build --workspace=frontend
@@ -92,6 +103,9 @@ jobs:
       - name: Wait for the shared local ports
         run: scripts/ci/port-lock.sh acquire
       - name: Serve production build
+        # npx --yes installs wait-on on the fly: no lifecycle scripts there either (OPS-04).
+        env:
+          npm_config_ignore_scripts: 'true'
         run: |
           npm run preview --workspace=frontend -- --port 4173 &
           npx --yes wait-on@8.0.5 http://localhost:4173/tplan/index.html
@@ -107,11 +121,39 @@ jobs:
         env:
           SKIP_REAL_AUTH: 'true'
           AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      # QA-03: the axe checks inside the main page specs (dashboard, profile, trip, budget, landing, editor, the AI
+      # planner, the language selector), which used to be fixme everywhere because no other job installs axe-core.
+      # --grep axe runs only their axe tests (the rest already runs in the e2e job). CI_AXE=1 (tests/e2e/fixtures/axe.ts)
+      # turns a missing axe-core into a failure, not a skip. Fails on serious or critical; minor and moderate ones are
+      # written on the test as axe-minor annotations. Guarded by frontend/tests/axe-in-ci.test.ts.
+      - name: axe-core on the main pages (dashboard, profile, trip, budget, landing, editor, AI planner)
+        run: npx playwright test e2e/pages-a11y.spec.ts e2e/landing-es.spec.ts e2e/trip-edit-es.spec.ts e2e/budget-es.spec.ts e2e/language-switch.spec.ts e2e/ai-planner-flow.spec.ts --project=chromium --grep axe
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      # The same for the Keycloak theme the realm uses now (terraform/keycloak/main.tf: japan-trip-v4), sign-in
+      # screens and the passkey-first states. Rendered from captured HTML: no Keycloak.
+      - name: axe-core on the active Keycloak theme (japan-trip-v4)
+        run: npx playwright test e2e/idp-theme-render.spec.ts e2e/idp-passkey-first-render.spec.ts --project=chromium --grep axe
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          IDP_THEME: japan-trip-v4
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          CI_AXE: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
       # Lighthouse: accessibility must stay >= 0.95 (A11Y-05). Performance (PERF-01) fails only below 0.6, a floor
       # about 25 points under the worst local run (index 0.93 to 1.0, tokyo 0.83 to 0.87, 2026-10-24): a shared
       # CI host is noisy, so this catches a collapse, not a drift. The real trend is the summary table below.
       - name: Lighthouse
+        # npx --yes installs @lhci/cli on the fly: no lifecycle scripts (OPS-04). Chrome comes from CHROME_PATH below.
+        env:
+          npm_config_ignore_scripts: 'true'
         run: |
           # Self-hosted runners have no system Chrome (GitHub-hosted ones do): use the Playwright Chromium
           # installed above.

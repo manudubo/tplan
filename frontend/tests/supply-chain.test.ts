@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Supply-chain guards (audit "dependencies"): packages the backend bundle
 // imports at runtime must be dependencies, or `npm audit --omit=dev` and
 // `npm ci --omit=dev` under-report what actually ships.

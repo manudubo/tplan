@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { runLiveCheck } from '../scripts/aiLiveCheck';
 import { errorOf, outlineOf, pieceFor, router, stop, streamOf } from './helpers/aiStaged';

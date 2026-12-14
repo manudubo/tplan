@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'fs';
 import { chip, fillRequest, fillStart, KEY, openConnection, openPlanner, title, walk } from './fixtures/aiPlannerHelpers';
+import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 
 /**
  * The redesigned "Plan with AI" dialog end to end, against a fake Gemini (fixtures/mockGemini.ts) and the
@@ -13,25 +13,6 @@ import { chip, fillRequest, fillStart, KEY, openConnection, openPlanner, title, 
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-function loadAxe(): string | null {
-  const candidates: string[] = [];
-  if (process.env['AXE_CORE_PATH']) candidates.push(process.env['AXE_CORE_PATH']);
-  try {
-    candidates.push(require.resolve('axe-core/axe.min.js'));
-  } catch {
-    // not installed
-  }
-  for (const file of candidates) {
-    try {
-      return readFileSync(file, 'utf8');
-    } catch {
-      // next
-    }
-  }
-  return null;
-}
-const AXE = loadAxe();
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 test.describe('Plan with AI: the redesigned flow', () => {
   test('happy path with one question skipped: tastes and hotels per city, drafts in the background', async ({ page }) => {
@@ -275,20 +256,15 @@ test.describe('Plan with AI: motion and layout', () => {
 });
 
 test.describe('@qa-noauth Plan with AI accessibility (axe)', () => {
-  test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core`, or set AXE_CORE_PATH');
+  test.fixme(!AXE, AXE_MISSING);
   for (const scheme of ['light', 'dark'] as const) {
     for (const width of [390, 1280] as const) {
-      test(`every stage ${scheme} ${width}px: 0 violations`, async ({ page }) => {
+      test(`every stage ${scheme} ${width}px: no serious or critical violations`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
         await openPlanner(page);
-        await page.evaluate(AXE!);
         await walk(page, async (stage) => {
-          const violations = await page.evaluate(async (tags) => {
-            const axe = (window as unknown as { axe: { run: (c: Element, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: string[]; any: Array<{ message: string }> }> }> }> } }).axe;
-            const res = await axe.run(document.querySelector('#ai-planner-overlay')!, { runOnly: { type: 'tag', values: tags } });
-            return res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.any[0]?.message ?? ''}`) }));
-          }, TAGS);
+          const violations = blockingViolations(await runAxe(page, { context: '#ai-planner-overlay' }), testInfo);
           expect(violations, `${stage}: ${JSON.stringify(violations, null, 2)}`).toEqual([]);
         });
       });

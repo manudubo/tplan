@@ -1,3 +1,4 @@
+// @vitest-environment node
 // PWA-01: manifest / apple-touch icons are first-party files and precached.
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'fs';

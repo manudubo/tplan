@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { QuestionCarousel } from '../src/modules/ai/carousel';
 import { preferencesBlock, validateQuestions, withTastesQuestion, type Question } from '../src/modules/ai/questions';

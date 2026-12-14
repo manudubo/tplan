@@ -1,3 +1,4 @@
+// @vitest-environment node
 // P3: the install-time precache is the startup level only (target <= 200 KB gzip, was 605 KB / 78 files).
 // The real-build check runs when a build directory is given (SW_BUDGET_DIST=<dist> npx vitest run ...); the
 // synthetic checks always run.

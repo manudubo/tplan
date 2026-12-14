@@ -1,3 +1,4 @@
+// @vitest-environment node
 // WP-15: the build switch, the URL opt-in, the sheet's geometry and how the switch is wired.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -29,3 +29,14 @@ import /etc/caddy/frontend-{$FRONTEND_MODE:pages}.caddy
 	# Lowest priority: after /api, /auth and health, whatever is left.
 	import site_fallback
 }
+
+# Tailnet-only admin listener (A3, OWNER-ADMIN-02). docker-compose.prod.yml publishes it on
+# 127.0.0.1:KC_ADMIN_PROXY_PORT (28082) and nothing public points at it: the owner runs
+# `tailscale serve --bg --https=9443 http://127.0.0.1:28082` (tailnet only; 9443 is not a port
+# Funnel can open, and the Funnel on 443 keeps pointing at :80 above). Without
+# KC_ADMIN_VIA_TAILSCALE=true + a login, every path here is 404.
+:8081 {
+	import access_log
+	import hide_server
+	import kc_admin_tailnet
+}

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Build and delivery (package Q): the pre-compression step and the static shape of the delivery config.
 // The real Caddy behaviour (which sidecar answers which Accept-Encoding) is exercised by
 // deploy/selfhost/tests/frontend-static.test.sh, which needs a caddy binary; this file needs none and

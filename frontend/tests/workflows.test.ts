@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Review M1/M2/N2: deploy gating and supply-chain pins in the GitHub Actions
 // workflows. Parses the real YAML (not regexes over text) and, for the
 // deploy-backend configuration gate, executes the step's shell script with
@@ -40,12 +41,15 @@ function load(name: string): Workflow {
 }
 
 // Self-hosted switch: repo variable RUNNER holds a JSON runs-on value; unset means GitHub-hosted.
-const RUNS_ON = '${{ fromJSON(vars.RUNNER || \'"ubuntu-latest"\') }}';
+// Audit 2026-12-12 (A1, OPS-04): the self-hosted runner only for trusted runs of main, never a pull request or Dependabot
+// (frontend/tests/workflows-runner-trust.test.ts evaluates the expression).
+const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
+const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-24.04"\') }}';
 // `--with-deps` needs root (apt): only on GitHub-hosted runners; the self-hosted installer does it.
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 
 const ALL = readdirSync(WF_DIR).filter((f) => f.endsWith('.yml'));
-const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml'];
+const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml', 'release-images.yml'];
 
 /** Split a `&&`-only condition into normalised clauses; fail on `||` or `!`. */
 function andClauses(cond: string | undefined): string[] {
@@ -56,8 +60,8 @@ function andClauses(cond: string | undefined): string[] {
 }
 
 describe('workflow inventory', () => {
-  it('finds the seven workflows', () => {
-    expect(ALL.sort()).toEqual(['ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'security.yml', 'visual-baselines.yml']);
+  it('finds the ten workflows', () => {
+    expect(ALL.sort()).toEqual(['agent-deps-update.yml', 'agent-pr-review.yml', 'ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'release-images.yml', 'security.yml', 'visual-baselines.yml']);
   });
 });
 
@@ -598,6 +602,49 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(steps[guards]!.run).toContain('-lockfile=readonly');
     // State and plugins outside the checkout.
     expect(steps[guards]!.env?.['TF_DATA_DIR']).toContain('runner.temp');
+  });
+
+  describe('IDP-04: the CI Keycloak listens on loopback only', () => {
+    it('starts Keycloak with KC_HTTP_HOST=127.0.0.1 and checks the listeners once it is healthy', () => {
+      const run = script.slice(script.indexOf('docker run -d --pull never --name "$KC_CONTAINER"'));
+      expect(run.slice(0, run.indexOf('start-dev'))).toContain('-e KC_HTTP_HOST=127.0.0.1');
+      expect(script).toContain('healthy) assert_loopback_only;');
+    });
+
+    // The function as written in the script, run with a stub `docker exec` that prints a fake /proc/net/tcp.
+    const fn = /^assert_loopback_only\(\) \{[\s\S]*?^\}$/m.exec(script)![0];
+    const check = (tcp: string) => {
+      const harness = `KC_CONTAINER=kc KC_PORT=8080 KC_MGMT_PORT=9000
+die() { echo "DIE $*"; exit 1; }
+docker() { printf '%s\\n' "$FAKE_TCP"; }
+${fn}
+assert_loopback_only`;
+      return spawnSync('bash', ['-c', harness], { env: { PATH: process.env['PATH'] ?? '', FAKE_TCP: tcp }, encoding: 'utf8' });
+    };
+    const head = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+    const row = (addr: string, st = '0A') => `   0: ${addr} 00000000:0000 ${st} 00000000:00000000 00:00000000 00000000  1000        0 1 1`;
+
+    it('passes when 8080 and 9000 listen on 127.0.0.1 and ::1', () => {
+      const r = check([head, row('0100007F:1F90'), row('0100007F:2328'), row('00000000000000000000000001000000:1F90')].join('\n'));
+      expect(r.status, r.stdout).toBe(0);
+    });
+
+    it('fails when the HTTP port listens on 0.0.0.0', () => {
+      const r = check([head, row('00000000:1F90'), row('0100007F:2328')].join('\n'));
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain('port 8080 beyond loopback');
+    });
+
+    it('fails when the management port listens on all IPv6 addresses', () => {
+      const r = check([head, row('0100007F:1F90'), row('00000000000000000000000000000000:2328')].join('\n'));
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain('port 9000 beyond loopback');
+    });
+
+    it('ignores sockets that are not listening and other ports', () => {
+      const r = check([head, row('00000000:1F90', '01'), row('00000000:0016')].join('\n'));
+      expect(r.status, r.stdout).toBe(0);
+    });
   });
 
   it('starts a pinned Mailpit on loopback only and removes it with Keycloak', () => {

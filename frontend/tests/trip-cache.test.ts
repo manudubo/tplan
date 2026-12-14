@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Offline copy of the last viewed trips (OFFLINE-02): per-user, bounded, wiped on sign-out,
 // and never throwing when storage is missing. Tested with an in-memory TripStore.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // PRIV-01: Inter is served from this site (no request to Google Fonts from the app or the Keycloak theme),
 // and every page links the privacy page.
 import { describe, it, expect } from 'vitest';

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // recover.html follows the multi-page conventions: a Vite entry, the shared shell (skip link,
 // navbar, landmark), the CSP meta via the plugin, and no secrets or third-party scripts.
 import { describe, it, expect } from 'vitest';

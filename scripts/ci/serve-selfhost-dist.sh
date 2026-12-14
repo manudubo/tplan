@@ -29,7 +29,10 @@ sed -e "s#backend:8787#127.0.0.1:$(cat "$WORK/backend.port")#g" -e "s#keycloak:8
   "$REPO/deploy/selfhost/caddy/snippets.caddy" > "$WORK/caddy/snippets.caddy"
 sed "s#/srv/frontend#$DIST#g" "$REPO/deploy/selfhost/caddy/frontend-selfhost.caddy" > "$WORK/caddy/frontend-selfhost.caddy"
 cp "$REPO/deploy/selfhost/caddy/frontend-pages.caddy" "$WORK/caddy/"
-sed -e "s#/etc/caddy/#$WORK/caddy/#g" -e "s#^:80 {#http://127.0.0.1:$PORT, http://localhost:$PORT {#" "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$WORK/caddy/single-host.Caddyfile"
+# The tailnet-only admin listener (:8081, A3) is dropped: only the public site is served here, and a fixed
+# port must never be bound on a CI host.
+sed -e "s#/etc/caddy/#$WORK/caddy/#g" -e "s#^:80 {#http://127.0.0.1:$PORT, http://localhost:$PORT {#" -e '/^:8081 {/,/^}/d' \
+  "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$WORK/caddy/single-host.Caddyfile"
 cd "$WORK"
 FRONTEND_MODE=selfhost PUBLIC_HOST=localhost XDG_DATA_HOME="$WORK/xdg" XDG_CONFIG_HOME="$WORK/xdgc" \
   "$CADDY" run --config "$WORK/caddy/single-host.Caddyfile" --adapter caddyfile

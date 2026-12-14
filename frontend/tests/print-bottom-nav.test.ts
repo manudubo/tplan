@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The bottom bar is screen-only chrome: print.css hides it and drops the room it reserves.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

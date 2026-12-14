@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { en } from '@/i18n/catalog/en/editor';
 import { es } from '@/i18n/catalog/es/editor';

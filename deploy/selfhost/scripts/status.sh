@@ -34,6 +34,20 @@ if [ "$INGRESS" = cloudflared ]; then
   [ "$state" = running ] && ok "cloudflared: running" || bad "cloudflared: $state"
 fi
 
+step "Deployed commit"
+# The commit each running image was built from (deploy.sh APP_COMMIT; audit 2026-12-12 annex 14), against this checkout.
+head="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
+show_commit() {
+  case "$2" in
+    "") say "  $1: no commit recorded (built before this check existed, or outside a git checkout)" ;;
+    unknown) say "  $1: commit unknown (built outside a git checkout)" ;;
+    "$head") ok "$1: $2 (this checkout)" ;;
+    *) warn "$1: $2, this checkout is $head (./scripts/deploy.sh deploys it)" ;;
+  esac
+}
+show_commit backend "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$COMPOSE_PROJECT_NAME-backend" 2>/dev/null || true)"
+[ "$FRONTEND_MODE" != selfhost ] || show_commit "frontend (/version.json)" "$(proxy_version_commit "$PUBLIC_HOST")"
+
 step "Readiness"
 code="$(backend_get_status /api/health/ready)"
 [ "$code" = 200 ] && ok "backend /api/health/ready: 200" || bad "backend /api/health/ready: $code (503 = database down or not migrated)"
@@ -48,7 +62,15 @@ fi
 
 step "Admin console from the tailnet (KC_ADMIN_VIA_TAILSCALE)"
 case "$KC_ADMIN_GATE_STATE" in
-  on) ok "ON for ${KC_ADMIN_TAILSCALE_LOGIN}; publicly 404. Run the external spoof test from outside the tailnet (docs/SELF-HOSTING.md 'Admin console')" ;;
+  on) ok "ON for ${KC_ADMIN_TAILSCALE_LOGIN} on the tailnet-only listener https://${PUBLIC_HOST}:${KC_ADMIN_TAILNET_PORT}/auth/admin/ (tailscale serve -> $(admin_proxy_url)); always 404 on the public URL"
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $PUBLIC_HOST" -H 'X-Forwarded-Proto: https' "$(admin_proxy_url)/auth/admin/" 2>/dev/null || true)"
+      [ "$code" = 404 ] && ok "tailnet admin listener $(admin_proxy_url): 404 without the owner's identity" \
+        || bad "tailnet admin listener $(admin_proxy_url)/auth/admin/ without identity: ${code:-000} (expected 404)"
+      # A3: the public proxy has no header exception; the owner's own identity must get 404 there too.
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $PUBLIC_HOST" -H 'X-Forwarded-Proto: https' \
+        -H "Tailscale-User-Login: ${KC_ADMIN_TAILSCALE_LOGIN%%,*}" "$(local_proxy_url)/auth/admin/" 2>/dev/null || true)"
+      [ "$code" = 404 ] && ok "public proxy $(local_proxy_url): 404 for the admin console even with the owner's identity" \
+        || bad "public proxy $(local_proxy_url)/auth/admin/ with the owner's identity: ${code:-000} (expected 404, A3)" ;;
   off) ok "OFF (KC_ADMIN_VIA_TAILSCALE=false): the console is closed for everyone" ;;
   *) kc_admin_gate_warnings ;;
 esac

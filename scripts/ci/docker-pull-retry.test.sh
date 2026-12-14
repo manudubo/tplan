@@ -22,13 +22,17 @@ cat > "$WORK/bin/docker" <<'EOF'
 echo "$*" >> "$STUB_DIR/docker.log"
 key() { printf '%s' "$1" | tr -c 'A-Za-z0-9' '_'; }
 case "$1 $2" in
-  "image inspect") [ -e "$STUB_DIR/present-$(key "$3")" ] ;;
+  "image inspect")
+    if [ "$3" = --format ]; then cat "$STUB_DIR/digests-$(key "$5")" 2>/dev/null; else [ -e "$STUB_DIR/present-$(key "$3")" ]; fi ;;
   "pull "*)
     n=$(( $(cat "$STUB_DIR/pulls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_DIR/pulls"
     # STUB_FAIL_PREFIX limits the failures to references starting with it (a rate-limited registry).
     if [ -n "${STUB_FAIL_PREFIX:-}" ] && [ "${2#"$STUB_FAIL_PREFIX"}" = "$2" ]; then :
     elif [ "$n" -le "${STUB_FAILS:-0}" ] || [ -n "${STUB_FAIL_PREFIX:-}" ]; then echo "${STUB_MSG:-boom}" >&2; exit 125; fi
-    touch "$STUB_DIR/present-$(key "$2")"; echo "Status: Downloaded newer image for $2" ;;
+    touch "$STUB_DIR/present-$(key "$2")"
+    # A pull by digest records that digest as the image's RepoDigest, like the daemon.
+    case "$2" in *@sha256:*) n2="${2%@*}"; printf '%s@%s\n' "${n2%:*}" "${2##*@}" > "$STUB_DIR/digests-$(key "$2")" ;; esac
+    echo "Status: Downloaded newer image for $2" ;;
   "tag "*) touch "$STUB_DIR/present-$(key "$3")" ;;
   "save -o") echo "$4" > "$3" ;;
   "load -i") [ -s "$3" ] || exit 1; touch "$STUB_DIR/present-$(key "$(cat "$3")")" ;;
@@ -144,6 +148,34 @@ expect_eq "  a non-mirrorable image that stays rate-limited exits 1 after its at
 
 run 99 "$DL" env DOCKER_PULL_ATTEMPTS=1 DOCKER_MIRROR_ATTEMPTS=1 "$SCRIPT" "$ECR"
 expect_eq "every registry rate-limited: exit 1 after primary + both mirrors" "1 3" "$rc $pulls"
+
+# --- OPS-03: an image pinned by digest is reused only when its RepoDigest is the pinned one ----
+D1="sha256:$(printf '%064d' 1)"; D2="sha256:$(printf '%064d' 2)"
+PINNED="registry.example/team/app:1.2.3@$D1"
+pkey() { printf '%s' "$1" | tr -c 'A-Za-z0-9' '_'; }
+rm -rf "$WORK/stub"; mkdir -p "$WORK/stub"
+out="$(env PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" "$SCRIPT" "$PINNED" "$PINNED" 2>&1)"
+expect_eq "pinned: pulled once, then reused within the job" 1 "$(cat "$WORK/stub/pulls")"
+expect_has "  the reuse says the digest was verified" "already present, digest verified" "$out"
+# A job on a persistent runner retagged something else under the pinned name (poisoned store).
+rm -rf "$WORK/stub"; mkdir -p "$WORK/stub"
+touch "$WORK/stub/present-$(pkey "$PINNED")"
+printf 'registry.example/team/app@%s\n' "$D2" > "$WORK/stub/digests-$(pkey "$PINNED")"
+out="$(env PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" "$SCRIPT" "$PINNED" 2>&1)"; rc=$?
+expect_eq "pinned: a local image whose RepoDigest differs is pulled again, not reused" "0 1" "$rc $(cat "$WORK/stub/pulls" 2>/dev/null || echo 0)"
+expect_has "  and says why" "no RepoDigest matches the pinned digest" "$out"
+rm -rf "$WORK/stub"; mkdir -p "$WORK/stub"
+touch "$WORK/stub/present-$(pkey "$PINNED")"
+out="$(env PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" "$SCRIPT" "$PINNED" 2>&1)"
+expect_eq "pinned: a local image without any RepoDigest (built or loaded here) is pulled again" 1 "$(cat "$WORK/stub/pulls" 2>/dev/null || echo 0)"
+rm -rf "$WORK/stub"; mkdir -p "$WORK/stub"
+touch "$WORK/stub/present-$(pkey "$IMG")"
+out="$(env PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" "$SCRIPT" "$IMG" 2>&1)"
+expect_eq "a tag-only image keeps the old behaviour (reused as present)" 0 "$(cat "$WORK/stub/pulls" 2>/dev/null || echo 0)"
+PECR="public.ecr.aws/docker/library/postgres:16-alpine@$D1"
+run 0 "$DL" env STUB_FAIL_PREFIX="public.ecr.aws/" DOCKER_PULL_ATTEMPTS=1 "$SCRIPT" "$PECR"
+expect_eq "pinned: no mirror fallback (a retag would not carry the digest), exit 1" "1 1" "$rc $pulls"
+expect_has "  and says so" "pinned by digest, no mirror fallback" "$out"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

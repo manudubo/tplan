@@ -69,24 +69,27 @@ BP="$(cat "$WORK/backend.port")"; KP="$(cat "$WORK/keycloak.port")"
 : > "$WORK/gate.log"
 
 # --- the real Caddy files, with only addresses and paths pointed at local things
-render() { # <port> -> $WORK/caddy-<port>/single-host.Caddyfile
-  local port="$1" d="$WORK/caddy-$1"
+render() { # <port> <admin listener port> -> $WORK/caddy-<port>/single-host.Caddyfile
+  local port="$1" aport="$2" d="$WORK/caddy-$1"
   mkdir -p "$d"
   # The generated admin gate (OWNER-ADMIN-02) is imported from /etc/caddy/generated: point it at this dir too
   # (no file there = Caddy only warns, the historic 404 for the admin paths).
   sed -e "s#backend:8787#127.0.0.1:$BP#g" -e "s#keycloak:8080#127.0.0.1:$KP#g" -e "s#/etc/caddy/generated#$d/generated#g" "$REPO/deploy/selfhost/caddy/snippets.caddy" > "$d/snippets.caddy"
   for f in "$REPO"/deploy/selfhost/caddy/frontend-*.caddy; do sed "s#/srv/frontend#$DIST#g" "$f" > "$d/$(basename "$f")"; done
-  sed -e "s#/etc/caddy/#$d/#g" -e "s#^:80 {#:$port {#" "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$d/single-host.Caddyfile"
+  # :8081 is the tailnet-only admin listener (A3): moved to a free port like the public one.
+  sed -e "s#/etc/caddy/#$d/#g" -e "s#^:80 {#:$port {#" -e "s#^:8081 {#:$aport {#" "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$d/single-host.Caddyfile"
 }
-# start_caddy <FRONTEND_MODE or empty> [admin gate login: renders the real generated gate]  -> sets CPORT
+# start_caddy <FRONTEND_MODE or empty> [admin gate login: renders the real generated gate]  -> sets CPORT (public site)
+# and CAPORT (the tailnet-only admin listener, A3)
 # The port is taken from the kernel and handed back before Caddy binds it, so another process can win it in between
 # (a busy runner runs many jobs). That used to leave the readiness probe answering from the OTHER listener, or Caddy dead
 # on "address already in use". Now: Caddy must still be alive and the answer must come from it; otherwise a new port.
 start_caddy() {
-  local mode="$1" attempt port pid
+  local mode="$1" attempt port aport pid
   for attempt in 1 2 3 4 5; do
-    port="$(free_port)"
-    render "$port"
+    port="$(free_port)"; aport="$(free_port)"
+    [ "$aport" != "$port" ] || aport="$(free_port)"
+    render "$port" "$aport"
     if [ -n "${2:-}" ]; then
       mkdir -p "$WORK/caddy-$port/generated"
       KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN="$2" bash -c '. "$1/deploy/selfhost/scripts/lib/common.sh" && kc_admin_gate_content' _ "$REPO" > "$WORK/caddy-$port/generated/kc-admin.caddy"
@@ -98,7 +101,7 @@ start_caddy() {
     for _ in $(seq 150); do
       kill -0 "$pid" 2>/dev/null || break # Caddy exited (port taken, bad config): no point probing
       if [ "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/__ready" || true)" != 000 ]; then
-        kill -0 "$pid" 2>/dev/null && { CPORT="$port"; return 0; }
+        kill -0 "$pid" 2>/dev/null && { CPORT="$port"; CAPORT="$aport"; return 0; }
         break
       fi
       sleep 0.2
@@ -112,7 +115,7 @@ start_caddy() {
   echo "FAIL no free port for caddy after 5 attempts"; exit 1
 }
 
-start_caddy selfhost; PORT="$CPORT"
+start_caddy selfhost; PORT="$CPORT"; CAPORT_FIRST="$CAPORT"
 P="http://127.0.0.1:$PORT"
 # get <path> [curl args]: headers (lower-cased names kept as sent) in $H, body in $B, status in $S
 get() { local path="$1"; shift; S="$(curl -s --path-as-is -D "$WORK/h" -o "$WORK/b" -w '%{http_code}' "$@" "$P$path")"; H="$(tr -d '\r' < "$WORK/h")"; B="$(tr -d '\000' < "$WORK/b")"; }
@@ -262,14 +265,54 @@ get /internal/signup-gate
 expect_eq "/internal/signup-gate is not published (404 from the frontend handle, not the gate)" 404 "$S"
 expect_eq "  and nothing was asked of the gate" 1 "$(wc -l < "$WORK/gate.log" | tr -d ' ')"
 
-# --- OWNER-ADMIN-02 with FRONTEND_MODE=selfhost: the admin gate (the real generated fragment) still
-# decides /auth/admin* and /auth/realms/master*, the static frontend never answers them, and no
-# route forwards a Tailscale-* header (a client-sent one is dropped on /api, /auth and the gate itself).
-start_caddy selfhost owner@example.com; PORT4="$CPORT"
+# --- OWNER-ADMIN-02 + A3 with FRONTEND_MODE=selfhost: the public site answers 404 for /auth/admin* and
+# /auth/realms/master* WHATEVER the request carries (no header exception any more); only the tailnet-only
+# admin listener (:8081 in production, behind `tailscale serve --https=9443`) runs the real generated
+# gate. No route forwards a Tailscale-* header (a client-sent one is dropped on /api, /auth and the gate).
+start_caddy selfhost owner@example.com; PORT4="$CPORT"; APORT4="$CAPORT"
 P="http://127.0.0.1:$PORT4"
 TS='Tailscale-User-Login: owner@example.com'
+# Updated for A3: this block used to expect "the owner login reaches Keycloak" on the public site.
+ADMIN_PROBES=(/auth/admin /auth/admin/ /auth/admin/master/console/ /auth/admin/realms/japan-trip/users
+  /auth/realms/master /auth/realms/master/protocol/openid-connect/token
+  /auth/realms/master/protocol/openid-connect/3p-cookies/step1.html
+  # Spellings a router might normalise to the same resource: case, percent-encoding, dot and double
+  # slashes, and JAX-RS matrix parameters (";x"), which Keycloak drops before routing.
+  /auth/ADMIN/ /auth/%61dmin/ //auth/admin/ /auth//admin/ /auth/./admin/ /auth/x/../admin/ /auth/realms/MASTER
+  /auth/realms/%6daster /auth/realms//master /auth/admin%2Fmaster '/auth/admin;x/' '/auth/admin;x/master/console/'
+  '/auth/realms;x/master/protocol/openid-connect/token' '/auth/realms/master;x' '/auth;x/admin/' /auth/admin%3Bx/)
+# Every header a proxy, Tailscale or an attacker could use to look "internal" or "tailnet".
+FORGED=("$TS" 'Tailscale-User-Name: Owner' 'Tailscale-User-Login: intruder@example.com'
+  'X-Forwarded-Host: box.example.ts.net:9443' 'X-Forwarded-Port: 9443' 'X-Forwarded-Proto: https'
+  'X-Forwarded-For: 127.0.0.1' 'X-Real-IP: 127.0.0.1' 'Forwarded: for=127.0.0.1;host=box.example.ts.net:9443'
+  'X-Original-URL: /auth/admin/' 'X-Rewrite-URL: /auth/admin/' 'Host: box.example.ts.net:9443')
+for path in "${ADMIN_PROBES[@]}"; do
+  bad=""
+  get "$path"
+  { [ "$S" = 404 ] && [ -z "$(hv x-upstream)" ]; } || bad="no header -> $S $(hv x-upstream)"
+  for h in "${FORGED[@]}"; do
+    get "$path" -H "$h"
+    { [ "$S" = 404 ] && [ -z "$(hv x-upstream)" ]; } || bad="$bad; '$h' -> $S $(hv x-upstream)"
+  done
+  get "$path" -H "$TS" -H 'Tailscale-User-Name: Owner' -H 'X-Forwarded-Host: box.example.ts.net:9443' -H 'X-Forwarded-Port: 9443'
+  { [ "$S" = 404 ] && [ -z "$(hv x-upstream)" ]; } || bad="$bad; all at once -> $S $(hv x-upstream)"
+  [ -z "$bad" ] && t_ok "A3 gate on + selfhost, public site: $path is 404 from the proxy with no header and with any forged header" \
+    || t_fail "A3 gate on + selfhost, public site: $path is 404 from the proxy with no header and with any forged header" "$bad"
+done
+get /auth/realms/japan-trip -H "$TS"
+expect_eq "  a normal /auth route still reaches Keycloak" "keycloak" "$(hv x-upstream)"
+expect_has "  and strips the header" '"tsl": ""' "$B"
+get /api/health -H "$TS"
+expect_has "  /api strips the header" '"tsl": ""' "$B"
+expect_eq "  /api is still the backend" "backend" "$(hv x-upstream)"
+get /index.html -H "$TS"
+expect_eq "  the static frontend is unaffected by the gate" 200 "$S"
+get /dashboard.html -H 'Tailscale-User-Login: intruder@example.com'
+expect_eq "  and ignores the header" 200 "$S"
+# The tailnet-only admin listener: the real generated gate.
+P="http://127.0.0.1:$APORT4"
 get /auth/admin/
-expect_eq "gate on + selfhost: /auth/admin without the owner header is 404" 404 "$S"
+expect_eq "A3 tailnet admin listener: /auth/admin without the owner header is 404" 404 "$S"
 expect_eq "  and never proxied" "" "$(hv x-upstream)"
 get /auth/admin/ -H 'Tailscale-User-Login: intruder@example.com'
 expect_eq "  another login is 404" 404 "$S"
@@ -278,25 +321,38 @@ expect_eq "  master realm for another login is 404" 404 "$S"
 get /auth/admin/master/console/ -H "$TS"
 expect_eq "  the owner login reaches Keycloak" "keycloak" "$(hv x-upstream)"
 expect_has "  which never sees the Tailscale header" '"tsl": ""' "$B"
+expect_has "  and sees the public name" '"xfh": "box.example.ts.net"' "$B"
+expect_has "  with the tailnet port (KC_HOSTNAME_ADMIN)" '"xfport": "9443"' "$B"
 get /auth/realms/master -H "$TS"
 expect_eq "  master realm for the owner reaches Keycloak" "keycloak" "$(hv x-upstream)"
-get /auth/realms/japan-trip -H "$TS"
-expect_has "  a normal /auth route strips the header" '"tsl": ""' "$B"
+get /auth/resources/abc/admin/keycloak.v2/main.js -H "$TS"
+expect_eq "  the console resources for the owner reach Keycloak" "keycloak" "$(hv x-upstream)"
+get /auth/realms/japan-trip/.well-known/openid-configuration -H "$TS"
+expect_eq "  the app realm is not served here (404)" 404 "$S"
+expect_eq "    and never proxied" "" "$(hv x-upstream)"
 get /api/health -H "$TS"
-expect_has "  /api strips the header" '"tsl": ""' "$B"
-expect_eq "  /api is still the backend" "backend" "$(hv x-upstream)"
+expect_eq "  /api is not served here (404)" 404 "$S"
+expect_eq "    and never proxied" "" "$(hv x-upstream)"
 get /index.html -H "$TS"
-expect_eq "  the static frontend is unaffected by the gate" 200 "$S"
-get /dashboard.html -H 'Tailscale-User-Login: intruder@example.com'
-expect_eq "  and ignores the header" 200 "$S"
-start_caddy pages owner@example.com; PORT5="$CPORT"
+expect_eq "  the static frontend is not served here (404)" 404 "$S"
+start_caddy pages owner@example.com; PORT5="$CPORT"; APORT5="$CAPORT"
 P="http://127.0.0.1:$PORT5"
 get /auth/admin/
 expect_eq "gate on + pages: no header is 404" 404 "$S"
 get /auth/admin/ -H "$TS"
-expect_eq "  owner login reaches Keycloak (same as before the frontend mode existed)" "keycloak" "$(hv x-upstream)"
+expect_eq "  the owner header on the public site is 404 too (A3)" 404 "$S"
+expect_eq "    and never proxied" "" "$(hv x-upstream)"
 get /index.html -H "$TS"
 expect_eq "  mode pages: the proxy still serves no page" 404 "$S"
+P="http://127.0.0.1:$APORT5"
+get /auth/admin/ -H "$TS"
+expect_eq "  the owner login reaches Keycloak on the tailnet admin listener" "keycloak" "$(hv x-upstream)"
+P="http://127.0.0.1:$PORT"
+# Gate OFF (no generated file): the admin listener is a 404 for everything, the owner included.
+P="http://127.0.0.1:$CAPORT_FIRST"
+get /auth/admin/ -H "$TS"
+expect_eq "gate off: the tailnet admin listener answers 404 to the owner too" 404 "$S"
+expect_eq "  and never proxies" "" "$(hv x-upstream)"
 P="http://127.0.0.1:$PORT"
 
 # --- an upstream that is down is a 502, never turned into a frontend page

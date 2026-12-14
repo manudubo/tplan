@@ -1,3 +1,4 @@
+// @vitest-environment node
 // "Save for the trip" and the service worker (WP-10): the worker caches its own stamped list ON REQUEST ONLY, never at
 // install, never a URL the page names, and nothing of the trip or the token ever reaches it.
 import { describe, it, expect, vi, afterEach } from 'vitest';

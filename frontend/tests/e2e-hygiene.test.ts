@@ -1,3 +1,4 @@
+// @vitest-environment node
 // ARCH-07 guard: the Playwright suite (tests/e2e) must not regain fixed sleeps or
 // silent skips. Sleeps hide races (and slow the suite); skips hide whole tests in CI.
 // Use web-first assertions on a real readiness signal instead of waitForTimeout, and

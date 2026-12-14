@@ -11,10 +11,14 @@ ready_503, no_spanish, reg_open, no_token_cors, logout_noop, no_nosniff.
 Transient network failure: transient=N drops (closes without answering) the first N requests to
 /api/health/ready, then answers normally; N=99 never answers. GET /__reset clears the counters and
 GET /__hits?p=<path> answers how many requests that path got (to prove which ones were retried).
-Admin gate (KC_ADMIN_VIA_TAILSCALE=true): kc_gated = a healthy gated proxy (requests that look like the
-local proxy, i.e. carry X-Forwarded-Proto, get the admin paths with Tailscale-User-Login: owner@example.test,
-everything else 404); faults: spoof_accepted (a forged header works from the "public" side),
-gate_denies_owner (the owner header is refused on the local proxy). admin_open also covers it.
+Admin gate (KC_ADMIN_VIA_TAILSCALE=true, A3): kc_gated = a healthy gated proxy (requests that look like the
+tailnet-only admin listener, i.e. a Host of a name with a port such as smoke.example.test:9443, get the admin
+paths with Tailscale-User-Login: owner@example.test; the public URL and the public local proxy answer 404
+whatever the header); faults: spoof_accepted (a forged header works from the "public" side), public_gate
+(the public local proxy, i.e. X-Forwarded-Proto without that Host, honours the owner header: the old
+pre-A3 behaviour), gate_denies_owner (the owner header is refused on the admin listener),
+master_iss_public (the master realm's issuer is still the public URL: its Frontend URL was not set).
+admin_open also covers it.
 
 FAKE_SELFHOST=1 plays the kit's own frontend (FRONTEND_MODE=selfhost): the pages are served at the
 root of the same origin as /api and /auth, with the proxy's cache and security headers. Extra
@@ -172,7 +176,15 @@ class H(BaseHTTPRequestHandler):
         if path == "/admin/" or path.startswith("/admin/") or path.startswith("/realms/master"):
             owner = self.headers.get("Tailscale-User-Login") == "owner@example.test"
             local = self.headers.get("X-Forwarded-Proto") is not None
-            if owner and (("kc_gated" in f and local and "gate_denies_owner" not in f) or "spoof_accepted" in f):
+            host = self.headers.get("Host", "")
+            tailnet = re.search(r":[0-9]+$", host) is not None and not host.startswith("127.0.0.1")
+            if owner and ("spoof_accepted" in f
+                          or ("public_gate" in f and local and not tailnet)
+                          or ("kc_gated" in f and tailnet and "gate_denies_owner" not in f)):
+                if path == "/realms/master/.well-known/openid-configuration":
+                    # The master realm's Frontend URL set (the default fake) or not (master_iss_public).
+                    base = "https://smoke.example.test" if "master_iss_public" in f else "https://" + host
+                    return self.send(200, json.dumps({"issuer": base + "/auth/realms/master"}))
                 return self.send(200, "<html>Keycloak admin console</html>", "text/html")
             if "admin_open" in f and path.startswith("/admin/"):
                 return self.send(200, "<html>Keycloak admin console</html>", "text/html")

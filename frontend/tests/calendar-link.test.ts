@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { CALENDAR_TEXT, calendarErrorText, googleSubscribeUrl, isPrivateHost, webcalUrl } from '@/modules/calendarLink';
 import { calendarFeedUrl } from '@/api/calendarApi';

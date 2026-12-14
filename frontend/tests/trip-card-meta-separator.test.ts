@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The counts under a trip's dates ("5 cities · 14 days · 12 places") are separated by a dot BETWEEN items only: a dot on
 // the first item dangled at the start of the line when the counts wrapped (seen at 360 px).
 import { readFileSync } from 'node:fs';

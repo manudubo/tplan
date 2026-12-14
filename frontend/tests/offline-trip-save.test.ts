@@ -1,3 +1,4 @@
+// @vitest-environment node
 // "Save for the trip" (WP-10): what is fetched, in which order, what is stored, what a failure leaves behind.
 import { describe, it, expect, vi } from 'vitest';
 import { saveForTrip, refreshSavedTrip, SaveError, classifySaveError, SAVE_STEPS, type SaveDeps } from '@/modules/offlineTrip/save';
