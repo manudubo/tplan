@@ -269,8 +269,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
         // An update or delete says what it saw, so the refusal is the role's and not a missing If-Match; a create says nothing.
         const headers = method === 'POST' ? vh : { ...vh, 'If-Match': `"${version}"` };
         const res = await request.fetch(url, { method, headers, ...(body === undefined ? {} : { data: body }) });
-        // The trip itself refuses If-Match before it looks at the role (SV-04); every other write is refused by role.
-        if (method === 'PATCH' && url === base) { expect(res.status()).toBe(400); continue; }
+        // The trip has a version now (SV-04), so its PATCH is refused by role like every other write.
         expect(res.status(), `viewer ${method} ${url.replace(API_URL, '')}`).toBe(403);
         expect(((await res.json()) as Api).code).toBe('insufficient_role');
       }
