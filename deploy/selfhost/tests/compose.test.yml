@@ -42,7 +42,7 @@ services:
   # 1025, SMTP_SECURE=starttls; TEST_SMTP_CERT_DIR holds cert.pem + key.pem
   # for that name (stack-e2e's setup notes in .planning/qa/INTEGRATION-REPORT.md).
   mailpit:
-    image: ghcr.io/axllent/mailpit:v1.32
+    image: ghcr.io/axllent/mailpit:v1.35
     container_name: ${COMPOSE_PROJECT_NAME}-mailpit
     command: ["--smtp-auth-accept-any", "--smtp-tls-cert", "/certs/cert.pem", "--smtp-tls-key", "/certs/key.pem", "--smtp-require-starttls"]
     volumes:
