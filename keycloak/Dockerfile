@@ -1,4 +1,4 @@
-FROM quay.io/keycloak/keycloak:26.8.1 AS builder
+FROM quay.io/keycloak/keycloak:26.8.2-4 AS builder
 ENV KC_DB=postgres
 # The japan-trip login theme carries the SEC-11 sanitising and the generic
 # credential-failure messages (no lockout oracle); without it the realm's
@@ -6,6 +6,6 @@ ENV KC_DB=postgres
 COPY themes/ /opt/keycloak/themes/
 RUN /opt/keycloak/bin/kc.sh build
 
-FROM quay.io/keycloak/keycloak:26.8.1
+FROM quay.io/keycloak/keycloak:26.8.2-4
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
