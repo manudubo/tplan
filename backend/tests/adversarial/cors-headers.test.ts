@@ -99,7 +99,8 @@ describe('security headers', () => {
 
   it('JSON responses are served as application/json (never sniffable HTML)', async () => {
     const res = await app.request('https://api.example.test/api/nope', {}, env);
-    expect(res.headers.get('Content-Type')).toMatch(/^application\/json/);
+    // An error is application/problem+json (RFC 9457): still JSON, never HTML.
+    expect(res.headers.get('Content-Type')).toMatch(/^application\/(problem\+)?json/);
   });
 
   it('SEC-20: X-Content-Type-Options: nosniff and Permissions-Policy are set', async () => {

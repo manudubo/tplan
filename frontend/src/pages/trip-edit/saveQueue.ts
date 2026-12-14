@@ -72,6 +72,8 @@ export function classifyError(err: unknown): { kind: ErrorKind; message: string 
   if (status === 404) return { kind: 'permanent', message: t('editor.queue.gone') };
   // COLLAB-02: somebody else saved the same row first (409 stale_trip), or this save did not say what it saw (428).
   if ((status === 409 && e?.code === 'stale_trip') || status === 428) return { kind: 'permanent', message: t('editor.queue.stale') };
+  // FP-03: the first send of this create is still running on the server; the same key asked again later gets its answer.
+  if (status === 409 && e?.code === 'idempotency_in_progress') return { kind: 'transient', message: t('editor.queue.server') };
   if (status === 409) return { kind: 'permanent', message: t('editor.queue.conflict') };
   if (status === 408 || status === 425 || status === 429 || status >= 500) {
     return { kind: 'transient', message: status === 429 ? t('editor.queue.rate') : t('editor.queue.server') };

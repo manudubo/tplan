@@ -109,7 +109,7 @@ describe('token type: only Keycloak access tokens are accepted', () => {
     const idToken = await signJwt(key, validClaims({ typ: 'ID' }));
     const res = await app.request('/api/trips', { headers: { Authorization: `Bearer ${idToken}` } }, TEST_ENV);
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ success: false, error: 'invalid_token' });
+    expect(await res.json()).toMatchObject({ success: false, error: 'invalid_token' });
   });
 });
 

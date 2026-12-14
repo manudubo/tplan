@@ -1,6 +1,7 @@
 import { and, eq, asc, sql } from 'drizzle-orm';
-import type { Db } from '../index';
+import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
+import { guardTerms, type WriteGuard } from './write-guard';
 import { destinations, hotels, days, activities } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -90,12 +91,13 @@ export async function updateDestination(
   destId: number,
   data: UpdateDestinationData,
   expectedVersion?: number,
+  writer?: WriteGuard['writer'],
 ): Promise<Destination | undefined> {
   const [updated] = await withConcurrencyRetry('updateDestination', () =>
     db
       .update(destinations)
       .set({ ...data, version: sql`${destinations.version} + 1` })
-      .where(and(eq(destinations.id, destId), expectedVersion === undefined ? undefined : eq(destinations.version, expectedVersion)))
+      .where(and(eq(destinations.id, destId), guardTerms(destinations.version, { expectedVersion, writer })))
       .returning(),
   );
 
@@ -105,10 +107,15 @@ export async function updateDestination(
 /**
  * Delete a destination (cascades to hotels, days, and activities).
  */
-export async function deleteDestination(db: Db, destId: number): Promise<void> {
-  await withConcurrencyRetry('deleteDestination', async () => {
-    await db.delete(destinations).where(eq(destinations.id, destId));
-  });
+/** Deletes a destination (cascades). With a guard: only at that version and while the caller may still edit. */
+export async function deleteDestination(db: Db, destId: number, guard: WriteGuard = {}): Promise<boolean> {
+  const rows = await withConcurrencyRetry('deleteDestination', () =>
+    asPgDatabase(db)
+      .delete(destinations)
+      .where(and(eq(destinations.id, destId), guardTerms(destinations.version, guard)))
+      .returning({ id: destinations.id }),
+  );
+  return rows.length > 0;
 }
 
 /**
@@ -204,8 +211,13 @@ export async function replaceHotelIfVersion(
 /**
  * Delete the hotel for a destination, if it exists.
  */
-export async function deleteHotel(db: Db, destinationId: number): Promise<void> {
-  await withConcurrencyRetry('deleteHotel', async () => {
-    await db.delete(hotels).where(eq(hotels.destination_id, destinationId));
-  });
+/** Deletes the destination's hotel. With a guard: only at that version and while the caller may still edit. */
+export async function deleteHotel(db: Db, destinationId: number, guard: WriteGuard = {}): Promise<boolean> {
+  const rows = await withConcurrencyRetry('deleteHotel', () =>
+    asPgDatabase(db)
+      .delete(hotels)
+      .where(and(eq(hotels.destination_id, destinationId), guardTerms(hotels.version, guard)))
+      .returning({ id: hotels.id }),
+  );
+  return rows.length > 0;
 }

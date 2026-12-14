@@ -85,7 +85,7 @@ describe('DELETE /api/users/me: who may', () => {
     const before = await snapshotDb();
     const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, ...extra });
     expect(res.status).toBe(403); // not 401: the SPA reads every 401 as a dead session
-    expect(res.body).toEqual({ success: false, error: 'reauth_required', code: 'reauth_required' });
+    expect(res.body).toMatchObject({ success: false, error: 'reauth_required', code: 'reauth_required' });
     expect(await snapshotDb()).toBe(before);
     expect(kc.calls).toEqual([]);
     expect(ledger).toEqual([]);

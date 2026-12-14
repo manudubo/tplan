@@ -3,6 +3,7 @@ import type { Env, ContextVariables } from '../types';
 import { verifyJwt } from '../auth/keycloak';
 import { missingScope } from '../auth/scopes';
 import { log } from '../observability/logger';
+import { problem } from '../http/problem';
 
 /** Upper bound on a logged rejection reason — the reason embeds token claims. */
 const MAX_LOGGED_REASON = 300;
@@ -48,7 +49,7 @@ export async function authMiddleware(
     // RFC 9110 §11.6.1: a 401 MUST carry WWW-Authenticate. RFC 6750 §3.1: with no
     // credentials presented, name the scheme and add no error code.
     c.header('WWW-Authenticate', 'Bearer');
-    return c.json({ success: false, error: 'Missing or invalid Authorization header' }, 401);
+    return problem(c, 401, 'missing_token', { error: 'Missing or invalid Authorization header' });
   }
 
   const token = bearer[1]!;
@@ -59,14 +60,14 @@ export async function authMiddleware(
   } catch (err) {
     log.warn('auth.jwt_rejected', { request_id: c.get('requestId'), reason: formatJwtRejection(err) });
     c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
-    return c.json({ success: false, error: 'invalid_token' }, 401);
+    return problem(c, 401, 'invalid_token');
   }
 
   // IDP-03 / AI-10: a client that is not first-party gets only what its scopes allow (RFC 6750 §3.1).
   const lacking = missingScope(payload, c.env, c.req.method, c.req.path);
   if (lacking !== null) {
     c.header('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${lacking}"`);
-    return c.json({ success: false, error: 'insufficient_scope', code: 'insufficient_scope' }, 403);
+    return problem(c, 403, 'insufficient_scope');
   }
   c.set('user', payload);
 

@@ -65,6 +65,14 @@ export interface PgPoolOptions {
   max?: number;
   idleTimeoutMillis?: number;
   connectionTimeoutMillis?: number;
+  /**
+   * Server-side limits set on every session of the pool (audit 2026-12-12, DB-06 / BE-05). Without them a slow query, a
+   * lock waiting behind a migration or a transaction left open by an aborted request holds a pool client forever, and a
+   * handful of those exhausts the pool. Milliseconds; 0 turns a limit off.
+   */
+  statement_timeout?: number;
+  lock_timeout?: number;
+  idle_in_transaction_session_timeout?: number;
 }
 let pgPoolOptions: PgPoolOptions = {};
 

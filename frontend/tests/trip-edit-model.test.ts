@@ -4,7 +4,7 @@ import {
   dayChips, dayColor, findDestinationOverlap, validateNewDestinationDates, sortDestinationsChronologically, chipLabel, suggestDestinationDates, shortRange, MAX_CHIP_DAYS,
   nextOrderIndex, moveItem, renumber,
   validateTripFields, validateDestinationFields, validateActivityFields, isValid,
-  routeStops, tripSummary, publishChecklist, normalizeTrip, isTempId, newTempId, LIMITS,
+  routeStops, tripSummary, publishChecklist, normalizeTrip, isTempId, newTempId, LIMITS, TEXT_LIMITS, validateTripForm,
   type EDest, type ETrip,
 } from '@/pages/trip-edit/model';
 import { addDays } from '@/modules/dates';
@@ -360,5 +360,19 @@ describe('sortDestinationsChronologically / normalizeTrip', () => {
     const t = normalizeTrip({ id: 1, user_id: 1, name: 'Argentina', description: null, start_date: null, end_date: null, cover_image_url: null, is_public: false, public_slug: null,
       destinations: [d(1, '2026-10-22', '2026-10-24', 0), d(2, '2026-10-18', '2026-10-20', 1), d(3, '2026-10-20', '2026-10-22', 2)] } as never);
     expect(t.destinations.map((x) => x.id)).toEqual(['2', '3', '1']);
+  });
+});
+
+describe('SV-03 / BE-02: client limits mirror the API', () => {
+  it('a maps link over 2048 characters is refused before it is sent', () => {
+    const at = `https://maps.google.com/${'a'.repeat(TEXT_LIMITS.url - 'https://maps.google.com/'.length)}`;
+    expect(validateActivityFields({ name: 'x', time: null, maps_url: at }).maps_url).toBeUndefined();
+    expect(validateActivityFields({ name: 'x', time: null, maps_url: `${at}b` }).maps_url).toBeTruthy();
+  });
+
+  it('a trip description over 5000 characters is refused, 5000 is accepted', () => {
+    const base = { name: 'T', start_date: '', end_date: '', cover: '' };
+    expect(validateTripForm({ ...base, description: 'd'.repeat(5000) }).errors.description).toBeUndefined();
+    expect(validateTripForm({ ...base, description: 'd'.repeat(5001) }).errors.description).toBeTruthy();
   });
 });

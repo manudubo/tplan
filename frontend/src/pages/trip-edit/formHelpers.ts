@@ -1,34 +1,21 @@
-import { locale, t } from '@/i18n';
+import { t } from '@/i18n';
+import { saveErrorText } from '@/modules/serverIssues';
 /**
  * Small helpers shared by the trip-editor modals.
  */
 
 export const genericSaveError = (): string => t('editor.error.save');
 
-interface ValidationIssue {
-  path: string;
-  message: string;
-}
-
 /**
- * User-facing text for a failed save. A 422 from the API carries the
- * offending fields (see backend validation/validator.ts); anything else is
- * treated as a connectivity problem. Duck-typed rather than `instanceof
- * ApiError` so it also works when the API client is mocked.
+ * User-facing text for a failed save. A 422 from the API carries the offending fields, read by code in the app's
+ * language (modules/serverIssues.ts, FP-15); anything else is treated as a connectivity problem.
  */
 export function saveErrorMessage(err: unknown): string {
-  const e = err as { status?: unknown; issues?: unknown } | null;
-  if (e && typeof e === 'object' && e.status === 422) {
-    const issues = Array.isArray(e.issues) ? (e.issues as ValidationIssue[]) : [];
-    const details = issues
-      .map((issue) => issue?.message)
-      .filter((m): m is string => typeof m === 'string' && m.length > 0);
-    // The server's wording is English: it is shown in English only, so a Spanish page never mixes languages.
-    return details.length > 0 && locale() === 'en'
-      ? t('editor.error.formDetails', { details: details.join('; ') })
-      : t('editor.error.form');
-  }
-  return genericSaveError();
+  return saveErrorText(err, {
+    invalid: (details) => t('editor.error.formDetails', { details }),
+    invalidPlain: t('editor.error.form'),
+    other: genericSaveError(),
+  });
 }
 
 /**

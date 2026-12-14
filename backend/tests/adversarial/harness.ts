@@ -30,6 +30,7 @@ import {
   uniqueDatabaseName,
 } from '../../src/test-utils/global-setup';
 import type { Env } from '../../src/types';
+import { isProblemPath, problemViolations } from '../../src/test-utils/problem';
 
 /** Kept for readability of the suites: every DB-backed block always runs. */
 export const describeDb = describe;
@@ -261,6 +262,11 @@ export function client(env: Env) {
       parsed = JSON.parse(text);
     } catch {
       /* non-JSON body */
+    }
+    // Hostile input included, every error keeps the error contract (RFC 9457 phase 0, docs/api/README.md).
+    if (res.status >= 400 && isProblemPath(path)) {
+      const wrong = problemViolations(res.status, res.headers, parsed);
+      if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
     }
     return { status: res.status, headers: res.headers, body: parsed, text };
   };

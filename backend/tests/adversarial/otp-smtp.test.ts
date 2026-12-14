@@ -88,7 +88,7 @@ describe('OTP over SMTP', () => {
     await sink.close();
     const r = await client(smtpEnv())('POST', '/api/auth/otp-request', { token: u.token });
     expect(r.status).toBe(500);
-    expect(r.body).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+    expect(r.body).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error' });
     const rows = await sql<{ used_at: Date | null }>(dbUrl, `select o.used_at from email_otp_codes o join users u on u.id = o.user_id where u.keycloak_id = $1`, [u.sub]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.used_at).not.toBeNull();

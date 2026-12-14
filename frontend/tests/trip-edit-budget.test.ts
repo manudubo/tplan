@@ -225,10 +225,10 @@ describe('budget view: expenses', () => {
 
   it('shows a server rejection inline and keeps what was typed', async () => {
     const api = fakeApi({ base: 'USD' });
-    (api.createExpense as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(422, 'validation_error', 'Validation failed', [{ path: 'currency', message: 'unknown currency code' }]));
+    (api.createExpense as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(422, 'validation_error', 'Validation failed', [{ path: 'currency', code: 'unknown_currency', message: 'unknown currency code' }]));
     await mount(api);
     await fillExpense({ description: 'x', amount: '5' });
-    expect(text('#expense-form-error')).toBe('unknown currency code');
+    expect(text('#expense-form-error')).toBe('Pick a currency from the list.'); // by code, never the server text (FP-15)
     expect($<HTMLInputElement>('#expense-description').value).toBe('x');
   });
 

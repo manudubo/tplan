@@ -11,10 +11,13 @@
 import app from '../index';
 import type { Env } from '../types';
 import { testEnv, testPool } from './db';
+import { isProblemPath, problemViolations } from './problem';
 
 export interface CallResult {
   status: number;
   body: Record<string, unknown>;
+  /** The response headers (ETag of a versioned write, Retry-After, ...). */
+  headers: Headers;
 }
 
 export async function call(
@@ -50,7 +53,13 @@ export async function call(
   } catch {
     parsed = { raw: text };
   }
-  return { status: res.status, body: parsed };
+  // Every error of every route test is checked against the error contract (RFC 9457 phase 0, docs/api/README.md):
+  // a route that answers an error without problem() fails the test that reaches it.
+  if (res.status >= 400 && isProblemPath(path)) {
+    const wrong = problemViolations(res.status, res.headers, parsed);
+    if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
+  }
+  return { status: res.status, body: parsed, headers: res.headers };
 }
 
 /** Every row of every app table — compare before/after to prove "no write". */

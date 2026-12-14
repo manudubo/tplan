@@ -6,6 +6,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { requireVerifiedEmail } from '../middleware/verified-email';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * GET /api/suggestions?lat=…&lng=…  (a `city` parameter is accepted for the client's convenience and ignored)
@@ -165,7 +166,7 @@ suggestions.get('/', async (c) => {
   const lng = parseFloat(lngParam ?? '');
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    return c.json({ error: 'invalid_coordinates' }, 400);
+    return problem(c, 400, 'invalid_coordinates');
   }
 
   // The query depends on the coordinates only (`city` is free text from the client and would

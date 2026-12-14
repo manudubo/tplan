@@ -1,0 +1,82 @@
+{
+  "_comment": "FP-15: the 422 issue contract shared by the backend (backend/src/validation/issues-contract.test.ts: every case through the real schemas and RULE_CODES) and the frontend (frontend/tests/server-issues.test.ts: every code has its own text in English and Spanish, and the cases read as expected). An issue is { path, code, params?, message }: clients translate by code and params; message is English, kept only for older readers. Cases list the expected issues without message.",
+  "rule_codes": [
+    "year_min", "date_order", "url_scheme", "empty_patch", "coordinate_format", "coordinate_range", "invalid_date",
+    "price_pair", "same_stop", "stop_not_in_trip", "same_day", "preferences", "unknown_currency",
+    "base_currency_missing", "base_currency_rate", "too_many_rates", "too_many_expenses", "transit_not_in_trip",
+    "before_trip", "after_trip", "before_destination", "after_destination", "duplicate_date", "overlap",
+    "too_many_days", "too_many_activities", "date_conflict"
+  ],
+  "zod_codes": ["too_small", "too_big", "invalid_string", "invalid_type", "invalid_date", "invalid_enum_value", "unrecognized_keys", "custom"],
+  "cases": [
+    {
+      "id": "trip-name-empty",
+      "schema": "CreateTripSchema",
+      "body": { "name": "" },
+      "issues": [{ "path": "name", "code": "too_small", "params": { "minimum": 1, "inclusive": true, "exact": false, "type": "string" } }]
+    },
+    {
+      "id": "trip-name-long",
+      "schema": "CreateTripSchema",
+      "body": { "name": { "repeat": ["a", 256] } },
+      "issues": [{ "path": "name", "code": "too_big", "params": { "maximum": 255, "inclusive": true, "exact": false, "type": "string" } }]
+    },
+    {
+      "id": "trip-name-nul",
+      "schema": "CreateTripSchema",
+      "body": { "name": "a\u0000b" },
+      "issues": [{ "path": "name", "code": "invalid_string", "params": { "validation": "regex" } }]
+    },
+    {
+      "id": "trip-dates-reversed",
+      "schema": "CreateTripSchema",
+      "body": { "name": "T", "start_date": "2026-03-24", "end_date": "2026-02-22" },
+      "issues": [{ "path": "end_date", "code": "date_order", "params": { "start": "start_date", "end": "end_date" } }]
+    },
+    {
+      "id": "trip-date-year-zero",
+      "schema": "CreateTripSchema",
+      "body": { "name": "T", "start_date": "0000-02-29" },
+      "issues": [{ "path": "start_date", "code": "year_min" }]
+    },
+    {
+      "id": "trip-date-not-a-date",
+      "schema": "CreateTripSchema",
+      "body": { "name": "T", "end_date": "2026-02-30" },
+      "issues": [{ "path": "end_date", "code": "invalid_string", "params": { "validation": "date" } }]
+    },
+    {
+      "id": "trip-cover-scheme",
+      "schema": "CreateTripSchema",
+      "body": { "name": "T", "cover_image_url": "javascript:alert(1)" },
+      "issues": [{ "path": "cover_image_url", "code": "url_scheme" }]
+    },
+    {
+      "id": "trip-patch-empty",
+      "schema": "UpdateTripSchema",
+      "body": {},
+      "issues": [{ "path": "", "code": "empty_patch" }]
+    },
+    {
+      "id": "destination-lat-range",
+      "schema": "CreateDestinationSchema",
+      "body": { "city_name": "Kyoto", "country": "Japan", "lat": 95, "lng": 135 },
+      "issues": [{ "path": "lat", "code": "coordinate_range", "params": { "axis": "lat", "minimum": -90, "maximum": 90 } }]
+    },
+    {
+      "id": "expense-unknown-currency",
+      "schema": "CreateExpenseSchema",
+      "body": { "kind": "planned", "category": "food", "description": "Lunch", "amount_minor": 100, "currency": "ZZZ" },
+      "issues": [{ "path": "currency", "code": "unknown_currency" }]
+    },
+    {
+      "id": "import-stop-before-trip",
+      "schema": "ImportTripSchema",
+      "body": {
+        "name": "T", "start_date": "2026-03-01", "end_date": "2026-03-10",
+        "destinations": [{ "city_name": "Kyoto", "country": "Japan", "start_date": "2026-02-27", "end_date": "2026-03-02" }]
+      },
+      "issues": [{ "path": "destinations.0.start_date", "code": "before_trip" }]
+    }
+  ]
+}

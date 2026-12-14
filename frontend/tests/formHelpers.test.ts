@@ -18,19 +18,20 @@ import {
 import { ApiError, updateActivity } from '@/api/client';
 
 describe('saveErrorMessage', () => {
-  it('lists every 422 issue', () => {
+  it('lists every 422 issue, translated by code and never with the server text (FP-15)', () => {
     const err = new ApiError(422, 'validation_error', 'Validation failed', [
-      { path: 'lat', message: 'lat must be between -90 and 90' },
-      { path: 'time', message: 'time must be HH:MM (24-hour)' },
+      { path: 'lat', code: 'coordinate_range', params: { axis: 'lat', minimum: -90, maximum: 90 }, message: 'lat must be between -90 and 90' },
+      { path: 'time', code: 'invalid_string', params: { validation: 'regex' }, message: 'time must be HH:MM (24-hour)' },
     ]);
     expect(saveErrorMessage(err)).toBe(
-      'Please check the form: lat must be between -90 and 90; time must be HH:MM (24-hour).',
+      'Please check the form: The location on the map is not valid; Check the format of this value.',
     );
   });
 
   it.each([
     ['422 without issues', new ApiError(422, 'validation_error')],
     ['422 with junk issues', Object.assign(new Error(), { status: 422, issues: [null, { path: 'x' }, 5] })],
+    ['422 from an older backend (no codes)', new ApiError(422, 'validation_error', 'x', [{ path: 'name', message: 'String must contain at least 1 character(s)' }])],
     ['422 with non-array issues', Object.assign(new Error(), { status: 422, issues: 'nope' })],
   ])('%s → generic invalid-form message', (_l, err) => {
     expect(saveErrorMessage(err)).toBe('Some fields are invalid. Please check the form.');
@@ -110,13 +111,13 @@ describe('API client carries 422 issues to the form', () => {
       success: false,
       error: 'Validation failed',
       code: 'validation_error',
-      issues: [{ path: 'maps_url', message: 'URL must start with http:// or https://' }],
+      issues: [{ path: 'maps_url', code: 'url_scheme', message: 'URL must start with http:// or https://' }],
     };
     vi.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
     const err = await updateActivity('1', '2', '3', '4', { maps_url: 'javascript:x' }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 422, code: 'validation_error', message: 'Validation failed', issues: body.issues });
-    expect(saveErrorMessage(err)).toBe('Please check the form: URL must start with http:// or https://.');
+    expect(saveErrorMessage(err)).toBe('Please check the form: The link must start with http:// or https://.');
   });
 
   it('non-JSON error bodies still produce an ApiError with no issues', async () => {

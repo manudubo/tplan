@@ -1,8 +1,10 @@
 import { describe, it, expect, expectTypeOf, beforeEach, afterAll, vi } from 'vitest';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { sql } from 'drizzle-orm';
 import {
   closeDbPools,
+  configurePgPool,
   createDb,
   getTripsByUser,
   InvalidDbDriverError,
@@ -125,5 +127,26 @@ describe('node-postgres pool resilience', () => {
     await new Promise((r) => setTimeout(r, 200));
     await expect(createDb(url, 'pg').select().from(users)).resolves.toEqual([]);
     log.mockRestore();
+  });
+});
+
+describe('session limits (audit 2026-12-12, DB-06 / BE-05)', () => {
+  it('a pool configured with timeouts sets them on its sessions, and a runaway statement is cut', async () => {
+    await closeDbPools();
+    configurePgPool({ statement_timeout: 300, lock_timeout: 200, idle_in_transaction_session_timeout: 1_000 });
+    try {
+      const db = createDb(testDatabaseUrl(), 'pg');
+      const show = async (name: string) =>
+        ((await db.execute(sql.raw(`SHOW ${name}`))) as unknown as { rows: Record<string, string>[] }).rows[0]![name];
+      expect(await show('statement_timeout')).toBe('300ms');
+      expect(await show('lock_timeout')).toBe('200ms');
+      expect(await show('idle_in_transaction_session_timeout')).toBe('1s');
+      // 57014 query_canceled: the session gives the client back instead of holding it.
+      await expect(db.execute(sql`SELECT pg_sleep(2)`)).rejects.toMatchObject({ cause: { code: '57014' } });
+      await expect(db.select().from(users)).resolves.toEqual([]);
+    } finally {
+      await closeDbPools();
+      configurePgPool({});
+    }
   });
 });

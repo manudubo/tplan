@@ -19,6 +19,7 @@
 import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
+import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
 import { batch, signal, type Signal } from './signals';
 import { TransitEditor, type TransitApi } from './transitEditor';
@@ -287,7 +288,9 @@ export class EditorStore {
       this.op({
         label: tr('editor.op.saveTrip'),
         run: async () => {
-          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1]);
+          // SV-04: say which version of the trip this edit is based on (a save from another tab is then 409, shown like any stale save).
+          const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1], ...versionArg(this.trip));
+          keepVersion(this.trip, res);
           // F8: the slug rotates on every visibility change, so the one the server returns for a private
           // trip is never a live link; keep none rather than a stale one.
           const saved = res as { public_slug?: string | null; is_public?: boolean } | undefined;
@@ -323,6 +326,7 @@ export class EditorStore {
     const updated = await this.api.revokeTripShare(this.tripId());
     this.trip.is_public = updated.is_public;
     this.trip.public_slug = updated.public_slug;
+    keepVersion(this.trip, updated); // the revoke bumps the trip's version (SV-04)
     this.emit('trip');
   }
 
@@ -400,10 +404,13 @@ export class EditorStore {
     // Chronological position (undated last, ties keep insertion order), numbered to match.
     this.resortDestinations();
     this.emit('structure');
+    const destKey = newIdempotencyKey();
+    let destBody: Parameters<EditorApi['createDestination']>[1] | undefined;
     this.op({
       label: tr('editor.op.add', { name: dest.city_name }),
       run: async () => {
-        const created = await this.api.createDestination(this.tripId(), {
+        // FP-03: the body is taken once and every retry sends it with the same key (a changed body is another request).
+        destBody ??= {
           city_name: dest.city_name,
           country: dest.country,
           start_date: dest.start_date,
@@ -412,7 +419,8 @@ export class EditorStore {
           lng: dest.lng,
           zoom_level: dest.zoom_level,
           order_index: dest.order_index,
-        });
+        };
+        const created = await this.api.createDestination(this.tripId(), destBody, { idempotencyKey: destKey });
         dest.id = String(created.id);
         keepVersion(dest, created);
         this.persistedOrder.set(dest._key, dest.order_index);
@@ -483,7 +491,7 @@ export class EditorStore {
     }, () => {
       this.op({
         label: tr('editor.op.delete', { name: dest.city_name }),
-        run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id)); },
+        run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id), ...versionArg(dest)); },
       });
     }, undefined, Math.round(this.undoMs * UNDO_DESTINATION_FACTOR));
   }
@@ -535,7 +543,7 @@ export class EditorStore {
         run: async () => {
           // Never saved (its upsert was skipped because the hotel was removed first): nothing to delete.
           if (isTempId(hotel.id)) throw new SkipOp('hotel never saved');
-          await this.api.deleteHotel(this.tripId(), this.liveId(dest.id));
+          await this.api.deleteHotel(this.tripId(), this.liveId(dest.id), ...versionArg(hotel));
         },
       });
     });
@@ -563,12 +571,13 @@ export class EditorStore {
     dest.days.push(day);
     dest.days.sort((a, b) => a.date.localeCompare(b.date) || a.order_index - b.order_index);
     this.emit('structure');
+    const dayKey = newIdempotencyKey();
+    let dayBody: Parameters<EditorApi['createDay']>[2] | undefined;
     const dayOp: QueueOp = {
       label: tr('editor.op.addDay', { date }),
       run: async () => {
-        const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), {
-          date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index,
-        });
+        dayBody ??= { date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index };
+        const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), dayBody, { idempotencyKey: dayKey });
         day.id = String(created.id);
         keepVersion(day, created);
         this.emit('structure');
@@ -624,13 +633,18 @@ export class EditorStore {
     };
     day.activities.push(act);
     this.emit('structure');
+    const actKey = newIdempotencyKey();
+    let actBody: Parameters<EditorApi['createActivity']>[3] | undefined;
     const createOp: QueueOp = {
       label: tr('editor.op.add', { name: act.name }),
       run: async () => {
-        const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), {
+        actBody ??= {
           name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
           maps_url: act.maps_url, is_optional: act.is_optional, is_generic: act.is_generic,
           order_index: act.order_index,
+        };
+        const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), actBody, {
+          idempotencyKey: actKey,
         });
         act.id = String(created.id);
         keepVersion(act, created);
@@ -680,7 +694,7 @@ export class EditorStore {
     }
     this.op({
       label: tr('editor.op.delete', { name: act.name }),
-      run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
+      run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
     });
     return true;
   }
@@ -734,7 +748,9 @@ export class EditorStore {
         this.reorderQueued.delete(day._key);
         if (!this.locate(day._key)) throw new SkipOp('deleted');
         const ids = this.serverMembers(day).map((a) => Number(this.liveId(a.id)));
-        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids);
+        // SV-04: the order has its own version (`order_version`), so a label edit of the same day never makes a drag stale.
+        const seen = day.order_version;
+        await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids, seen, (v) => { day.order_version = v; });
       },
     });
   }
@@ -857,7 +873,7 @@ export class EditorStore {
     }, () => {
       this.op({
         label: tr('editor.op.delete', { name: act.name }),
-        run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
+        run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id), ...versionArg(act)); },
       });
     });
   }

@@ -25,6 +25,9 @@ export const en = {
   'offline.unreachable.title': 'Cannot reach the server',
   'offline.unreachable.detail':
     'Your device is online, but the last requests to this app failed. Some information may be out of date. It will update by itself when the connection recovers.',
+  'offline.server.title': 'The server is having trouble',
+  'offline.server.detail':
+    'Your connection works and the server answered, but it could not finish the last requests. Some information may be out of date. Try again in a moment.',
   'offline.checkAgain': 'Check again',
 
   // Dashboard page (dashboard.html, pages/dashboard.ts)

@@ -303,7 +303,7 @@
   },
   {
    "id": "desc-long",
-   "note": "the server has no description limit",
+   "note": "SV-03: far over the 5000-character description limit",
    "name": "T",
    "description": {
     "repeat": [
@@ -311,8 +311,40 @@
      100000
     ]
    },
+   "client": "reject",
+   "server": "reject",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "desc-at-limit",
+   "note": "SV-03: exactly 5000 characters",
+   "name": "T",
+   "description": {
+    "repeat": [
+     "d",
+     5000
+    ]
+   },
    "client": "ok",
    "server": "ok",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "desc-over-limit",
+   "note": "SV-03: one character over the limit",
+   "name": "T",
+   "description": {
+    "repeat": [
+     "d",
+     5001
+    ]
+   },
+   "client": "reject",
+   "server": "reject",
    "start_date": "",
    "end_date": "",
    "cover": ""
@@ -566,7 +598,7 @@
   },
   {
    "id": "cover-long",
-   "note": "no length limit on the server",
+   "note": "SV-03: over the 2048-character URL limit",
    "name": "T",
    "cover": {
     "concat": [
@@ -579,8 +611,8 @@
      }
     ]
    },
-   "client": "ok",
-   "server": "ok",
+   "client": "reject",
+   "server": "reject",
    "description": "",
    "start_date": "",
    "end_date": ""

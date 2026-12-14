@@ -72,6 +72,9 @@ const SELFHOST: RawEnv = {
   PG_POOL_MAX: '10',
   PG_IDLE_TIMEOUT_MS: '30000',
   PG_CONNECT_TIMEOUT_MS: '5000',
+  PG_STATEMENT_TIMEOUT_MS: '15000',
+  PG_LOCK_TIMEOUT_MS: '5000',
+  PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: '15000',
   SHUTDOWN_TIMEOUT_MS: '10000',
 };
 
@@ -120,7 +123,10 @@ describe('prepareServer', () => {
     setMinLogLevel('info');
     prepareServer(app, { ...SELFHOST, LOG_LEVEL: 'error', PG_POOL_MAX: '4' }, { configurePgPool: (p) => pools.push(p) });
     expect(getMinLogLevel()).toBe('error');
-    expect(pools).toEqual([{ max: 4, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 }]);
+    expect(pools).toEqual([{
+      max: 4, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000,
+      statement_timeout: 15_000, lock_timeout: 5_000, idle_in_transaction_session_timeout: 15_000,
+    }]);
   });
 
   it('an unusable OTP mail setup stops the boot before any global state changes', () => {

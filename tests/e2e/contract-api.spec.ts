@@ -52,11 +52,12 @@ async function newAccount(browser: Browser, kcAdmin: KcAdmin, prefix: string, em
 async function expectError(res: APIResponse, name: keyof typeof C.errors, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const c: ApiErrorContract = C.errors[name];
   expect(res.status(), `${name}: status (${await res.text()})`).toBe(c.status);
-  expect(res.headers()['content-type']).toContain('application/json');
+  // RFC 9457 phase 0: a problem (application/problem+json) with the RFC members on top of the legacy ones.
+  expect(res.headers()['content-type']).toContain(C.problem.contentType);
   const body = (await res.json()) as Record<string, unknown>;
-  expect(body).toMatchObject({ ...c.body, ...extra });
-  const expectedKeys = [...Object.keys(c.body), ...(c.extraBodyKeys ?? []), ...(name === 'validation' ? ['issues'] : [])];
-  expect(Object.keys(body).sort(), `${name}: body keys`).toEqual(expectedKeys.sort());
+  expect(body).toMatchObject({ ...c.body, ...extra, status: c.status });
+  const expectedKeys = new Set([...Object.keys(c.body), ...(c.extraBodyKeys ?? []), ...C.problem.members, ...(c.status === 422 ? ['issues'] : [])]);
+  expect(Object.keys(body).sort(), `${name}: body keys`).toEqual([...expectedKeys].sort());
   if (c.headers && !Array.isArray(c.headers)) {
     for (const [h, v] of Object.entries(c.headers)) expect(res.headers()[h]).toBe(v);
   }

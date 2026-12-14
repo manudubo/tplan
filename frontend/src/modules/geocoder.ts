@@ -4,9 +4,10 @@ import { locale } from '@/i18n/locale';
 /** One time budget for a geocoder request (headers + body). */
 export const GEOCODER_TIMEOUT_MS = 10000;
 
+/** Keeps the HTTP status in the message and as `status`, so the search box can say who failed (UX-01). */
 function keepStatusMessage(label: string) {
   return (err: unknown): never => {
-    throw err instanceof FetchStatusError ? new Error(`${label} ${err.status}`) : err;
+    throw err instanceof FetchStatusError ? Object.assign(new Error(`${label} ${err.status}`), { status: err.status }) : err;
   };
 }
 

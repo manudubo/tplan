@@ -103,6 +103,10 @@ services:
       DB_DRIVER: pg
       DATABASE_URL: postgresql://travelmap:${APP_DB_PASSWORD}@postgres:5432/travelmap
       PG_POOL_MAX: ${PG_POOL_MAX:-10}
+      # DB-06: per-session limits (ms; 0 = off). docs/SELF-HOSTING.md.
+      PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-15000}
+      PG_LOCK_TIMEOUT_MS: ${PG_LOCK_TIMEOUT_MS:-5000}
+      PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: ${PG_IDLE_IN_TRANSACTION_TIMEOUT_MS:-15000}
       KEYCLOAK_URL: ${KC_PUBLIC_URL:?run via scripts/compose.sh}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-japan-trip}
       # Fetch signing keys inside the compose network, not through the tunnel.

@@ -81,7 +81,7 @@ describe('DELETE /api/users/me/passkeys/:id: the rule', () => {
     const a = kc.addCredential(u.sub, PASSKEY);
     const res = await del(u.sub, a);
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ success: false, error: 'last_passkey', code: 'last_passkey' });
+    expect(res.body).toMatchObject({ success: false, error: 'last_passkey', code: 'last_passkey' });
     expect(kc.count('credential_delete')).toBe(0);
     expect(types(u.sub)).toEqual([PASSKEY]);
   });
@@ -149,7 +149,7 @@ describe('DELETE /api/users/me/passkeys/:id: who may', () => {
     const calls = kc.calls.length;
     const res = await del(u.sub, a, { 'x-test-iat': '4102444800', ...extra });
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ success: false, error: 'reauth_required', code: 'reauth_required' });
+    expect(res.body).toMatchObject({ success: false, error: 'reauth_required', code: 'reauth_required' });
     expect(await snapshotDb()).toBe(before);
     expect(kc.calls.length).toBe(calls);
     expect(kc.credentials.get(u.sub)).toHaveLength(2);
@@ -175,7 +175,7 @@ describe('DELETE /api/users/me/passkeys/:id: Keycloak trouble', () => {
     kc.fail(stage, mode);
     const res = await del(u.sub, a);
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ success: false, error: 'try_again_later', code: 'try_again_later' });
+    expect(res.body).toMatchObject({ success: false, error: 'try_again_later', code: 'try_again_later' });
     expect(JSON.stringify(res.body)).not.toContain('do-not-leak');
     expect(kc.count('credential_delete')).toBe(0);
     kc.heal();

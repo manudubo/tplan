@@ -181,6 +181,7 @@ describe('mountCityFeed', () => {
     ['429 with Retry-After', new ApiError(429, 'rate_limited', undefined, [], 30), 'News unavailable right now.', 'Too many requests. Wait 30 seconds and try again.'],
     ['429 without Retry-After', new ApiError(429, 'rate_limited'), 'News unavailable right now.', 'Too many requests. Wait a moment and try again.'],
     ['server error', new ApiError(503, 'unknown'), 'News unavailable right now.', 'The server had a problem. Try again in a moment.'],
+    ['the news source down (UX-01)', new ApiError(502, 'upstream_unavailable', 'feed_unavailable'), 'News unavailable right now.', "The outside service we ask for this isn't answering right now. Everything else works. Try again in a moment."],
     ['network error', new TypeError('Failed to fetch'), 'News unavailable right now.', "Couldn't reach the server. Check your connection and try again."],
     ['unverified e-mail', new ApiError(403, 'email_not_verified'), 'Verify your e-mail address to see this.', null],
     ['expired session', new ApiError(401, 'unauthorized'), 'News unavailable right now.', null],

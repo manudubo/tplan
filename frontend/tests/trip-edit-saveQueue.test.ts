@@ -23,8 +23,9 @@ describe('classifyError', () => {
   ])('%#', (e, kind) => {
     expect(classifyError(e).kind).toBe(kind);
   });
-  it('a 422 carries the field messages', () => {
-    expect(classifyError(err(422, { issues: [{ path: 'name', message: 'too long' }] })).message).toContain('too long');
+  it('a 422 carries the field messages, translated by code (FP-15)', () => {
+    const issues = [{ path: 'name', code: 'too_big', params: { maximum: 255, type: 'string' }, message: 'too long' }];
+    expect(classifyError(err(422, { issues })).message).toContain('Keep it under 255 characters');
   });
 });
 
@@ -94,14 +95,14 @@ describe('SaveQueue', () => {
     const q = new SaveQueue();
     const dropped: string[] = [];
     const ran: string[] = [];
-    q.enqueue({ label: 'bad', run: async () => { throw err(422, { issues: [{ path: 'name', message: 'nope' }] }); }, onDrop: (m) => dropped.push(m) });
+    q.enqueue({ label: 'bad', run: async () => { throw err(422, { issues: [{ path: 'name', code: 'same_day', message: 'nope' }] }); }, onDrop: (m) => dropped.push(m) });
     q.enqueue({ label: 'good', run: async () => { ran.push('good'); } });
     await q.idle();
     expect(ran).toEqual(['good']);
     expect(dropped).toHaveLength(1);
     const snap = q.snapshot();
     expect(snap.status).toBe('idle');
-    expect(snap.issues).toEqual([{ label: 'bad', message: expect.stringContaining('nope') }]);
+    expect(snap.issues).toEqual([{ label: 'bad', message: expect.stringContaining('Pick a different day') }]);
     q.dismissIssues();
     expect(q.snapshot().issues).toEqual([]);
   });

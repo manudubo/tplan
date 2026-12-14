@@ -188,7 +188,8 @@ jobs:
       # Session, account and trip journeys end to end on the real stack (no fake IdP, no fake API): sign-up with
       # a passkey, trips, sessions ended by the admin API (one of two devices, disabled / deleted user, idle and
       # maximum lifetime), expired token during a write, offline, two tabs, clock skew, remember me, profile
-      # passkeys, password change with a mailed code, authorization between users, public links, delete.
+      # passkeys, password change with a mailed code, authorization between users, public links, delete, and two
+      # real people on one trip (real-stack-collab: invite, edit, conflict on screen, If-Match policy, viewer; QA-02).
       # Chromium only (CDP virtual authenticator). Changes realm token settings in the throwaway realm and
       # restores them, hence one worker.
       - name: Run real-stack session, account and trip specs (chromium)
@@ -204,6 +205,7 @@ jobs:
           set +a
           npx playwright test e2e/real-stack-journeys.spec.ts e2e/real-stack-sessions.spec.ts \
             e2e/real-stack-account.spec.ts e2e/real-stack-trips.spec.ts e2e/real-stack-recovery.spec.ts \
+            e2e/real-stack-collab.spec.ts \
             --project=chromium --retries=0 --workers=1
       # The contract specs below burn about 35 of the 60 per-IP trip creations: give them a full budget again.
       - name: Reset the backend's in-memory rate limits (contract specs)

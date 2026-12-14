@@ -244,9 +244,9 @@ describe('messages around the dashboard in Spanish', () => {
 
   it('a 422 from the server is mapped to Spanish by the issue, never shown as the server wrote it', () => {
     const mapped = mapServerIssues([
-      { path: 'name', message: 'String must contain at least 1 character(s)' },
-      { path: 'end_date', message: 'end_date must be on or after start_date' },
-      { path: 'cover_image_url', message: 'Invalid url' },
+      { path: 'name', code: 'too_small', params: { minimum: 1, inclusive: true, exact: false, type: 'string' }, message: 'String must contain at least 1 character(s)' },
+      { path: 'end_date', code: 'date_order', params: { start: 'start_date', end: 'end_date' }, message: 'end_date must be on or after start_date' },
+      { path: 'cover_image_url', code: 'invalid_string', params: { validation: 'url' }, message: 'Invalid url' },
     ]);
     expect(mapped.name).toBe('Ponele un nombre a tu viaje.');
     expect(mapped.end_date).toBe('El viaje no puede terminar antes de empezar.');

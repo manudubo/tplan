@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { zValidator } from '@hono/zod-validator';
+import { MALFORMED_CODE, zValidator } from '../validation/validator';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
 import { ensureUserProvisioned } from '../middleware/user';
@@ -12,6 +12,7 @@ import { checkOtp, issueAndSendOtp } from '../auth/otp-core';
 import { requestEmailLang } from '../email/layout';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { recordEvent } from '../observability/app-events';
+import { problem } from '../http/problem';
 
 // ---------------------------------------------------------------------------
 // Route
@@ -40,16 +41,14 @@ authRoute.use('/otp-verify', requireVerifiedEmail);
 authRoute.post('/otp-request', rateLimit(POLICIES.otpRequestPerUser), async (c) => {
   const { email, email_verified: tokenVerified } = c.get('user');
   if (!email) {
-    const response: ApiResponse<never> = { success: false, error: 'no_email' };
-    return c.json(response, 422);
+    return problem(c, 422, 'no_email');
   }
   // The code only ever goes to the account's own address, and only once
   // it is verified (by Keycloak, or by the sign-up OTP): otherwise anyone
   // could register an account with a stranger's address and use our mailbox
   // to spam it. (email-verify/request below is the one sanctioned exception.)
   if (!isEmailVerified(tokenVerified, c.get('emailVerifiedAt'))) {
-    const response: ApiResponse<never> = { success: false, error: 'email_not_verified' };
-    return c.json(response, 422);
+    return problem(c, 422, 'email_not_verified');
   }
 
   const issued = await issueAndSendOtp(c.get('db'), c.env, {
@@ -60,10 +59,7 @@ authRoute.post('/otp-request', rateLimit(POLICIES.otpRequestPerUser), async (c) 
     lang: requestEmailLang(c),
   });
   if (issued.status !== 'sent') {
-    return c.json(
-      { success: false as const, error: issued.status, retryAfter: issued.retryAfter },
-      429,
-    );
+    return problem(c, 429, issued.status, { retryAfter: issued.retryAfter });
   }
 
   const response: ApiResponse<never> = { success: true };
@@ -72,7 +68,7 @@ authRoute.post('/otp-request', rateLimit(POLICIES.otpRequestPerUser), async (c) 
 
 // POST /api/auth/otp-verify
 // Body: { code: string } — validated by OtpVerifySchema
-authRoute.post('/otp-verify', rateLimit(POLICIES.otpVerifyPerUser), zValidator('json', OtpVerifySchema), async (c) => {
+authRoute.post('/otp-verify', rateLimit(POLICIES.otpVerifyPerUser), zValidator('json', OtpVerifySchema, MALFORMED_CODE), async (c) => {
   const { code } = c.req.valid('json');
 
   const check = await checkOtp(c.get('db'), c.env, c.get('dbUserId'), 'login', code);
@@ -81,11 +77,8 @@ authRoute.post('/otp-verify', rateLimit(POLICIES.otpVerifyPerUser), zValidator('
     return c.json(response, 200);
   }
   if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub: c.get('user').sub });
-  const response: ApiResponse<never> = {
-    success: false,
-    error: check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code',
-  };
-  return c.json(response, check.status === 'max_attempts' ? 429 : 400);
+  const failure = check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code';
+  return problem(c, check.status === 'max_attempts' ? 429 : 400, failure);
 });
 
 // ---------------------------------------------------------------------------
@@ -103,8 +96,7 @@ authRoute.post(
   async (c) => {
     const { email, email_verified: tokenVerified } = c.get('user');
     if (!email) {
-      const response: ApiResponse<never> = { success: false, error: 'no_email' };
-      return c.json(response, 422);
+      return problem(c, 422, 'no_email');
     }
     if (isEmailVerified(tokenVerified, c.get('emailVerifiedAt'))) {
       const response: ApiResponse<{ email_verified: true }> = { success: true, data: { email_verified: true } };
@@ -119,7 +111,7 @@ authRoute.post(
       lang: requestEmailLang(c),
     });
     if (issued.status !== 'sent') {
-      return c.json({ success: false as const, error: issued.status, retryAfter: issued.retryAfter }, 429);
+      return problem(c, 429, issued.status, { retryAfter: issued.retryAfter });
     }
     const response: ApiResponse<never> = { success: true };
     return c.json(response, 201);
@@ -131,7 +123,7 @@ authRoute.post(
 authRoute.post(
   '/email-verify/confirm',
   rateLimit(POLICIES.emailVerifyConfirmPerUser),
-  zValidator('json', OtpVerifySchema),
+  zValidator('json', OtpVerifySchema, MALFORMED_CODE),
   async (c) => {
     const { code } = c.req.valid('json');
     const db = c.get('db');
@@ -140,11 +132,8 @@ authRoute.post(
     const check = await checkOtp(db, c.env, userId, 'email_verify', code);
     if (check.status !== 'ok') {
       if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub: c.get('user').sub });
-      const response: ApiResponse<never> = {
-        success: false,
-        error: check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code',
-      };
-      return c.json(response, check.status === 'max_attempts' ? 429 : 400);
+      const failure = check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code';
+      return problem(c, check.status === 'max_attempts' ? 429 : 400, failure);
     }
 
     // Only the confirmation that flips the account counts as a sign-up (not a repeat on a verified one).

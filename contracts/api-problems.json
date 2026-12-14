@@ -1,0 +1,103 @@
+{
+  "_doc": "The error format of the API (RFC 9457 phase 0, docs/api/README.md), one source for two sides. backend/src/http/error-contract.test.ts makes each request below against the REAL app (Hono + Postgres) and checks the answer: status, Content-Type application/problem+json, the headers listed, `body` as a subset (RFC members and the legacy members the frontend reads), `nonEmpty` members as non-empty lists. frontend/tests/api-problems-contract.test.ts feeds the same answers to api/client.ts and checks what the app gets (`frontend`: the ApiError's code, message, issue count and retryAfterSec). Change one side and the other test fails. In paths, {trip} is a trip of the caller and {dest} one of its stops. `type` is the tag: URI of http/problem.ts PROBLEM_TYPE_BASE plus the code with hyphens.",
+  "typeBase": "tag:manudubo.github.io,2026:tplan/problems/",
+  "contentType": "application/problem+json",
+  "members": ["type", "title", "status", "detail", "code", "success", "error"],
+  "cases": [
+    {
+      "id": "validation",
+      "request": { "method": "POST", "path": "/api/trips", "body": { "name": "" } },
+      "status": 422,
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/validation-error",
+        "title": "Validation error",
+        "status": 422,
+        "detail": "Validation failed",
+        "code": "validation_error",
+        "success": false,
+        "error": "Validation failed"
+      },
+      "nonEmpty": ["issues"],
+      "frontend": { "code": "validation_error", "message": "Validation failed", "issues": 1, "retryAfterSec": null }
+    },
+    {
+      "id": "invalidId",
+      "request": { "method": "GET", "path": "/api/trips/abc" },
+      "status": 400,
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/invalid-id",
+        "title": "Invalid id",
+        "status": 400,
+        "detail": "Invalid trip id",
+        "code": "invalid_id",
+        "success": false,
+        "error": "Invalid trip id"
+      },
+      "frontend": { "code": "invalid_id", "message": "Invalid trip id", "issues": 0, "retryAfterSec": null }
+    },
+    {
+      "id": "tripNotFound",
+      "request": { "method": "GET", "path": "/api/trips/999999" },
+      "status": 404,
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/not-found",
+        "title": "Not found",
+        "status": 404,
+        "detail": "Trip not found",
+        "code": "not_found",
+        "success": false,
+        "error": "Trip not found"
+      },
+      "absent": ["instance"],
+      "frontend": { "code": "not_found", "message": "Trip not found", "issues": 0, "retryAfterSec": null }
+    },
+    {
+      "id": "staleTrip",
+      "request": { "method": "PATCH", "path": "/api/trips/{trip}/destinations/{dest}", "body": { "city_name": "Kyoto" }, "headers": { "If-Match": "\"99\"" } },
+      "status": 409,
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/stale-trip",
+        "title": "Stale trip",
+        "status": 409,
+        "detail": "Someone else changed this trip. Reload to see their changes.",
+        "instance": "/api/trips/{trip}/destinations/{dest}",
+        "code": "stale_trip",
+        "success": false,
+        "error": "Someone else changed this trip. Reload to see their changes."
+      },
+      "frontend": { "code": "stale_trip", "message": "Someone else changed this trip. Reload to see their changes.", "issues": 0, "retryAfterSec": null }
+    },
+    {
+      "id": "emailNotVerified",
+      "request": { "method": "GET", "path": "/api/trips", "headers": { "x-test-email-verified": "false" }, "env": { "REQUIRE_VERIFIED_EMAIL": "true" } },
+      "status": 403,
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/email-not-verified",
+        "title": "Email not verified",
+        "status": 403,
+        "detail": "Email not verified",
+        "code": "email_not_verified",
+        "success": false,
+        "error": "email_not_verified"
+      },
+      "frontend": { "code": "email_not_verified", "message": "email_not_verified", "issues": 0, "retryAfterSec": null }
+    },
+    {
+      "id": "rateLimited",
+      "request": { "method": "GET", "path": "/api/public/trips/not-a-slug", "repeat": 61 },
+      "status": 429,
+      "headers": { "retry-after": "<seconds>", "cache-control": "no-store" },
+      "body": {
+        "type": "tag:manudubo.github.io,2026:tplan/problems/rate-limited",
+        "title": "Rate limited",
+        "status": 429,
+        "detail": "Rate limited",
+        "code": "rate_limited",
+        "success": false,
+        "error": "rate_limited"
+      },
+      "numbers": ["retryAfter"],
+      "frontend": { "code": "rate_limited", "message": "rate_limited", "issues": 0, "retryAfterSec": 42 }
+    }
+  ]
+}

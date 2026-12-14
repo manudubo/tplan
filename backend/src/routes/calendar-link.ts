@@ -11,6 +11,7 @@ import { resolveTrip } from '../db/queries/ownership';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 import { parseId } from '../validation/ids';
+import { problem } from '../http/problem';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -59,20 +60,15 @@ function reply(c: Ctx, link: CalendarFeedLink | undefined, code: 200 | 201 = 200
 async function ownedTrip(c: Ctx): Promise<number | Response> {
   const tripId = parseId(c.req.param('tripId'));
   if (isNaN(tripId)) {
-    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
-    return c.json(response, 400);
+    return problem(c, 400, 'invalid_id', { error: 'Invalid trip id' });
   }
   const access = await resolveTrip(c.get('db'), tripId, c.get('dbUserId'), 'calendar');
   if ('error' in access) {
     // A collaborator knows the trip exists: 403. Anyone else cannot tell it from a missing one (SEC-22).
     if (access.error === 'forbidden') {
-      return c.json(
-        { success: false, error: 'Your role on this trip does not allow this', code: 'insufficient_role', role: access.role },
-        403,
-      );
+      return problem(c, 403, 'insufficient_role', { error: 'Your role on this trip does not allow this', extensions: { role: access.role } });
     }
-    const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
-    return c.json(response, 404);
+    return problem(c, 404, 'not_found', { error: 'Trip not found' });
   }
   return tripId;
 }

@@ -41,7 +41,8 @@ export const SERVER_ENV_CONTRACT = [
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
   'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN', 'OTP_TOKEN_HEADER',
   // Node server only
-  'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS',
+  'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS', 'PG_STATEMENT_TIMEOUT_MS', 'PG_LOCK_TIMEOUT_MS',
+  'PG_IDLE_IN_TRANSACTION_TIMEOUT_MS',
   'SHUTDOWN_TIMEOUT_MS',
 ] as const;
 
@@ -286,6 +287,11 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
     max: parseIntInRange(raw, 'PG_POOL_MAX', 10, 1, 100, problems),
     idleTimeoutMillis: parseIntInRange(raw, 'PG_IDLE_TIMEOUT_MS', 30_000, 1_000, 600_000, problems),
     connectionTimeoutMillis: parseIntInRange(raw, 'PG_CONNECT_TIMEOUT_MS', 5_000, 500, 60_000, problems),
+    // DB-06 / BE-05: per-session limits so one slow query or abandoned transaction cannot hold a client forever.
+    // Migrations run through drizzle-kit with their own connection and are not affected.
+    statement_timeout: parseIntInRange(raw, 'PG_STATEMENT_TIMEOUT_MS', 15_000, 0, 600_000, problems),
+    lock_timeout: parseIntInRange(raw, 'PG_LOCK_TIMEOUT_MS', 5_000, 0, 600_000, problems),
+    idle_in_transaction_session_timeout: parseIntInRange(raw, 'PG_IDLE_IN_TRANSACTION_TIMEOUT_MS', 15_000, 0, 600_000, problems),
   };
   const shutdownTimeoutMs = parseIntInRange(raw, 'SHUTDOWN_TIMEOUT_MS', 10_000, 0, 120_000, problems);
 

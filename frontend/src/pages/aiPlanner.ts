@@ -12,6 +12,7 @@
 import '@/styles/ai-planner.css';
 import '@/i18n/areas/ai';
 import { formatList, lazyMessages, locale, plural, t, type MessageKey } from '@/i18n';
+import { saveErrorText } from '@/modules/serverIssues';
 import { AI_PROVIDERS, providerById, type AiProvider, type AiProviderId } from '@/data/aiProviders';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
@@ -181,17 +182,15 @@ export function describeError(err: unknown, provider: AiProvider): ErrorText {
   }
 }
 
-/** Plain text for a failed save. */
+/** Plain text for a failed save: the planner's sentences around the shared 422 translation (FP-15). */
 export function describeSaveError(err: unknown): string {
-  const e = err as { status?: number; issues?: Array<{ message: string }> } | null;
-  if (e?.status === 422) {
-    const first = e.issues?.[0]?.message;
-    return first ? t('ai.save.error.invalid', { first }) : t('ai.save.error.invalidPlain');
-  }
-  if (e?.status === 413) return t('ai.save.error.tooLarge');
-  if (e?.status === 429) return t('ai.save.error.tooMany');
-  if (err instanceof TypeError) return t('ai.save.error.network');
-  return t('ai.save.error.other');
+  return saveErrorText(err, {
+    invalid: (first) => t('ai.save.error.invalid', { first }),
+    invalidPlain: t('ai.save.error.invalidPlain'),
+    status: { 413: t('ai.save.error.tooLarge'), 429: t('ai.save.error.tooMany') },
+    network: t('ai.save.error.network'),
+    other: t('ai.save.error.other'),
+  }, 1);
 }
 
 // ---------------------------------------------------------------------------

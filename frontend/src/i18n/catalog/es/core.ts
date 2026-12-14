@@ -22,6 +22,9 @@ export const es: CatalogOf<typeof en> = {
   'offline.unreachable.title': 'No se puede conectar con el servidor',
   'offline.unreachable.detail':
     'Tu dispositivo está en línea, pero las últimas solicitudes a esta aplicación fallaron. Es posible que parte de la información esté desactualizada. Se actualizará sola cuando se recupere la conexión.',
+  'offline.server.title': 'El servidor tiene problemas',
+  'offline.server.detail':
+    'Tu conexión funciona y el servidor respondió, pero no pudo completar las últimas solicitudes. Es posible que parte de la información esté desactualizada. Probá de nuevo en un momento.',
   'offline.checkAgain': 'Verificar de nuevo',
 
   // Dashboard page

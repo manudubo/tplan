@@ -64,6 +64,14 @@ interface RequestOptions {
   idempotencyKey?: string | undefined;
   /** A file sent as it is (the trip cover): its own type is the Content-Type, and `body` is not used. */
   rawBody?: Blob;
+  /** Called with the row's new version when a successful write answers one in `ETag` (`"<n>"`, SV-04). */
+  onVersion?: (version: number) => void;
+}
+
+/** The version in an `ETag` of `"<n>"` (weak or strong), or null for anything else (a cover's hash, none at all). */
+export function versionFromEtag(etag: string | null | undefined): number | null {
+  const m = /^\s*(?:W\/)?"(\d{1,9})"\s*$/.exec(etag ?? '');
+  return m ? Number(m[1]) : null;
 }
 
 async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string, contentType = 'application/json'): Promise<HeadersInit> {
@@ -97,10 +105,12 @@ interface ApiEnvelope<T> {
   message?: string;
 }
 
-/** One field problem from a 422 validation response. */
+/** One field problem from a 422 validation response. Shown by `code` and `params` (modules/serverIssues.ts, FP-15), never by `message`. */
 export interface ApiValidationIssue {
   path: string;
   message: string;
+  code?: string;
+  params?: Record<string, unknown>;
 }
 
 export class ApiError extends Error {
@@ -186,7 +196,14 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
     reportApiFailure(err); // OFFLINE-01: feeds the "cannot reach the server" banner
     throw err;
   }
-  reportApiStatus(response.status);
+  // An error body is read once, here, so the offline banner can tell who failed (UX-01): a proxy page (the app is
+  // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
+  const failedEnvelope = !response.ok && response.status !== 401
+    ? await response.json().catch(() => null) as
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[] }
+      | null
+    : null;
+  reportApiStatus(response.status, failedEnvelope);
 
   if (response.status === 401) {
     if (import.meta.env.DEV) {
@@ -206,17 +223,14 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   }
 
   if (!response.ok) {
-    const envelope = await response.json().catch(() => null) as
-      | { code?: string; error?: string; issues?: ApiValidationIssue[] }
-      | null;
-    if (response.status === 403 && envelope?.code === 'email_not_verified') {
+    if (response.status === 403 && failedEnvelope?.code === 'email_not_verified') {
       window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
     }
     throw new ApiError(
       response.status,
-      envelope?.code ?? 'unknown',
-      envelope?.error,
-      Array.isArray(envelope?.issues) ? envelope.issues : [],
+      failedEnvelope?.code ?? 'unknown',
+      failedEnvelope?.error,
+      Array.isArray(failedEnvelope?.issues) ? failedEnvelope.issues : [],
       parseRetryAfter(response.headers?.get('retry-after') ?? null),
     );
   }
@@ -225,6 +239,10 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
 
   // A successful write changes what the search index may hold.
   if (method !== 'GET') notifyTripsChanged();
+  if (options.onVersion) {
+    const version = versionFromEtag(response.headers?.get('etag'));
+    if (version !== null) options.onVersion(version);
+  }
 
   if (response.status === 204) {
     return undefined as unknown as T;
@@ -274,9 +292,11 @@ export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
 /** Update an existing trip. */
 export async function updateTrip(
   tripId: string,
-  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
+  data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations' | 'version'>>,
+  version?: number
 ): Promise<ApiTrip> {
-  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
+  // SV-04: the trip's own facts are the owner's; If-Match is honoured when sent (409 stale_trip), never required.
+  return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -320,8 +340,8 @@ export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
 }
 
 /** Delete a trip. */
-export async function deleteTrip(tripId: string): Promise<void> {
-  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true });
+export async function deleteTrip(tripId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -354,15 +374,25 @@ export async function deleteMyPasskey(credentialId: string): Promise<{ remaining
 // Destination endpoints
 // ---------------------------------------------------------------------------
 
+/**
+ * FP-03: a create the editor may send again after a lost answer carries the `Idempotency-Key` it made when the change
+ * was queued, so the server creates the row once however many times it arrives.
+ */
+export interface CreateOptions {
+  idempotencyKey?: string | undefined;
+}
+
 /** Add a destination to a trip. */
 export async function createDestination(
   tripId: string,
-  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days'>>
+  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days'>>,
+  options: CreateOptions = {},
 ): Promise<ApiDestination> {
   return request<ApiDestination>(`/trips/${tripId}/destinations`, {
     method: 'POST',
     body: data,
     auth: true,
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
@@ -382,10 +412,11 @@ export async function updateDestination(
 }
 
 /** Delete a destination. */
-export async function deleteDestination(tripId: string, destId: string): Promise<void> {
+export async function deleteDestination(tripId: string, destId: string, version?: number): Promise<void> {
   return request<void>(`/trips/${tripId}/destinations/${destId}`, {
     method: 'DELETE',
     auth: true,
+    ifMatch: version,
   });
 }
 
@@ -397,12 +428,14 @@ export async function deleteDestination(tripId: string, destId: string): Promise
 export async function createDay(
   tripId: string,
   destId: string,
-  data: Partial<Omit<ApiDay, 'id' | 'activities'>>
+  data: Partial<Omit<ApiDay, 'id' | 'activities'>>,
+  options: CreateOptions = {},
 ): Promise<ApiDay> {
   return request<ApiDay>(`/trips/${tripId}/destinations/${destId}/days`, {
     method: 'POST',
     body: data,
     auth: true,
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
@@ -424,11 +457,12 @@ export async function updateDay(
 export async function deleteDay(
   tripId: string,
   destId: string,
-  dayId: string
+  dayId: string,
+  version?: number,
 ): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 
@@ -470,10 +504,10 @@ export async function upsertHotel(
 }
 
 /** Delete the hotel for a destination. */
-export async function deleteHotel(tripId: string, destId: string): Promise<void> {
+export async function deleteHotel(tripId: string, destId: string, version?: number): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/hotel`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 
@@ -497,8 +531,8 @@ export async function updateTransit(tripId: string, transitId: string, data: Tra
 }
 
 /** Delete a leg. */
-export async function deleteTransit(tripId: string, transitId: string): Promise<void> {
-  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true });
+export async function deleteTransit(tripId: string, transitId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true, ifMatch: version });
 }
 
 // ---------------------------------------------------------------------------
@@ -510,11 +544,12 @@ export async function createActivity(
   tripId: string,
   destId: string,
   dayId: string,
-  data: Partial<Omit<ApiActivity, 'id'>>
+  data: Partial<Omit<ApiActivity, 'id'>>,
+  options: CreateOptions = {},
 ): Promise<ApiActivity> {
   return request<ApiActivity>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities`,
-    { method: 'POST', body: data, auth: true }
+    { method: 'POST', body: data, auth: true, idempotencyKey: options.idempotencyKey }
   );
 }
 
@@ -538,11 +573,12 @@ export async function deleteActivity(
   tripId: string,
   destId: string,
   dayId: string,
-  actId: string
+  actId: string,
+  version?: number,
 ): Promise<void> {
   return request<void>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}`,
-    { method: 'DELETE', auth: true }
+    { method: 'DELETE', auth: true, ifMatch: version }
   );
 }
 
@@ -555,11 +591,15 @@ export async function reorderActivities(
   tripId: string,
   destId: string,
   dayId: string,
-  orderedIds: number[]
+  orderedIds: number[],
+  /** The day's `order_version` the order was based on (SV-04): required by the server once the trip has an editor. */
+  orderVersion?: number,
+  /** Called with the day's new `order_version` (the answer's ETag). */
+  onVersion?: (version: number) => void
 ): Promise<ApiActivity[]> {
   return request<ApiActivity[]>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/reorder`,
-    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true }
+    { method: 'POST', body: { ordered_ids: orderedIds }, auth: true, ifMatch: orderVersion, onVersion }
   );
 }
 

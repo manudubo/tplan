@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { ipKey, normaliseIp } from '../middleware/client-ip';
 import { rateLimit, type RateLimitPolicy } from '../middleware/rate-limit';
 import type { Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * Per-IP sign-up throttle (REG-06), asked by the reverse proxy.
@@ -61,7 +62,7 @@ gate.all('/signup-gate', async (c): Promise<Response> => {
   if (limit === 0) return allowed(c);
   // The proxy always sets the header. Without it the call did not come through
   // the proxy config: fail loudly instead of sharing one bucket for everyone.
-  if (!signupClient(c)) return c.json({ success: false, error: 'missing_client_address' }, 400);
+  if (!signupClient(c)) return problem(c, 400, 'missing_client_address');
   const policy: RateLimitPolicy = { name: 'signup-ip', limit, windowMs: windowMin * 60_000, key: signupClient };
   const res = await rateLimit(policy)(c, async () => {});
   if (!res) return allowed(c);

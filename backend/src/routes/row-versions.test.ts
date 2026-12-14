@@ -216,7 +216,12 @@ describe('what a version must not touch', () => {
     const w = await world();
     const day2 = await insertDay(w.dest.id, { date: '2026-03-02' });
     const dayPath = `${base(w)}/destinations/${w.dest.id}/days/${w.day.id}`;
-    const reorder = await call('POST', `${dayPath}/activities/reorder`, { sub: 'editor', body: { ordered_ids: [w.actB.id, w.actA.id] } });
+    // SV-04: the order has its own version (days.order_version), which the reorder names; the places' versions stay.
+    const reorder = await call('POST', `${dayPath}/activities/reorder`, {
+      sub: 'editor',
+      body: { ordered_ids: [w.actB.id, w.actA.id] },
+      headers: { 'If-Match': '"1"' },
+    });
     expect(reorder.status).toBe(200);
     expect(await versionOf('activities', w.actA.id)).toBe(1);
     expect(await versionOf('activities', w.actB.id)).toBe(1);

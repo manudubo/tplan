@@ -21,6 +21,7 @@ import { requestEmailLang } from '../email/layout';
 import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * PWD-OTP-01: a signed-in user changes their password only after proving they can read the
@@ -52,20 +53,17 @@ passwordChange.use('/confirm', rateLimit(POLICIES.passwordChangeConfirmPerIp));
 passwordChange.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
 
 const tryAgainLater = (c: Context) => {
-  const body: ApiResponse<never> = { success: false, error: 'try_again_later', code: 'service_unavailable' };
-  return c.json(body, 503);
+  return problem(c, 503, 'service_unavailable', { error: 'try_again_later' });
 };
 
 passwordChange.post('/request', rateLimit(POLICIES.passwordChangeRequestPerUser), async (c) => {
   const { email, email_verified: tokenVerified } = c.get('user');
   if (!email) {
-    const body: ApiResponse<never> = { success: false, error: 'no_email' };
-    return c.json(body, 422);
+    return problem(c, 422, 'no_email');
   }
   // Only a proven address may receive our mail (the same rule as the login code).
   if (!isEmailVerified(tokenVerified, c.get('emailVerifiedAt'))) {
-    const body: ApiResponse<never> = { success: false, error: 'email_not_verified' };
-    return c.json(body, 422);
+    return problem(c, 422, 'email_not_verified');
   }
   // No way to set the password afterwards = no point mailing a code.
   if (!recoveryClientConfig(c.env)) {
@@ -82,7 +80,7 @@ passwordChange.post('/request', rateLimit(POLICIES.passwordChangeRequestPerUser)
     lang: requestEmailLang(c),
   });
   if (issued.status !== 'sent') {
-    return c.json({ success: false as const, error: issued.status, retryAfter: issued.retryAfter, sent_to: sentTo }, 429);
+    return problem(c, 429, issued.status, { retryAfter: issued.retryAfter, extensions: { sent_to: sentTo } });
   }
 
   log.info('password_change.requested', { request_id: c.get('requestId'), user_id: c.get('dbUserId') });
@@ -103,15 +101,14 @@ passwordChange.post(
 
     if (!email || !isEmailVerified(tokenVerified, c.get('emailVerifiedAt'))) {
       rejected('email_not_verified');
-      const body: ApiResponse<never> = { success: false, error: 'email_not_verified' };
-      return c.json(body, 422);
+      return problem(c, 422, 'email_not_verified');
     }
 
     // 1. Policy first: it needs no state, so a typo burns neither a guess nor the code.
-    const problem = passwordProblem(password, email);
-    if (problem) {
+    const weakness = passwordProblem(password, email);
+    if (weakness) {
       rejected('weak_password');
-      return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: problem }, 422);
+      return problem(c, 422, 'weak_password', { extensions: { reason: weakness } });
     }
 
     if (!recoveryClientConfig(c.env)) {
@@ -126,8 +123,7 @@ passwordChange.post(
       if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub });
       rejected(check.status === 'invalid' ? 'invalid_code' : check.status === 'not_found' ? 'otp_not_found' : 'max_attempts');
       const error = check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code';
-      const body: ApiResponse<never> = { success: false, error };
-      return c.json(body, check.status === 'max_attempts' ? 429 : 400);
+      return problem(c, check.status === 'max_attempts' ? 429 : 400, error);
     }
 
     // 3. This request owns the code (of N parallel confirms exactly one gets here): set it.
@@ -142,13 +138,12 @@ passwordChange.post(
       log.warn('password_change.failed', { request_id: requestId, user_id: userId, kind: err.kind });
       if (err.kind === 'user_not_found' || err.kind === 'ambiguous') {
         // The token's account has no usable Keycloak user: retrying cannot help.
-        const body: ApiResponse<never> = { success: false, error: 'password_change_unavailable', code: 'password_change_unavailable' };
-        return c.json(body, 422);
+        return problem(c, 422, 'password_change_unavailable');
       }
       // The failure was not the user's: give the code back so they can retry.
       await releaseOtp(db, check.otpId).catch(() => {});
       if (err.kind === 'rejected') {
-        return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: 'rejected' }, 422);
+        return problem(c, 422, 'weak_password', { extensions: { reason: 'rejected' } });
       }
       return tryAgainLater(c);
     }

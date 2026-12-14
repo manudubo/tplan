@@ -49,6 +49,20 @@ vi.mock('../db', async (importOriginal) => {
   };
 });
 
+// DB-03: creates run under the trip's write lock (a transaction on Postgres); the fake db has none, so the lock is
+// stubbed as granted and the write runs on the fake handle. The lock itself is covered by create-write-lock.test.ts.
+vi.mock('../db/queries/trip-write-lock', () => ({
+  withTripWriteLock: async (db: unknown, _trip: number, _user: number, _who: string, write: (h: unknown) => Promise<unknown>) => ({
+    kind: 'ok',
+    value: await write(db),
+  }),
+}));
+// SV-03: the per-trip quota counts rows the fake db does not hold; stubbed as under quota (trip-quotas.test.ts covers it).
+vi.mock('../db/queries/trip-quotas', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../db/queries/trip-quotas')>()),
+  withinTripQuota: async (_db: unknown, _trip: number, _resource: string, write: () => Promise<unknown>) => write(),
+}));
+
 // Ownership is a single-JOIN query since M-02 (db/queries/ownership.ts); the
 // real cascade is covered on Postgres by trips.test.ts, so it is stubbed as
 // "owned" here to keep this file about the HTTP validation contract.
@@ -144,7 +158,7 @@ describe('PATCH with no fields → 422 (BIZ-09)', () => {
     const res = await send('PATCH', TRIP, raw);
     expect(res.status).toBe(400);
     const body = (await res.json()) as { success: boolean; error: string };
-    expect(body).toEqual({ success: false, error: 'Malformed JSON in request body' });
+    expect(body).toMatchObject({ success: false, error: 'Malformed JSON in request body', code: 'bad_request', status: 400 });
     expect(db.updateTrip).not.toHaveBeenCalled();
   });
 
@@ -174,7 +188,9 @@ describe('date order over HTTP (BIZ-06)', () => {
     const res = await send('POST', '/api/trips', { name: 'T', start_date: '2026-03-24', end_date: '2026-02-22' });
     expect(res.status).toBe(422);
     const body = (await res.json()) as ErrorBody;
-    expect(body.issues).toEqual([{ path: 'end_date', message: 'end_date must be on or after start_date' }]);
+    expect(body.issues).toEqual([
+      { path: 'end_date', code: 'date_order', params: { start: 'start_date', end: 'end_date' }, message: 'end_date must be on or after start_date' },
+    ]);
     expect(db.createTrip).not.toHaveBeenCalled();
   });
 
@@ -265,13 +281,13 @@ describe('activity editor fields over HTTP (BIZ-01..04)', () => {
   it('PATCH can flip is_generic alone', async () => {
     const res = await send('PATCH', ACT, { is_generic: false });
     expect(res.status).toBe(200);
-    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { is_generic: false }, undefined);
+    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { is_generic: false }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
   });
 
   it('PATCH can clear time and maps_url with null', async () => {
     const res = await send('PATCH', ACT, { time: null, maps_url: null });
     expect(res.status).toBe(200);
-    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { time: null, maps_url: null }, undefined);
+    expect(db.updateActivity).toHaveBeenCalledWith(expect.anything(), 4, { time: null, maps_url: null }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
   });
 
   it.each([
@@ -302,7 +318,7 @@ describe('activity editor fields over HTTP (BIZ-01..04)', () => {
 
   it('PATCH destination zoom_level round-trips; out of range → 422 (BIZ-05)', async () => {
     expect((await send('PATCH', DEST, { zoom_level: 15 })).status).toBe(200);
-    expect(db.updateDestination).toHaveBeenCalledWith(expect.anything(), 2, { zoom_level: 15 }, undefined);
+    expect(db.updateDestination).toHaveBeenCalledWith(expect.anything(), 2, { zoom_level: 15 }, undefined, expect.objectContaining({ tripId: expect.any(Number) }));
     for (const zoom_level of [0, 21, 12.5, '12']) {
       expect((await send('PATCH', DEST, { zoom_level })).status).toBe(422);
     }

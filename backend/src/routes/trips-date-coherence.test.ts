@@ -411,7 +411,8 @@ describe('BIZ-07 error body', () => {
     const t = await trip();
     const d = await dest(t, { start_date: '2026-03-01', end_date: '2026-03-05' });
     const res = await createDay(t, d, '2026-03-09');
-    expect(Object.keys(res.body).sort()).toEqual(['code', 'error', 'issues', 'success']);
+    // The legacy members plus the RFC 9457 ones (phase 0, docs/api/README.md); nothing else.
+    expect(Object.keys(res.body).sort()).toEqual(['code', 'detail', 'error', 'issues', 'status', 'success', 'title', 'type']);
     const text = JSON.stringify(res.body);
     expect(text).not.toMatch(/insert into|DrizzleQueryError|plpgsql|SQLSTATE|DC00/i);
   });

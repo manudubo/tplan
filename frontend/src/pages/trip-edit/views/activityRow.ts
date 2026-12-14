@@ -7,7 +7,7 @@
 import { t as tr, type MessageKey } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
-import { cleanText, googleMapsPointUrl, roundCoord, validateActivityFields, isValid, LIMITS, type EActivity } from '../model';
+import { cleanText, googleMapsPointUrl, roundCoord, validateActivityFields, isValid, LIMITS, TEXT_LIMITS, type EActivity } from '../model';
 import { field, checkbox, type Field } from '../ui/fields';
 import { h, icon, announce, uid } from '../ui/h';
 import { createPlaceBox } from '../ui/placeBox';
@@ -217,7 +217,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
   // ---- details -----------------------------------------------------------------
   function buildDetails(): Details {
-    const notes = withFieldAttrs(h('textarea', { rows: 3, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } }), 'note');
+    const notes = withFieldAttrs(h('textarea', { rows: 3, maxLength: TEXT_LIMITS.notes, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } }), 'note');
     const notesField = field(tr('editor.act.notes'), notes);
     const optional = checkbox(uid('opt'), tr('editor.act.option'), tr('editor.act.optionHint'));
     const generic = checkbox(uid('gen'), tr('editor.act.generic'), tr('editor.act.genericHint'));

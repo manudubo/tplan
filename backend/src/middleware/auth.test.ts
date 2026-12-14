@@ -14,6 +14,7 @@ import {
   type TestKey,
 } from '../auth/jwt-test-fixtures';
 import type { Env, ContextVariables } from '../types';
+import { problemViolations } from '../test-utils/problem';
 
 const app = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 app.use('*', authMiddleware);
@@ -46,7 +47,9 @@ async function call(authorization?: string, env: Env = TEST_ENV) {
 async function expectGenericRejection(res: Response): Promise<string> {
   expect(res.status).toBe(401);
   const text = await res.text();
-  expect(JSON.parse(text)).toEqual({ success: false, error: 'invalid_token' });
+  expect(JSON.parse(text)).toMatchObject({ success: false, error: 'invalid_token', code: 'invalid_token' });
+  // RFC 9457 phase 0: a problem, with the legacy members (docs/api/README.md).
+  expect(problemViolations(401, res.headers, JSON.parse(text))).toEqual([]);
   for (const s of SECRETS) expect(text).not.toContain(s);
   expect(res.headers.get('www-authenticate')).toBe('Bearer error="invalid_token"');
   return text;
@@ -245,7 +248,8 @@ describe('authMiddleware — missing/odd Authorization headers', () => {
     const res = await call(header);
     expect(res.status).toBe(401);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body['success']).toBe(false);
+    expect(body).toMatchObject({ success: false, error: 'Missing or invalid Authorization header', code: 'missing_token' });
+    expect(problemViolations(401, res.headers, body)).toEqual([]);
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
     // RFC 9110 §11.6.1 / RFC 6750 §3.1: challenge without an error code.
     expect(res.headers.get('www-authenticate')).toBe('Bearer');

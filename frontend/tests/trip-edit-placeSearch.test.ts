@@ -115,6 +115,24 @@ describe('PlaceSearch', () => {
     expect(s.current.status).toBe('results');
   });
 
+  it('UX-01: says who failed: the place search service (any HTTP answer), too many searches (429), or the connection', async () => {
+    const status = (n: number) => Object.assign(new Error(`Geocoder error ${n}`), { status: n });
+    const search = vi.fn()
+      .mockRejectedValueOnce(status(502))
+      .mockRejectedValueOnce(status(429))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { s } = make(search as never);
+    const message = async (q: string): Promise<string> => {
+      await s.submit(q);
+      return s.current.status === 'error' ? s.current.message : '';
+    };
+    const down = await message('Kobe');
+    expect(down).toMatch(/place search service isn't answering/);
+    expect(down).not.toMatch(/connection and try again/);
+    expect(await message('Nara')).toMatch(/Too many searches/);
+    expect(await message('Uji')).toMatch(/Check your connection/);
+  });
+
   it('errors are not cached', async () => {
     const search = vi.fn().mockRejectedValue(new Error('x'));
     const { s } = make(search as never);

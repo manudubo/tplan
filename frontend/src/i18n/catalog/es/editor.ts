@@ -89,6 +89,8 @@ export const es: CatalogOf<typeof en> = {
   'editor.queue.server': 'El servidor no pudo guardar eso.',
   'editor.queue.refused': 'El servidor rechazó este cambio.',
   'editor.search.error': 'No se pudo buscar lugares ahora. Revisá tu conexión e intentá de nuevo, o pegá un enlace de Google Maps.',
+  'editor.search.serviceDown': 'El servicio de búsqueda de lugares no responde ahora. Tu conexión está bien. Intentá de nuevo en un momento, o pegá un enlace de Google Maps.',
+  'editor.search.busy': 'Demasiadas búsquedas seguidas. Esperá un momento e intentá de nuevo, o pegá un enlace de Google Maps.',
   'editor.preview.summary': '{destinations}, {places}, {hotels}, {notes} y {links} serían visibles para cualquiera que tenga el enlace.',
   'editor.loadFailed': 'No se pudo cargar el viaje: volviendo a Mis viajes',
   'editor.place.newDestination': 'Destino nuevo',

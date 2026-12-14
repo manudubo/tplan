@@ -497,7 +497,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       const body = (await fiveDigitYear.json()) as Api;
       expect(body).toMatchObject({ success: false, code: 'validation_error' });
       expect(body.issues!.map((i) => i.path)).toContain('start_date');
-      for (const issue of body.issues!) expect(issue).toEqual({ path: expect.any(String), message: expect.any(String) });
+      // FP-15: each issue may also carry a machine code and its params, which the frontend translates.
+      for (const issue of body.issues!) expect(issue).toMatchObject({ path: expect.any(String), message: expect.any(String) });
 
       const endBeforeStart = await request.post(`${API_URL}/api/trips`, { headers, data: { name: 'Japan 2027', start_date: '2026-10-13', end_date: '2026-10-01' } });
       expect(endBeforeStart.status()).toBe(422);

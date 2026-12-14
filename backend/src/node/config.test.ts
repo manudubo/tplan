@@ -45,7 +45,10 @@ describe('loadServerConfig', () => {
     expect(config.environment).toBe('production');
     expect(config.port).toBe(8787);
     expect(config.host).toBe('0.0.0.0');
-    expect(config.pool).toEqual({ max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
+    expect(config.pool).toEqual({
+      max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000,
+      statement_timeout: 15_000, lock_timeout: 5_000, idle_in_transaction_session_timeout: 15_000,
+    });
     expect(config.bindings.DB_DRIVER).toBe('pg');
     expect(config.bindings.ENVIRONMENT).toBe('production');
     expect(config.allowedOrigins).toEqual(['https://manudubo.github.io']);
@@ -180,7 +183,10 @@ describe('loadServerConfig', () => {
     });
     expect(config.port).toBe(9000);
     expect(config.host).toBe('127.0.0.1');
-    expect(config.pool).toEqual({ max: 4, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 2_000 });
+    expect(config.pool).toEqual({
+      max: 4, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 2_000,
+      statement_timeout: 15_000, lock_timeout: 5_000, idle_in_transaction_session_timeout: 15_000,
+    });
     expect(config.shutdownTimeoutMs).toBe(0);
   });
 

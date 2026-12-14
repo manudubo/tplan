@@ -193,15 +193,15 @@ describe('create-trip modal: server failures', () => {
     type('trip-start', '2026-05-01');
     type('trip-end', '2026-05-09');
   };
-  const fail = (status: number, issues: Array<{ path: string; message: string }> = []): void => {
+  const fail = (status: number, issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }> = []): void => {
     api.createTrip.mockRejectedValueOnce(new api.ApiError(status, 'validation_error', 'Validation failed', issues));
   };
 
   it('a 422 with issues marks the matching fields in plain language and keeps the values', async () => {
     fill();
     fail(422, [
-      { path: 'start_date', message: 'Invalid date' },
-      { path: 'end_date', message: 'end_date must be on or after start_date' },
+      { path: 'start_date', code: 'invalid_string', params: { validation: 'date' }, message: 'Invalid date' },
+      { path: 'end_date', code: 'date_order', params: { start: 'start_date', end: 'end_date' }, message: 'end_date must be on or after start_date' },
     ]);
     await submit();
     expect($('trip-start-error').textContent).toBe('Enter a valid start date.');
@@ -218,7 +218,7 @@ describe('create-trip modal: server failures', () => {
 
   it('a 422 on the name', async () => {
     fill();
-    fail(422, [{ path: 'name', message: 'String must contain at most 255 character(s)' }]);
+    fail(422, [{ path: 'name', code: 'too_big', params: { maximum: 255, type: 'string' }, message: 'String must contain at most 255 character(s)' }]);
     await submit();
     expect($('trip-name-error').textContent).toMatch(/under 255/);
     expect(document.activeElement).toBe($('trip-name'));

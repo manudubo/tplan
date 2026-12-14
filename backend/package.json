@@ -14,9 +14,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:preflight": "tsx src/db/preflight-cli.ts",
-    "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
+    "openapi": "tsx src/openapi/write.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -28,7 +28,8 @@
     "hono": "^4.13.24",
     "pg": "^8.23.1",
     "resend": "^6.35.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "3.25.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260702.1",

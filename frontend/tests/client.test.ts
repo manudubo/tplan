@@ -60,6 +60,50 @@ describe('ApiError Retry-After (WP-03)', () => {
   });
 });
 
+describe('UX-01: a third-party failure is not the app being down', () => {
+  // Same module graph for the client and the banner, so the client's reports reach this banner.
+  async function load() {
+    vi.resetModules();
+    const client = await import('@/api/client');
+    const banner = await import('@/modules/offlineBanner');
+    const stop = banner.initOfflineBanner({ isOnline: () => true });
+    const text = (): string => document.getElementById(banner.OFFLINE_BANNER_ID)?.textContent ?? '';
+    return { client, stop, text };
+  }
+  const answer = (status: number, body: string | null, type = 'application/json'): void => {
+    vi.spyOn(global, 'fetch').mockImplementation(async () => new Response(body, { status, headers: { 'Content-Type': type } }));
+  };
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+  it('the news source failing (502 upstream_unavailable) twice: no banner, and the error says which kind', async () => {
+    const { client, stop, text } = await load();
+    answer(502, JSON.stringify({ success: false, error: 'feed_unavailable', code: 'upstream_unavailable' }));
+    for (let i = 0; i < 3; i++) {
+      const err = await client.getCityFeed('news', { city: 'Kyoto', country: 'JP', lang: 'en' }).then(() => null, (e: unknown) => e);
+      expect(err).toMatchObject({ status: 502, code: 'upstream_unavailable' });
+    }
+    expect(text()).toBe('');
+    stop();
+  });
+
+  it('a proxy page 502 twice (the app is away): "Cannot reach the server"', async () => {
+    const { client, stop, text } = await load();
+    answer(502, '<html>Bad Gateway</html>', 'text/html');
+    for (let i = 0; i < 2; i++) await client.getMyTrips().catch(() => null);
+    expect(text()).toContain('Cannot reach the server');
+    stop();
+  });
+
+  it('our own server answering 503 twice: it is having trouble, not unreachable', async () => {
+    const { client, stop, text } = await load();
+    answer(503, JSON.stringify({ success: false, error: 'try_again_later', code: 'service_unavailable' }));
+    for (let i = 0; i < 2; i++) await client.getMyTrips().catch(() => null);
+    expect(text()).toContain('The server is having trouble');
+    expect(text()).not.toContain('Cannot reach');
+    stop();
+  });
+});
+
 describe('request() 401 handling (G5: revalidate once, never auto-redirect)', () => {
   // Fresh module graph per test so the module-level guards (shared revalidation, persistent
   // rejection) reset. Mocks are re-created too, so they are re-imported via load().

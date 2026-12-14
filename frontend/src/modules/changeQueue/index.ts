@@ -14,6 +14,7 @@ import { appDbOpener, SavedStoreError } from '@/modules/offlineTrip/store';
 import { outbox as sharedOutbox, type Outbox, type OutboxEntry, type OutboxKind, type OutboxTarget } from './outbox';
 import { defaultSyncDeps } from './send';
 import { createSyncEngine, type SyncDeps, type SyncEngine, type SyncSnapshot } from './sync';
+import { newIdempotencyKey } from '@/api/idempotencyKey';
 
 /** localStorage key (per account) of how many changes the outbox held last: the only way to notice a database that vanished. */
 export const COUNT_KEY_PREFIX = QUEUE_COUNT_KEY_PREFIX;
@@ -68,15 +69,7 @@ export interface QueueController {
   dispose(): void;
 }
 
-function newId(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  // Old WebViews: 128 random bits as hex is as unique as a UUID for this purpose (8 to 128 characters of [A-Za-z0-9_-]).
-  const bytes = new Uint8Array(16);
-  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(bytes);
-  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
+const newId = newIdempotencyKey;
 
 export interface CreateQueueOptions {
   sub: string;

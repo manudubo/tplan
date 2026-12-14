@@ -7,6 +7,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { clientErrors, CLIENT_ERROR_KINDS } from '../db/schema';
 import { MAX_MESSAGE, MAX_STACK, sanitizePath, sanitizeText } from '../observability/client-errors';
 import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * POST /api/client-errors (CLIENTERR-01): uncaught browser errors, so the owner learns about a broken page
@@ -40,7 +41,7 @@ clientErrorsRoute.post(
   rateLimit(POLICIES.clientErrorsPerIp, POLICIES.clientErrorsGlobal),
   bodyLimit({
     maxSize: MAX_BODY_BYTES,
-    onError: (c) => c.json({ success: false, error: 'Payload too large' }, 413),
+    onError: (c) => problem(c, 413, 'payload_too_large', { error: 'Payload too large' }),
   }),
   zValidator('json', ClientErrorSchema),
   dbMiddleware,

@@ -219,7 +219,7 @@ describe('the author row follows the place and the person', () => {
     const count = async () => (await testPool().query('SELECT count(*)::int AS n FROM activity_authors')).rows[0].n as number;
     expect(await count()).toBe(2);
     const id = (a.body['data'] as { id: number }).id;
-    expect((await call('DELETE', `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities/${id}`, { sub: 'owner' })).status).toBe(200);
+    expect((await call('DELETE', `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities/${id}`, { sub: 'owner', headers: { 'If-Match': '"1"' } })).status).toBe(200);
     expect(await count()).toBe(1);
     await testPool().query('DELETE FROM trips WHERE id = $1', [s.trip.id]);
     expect(await count()).toBe(0);

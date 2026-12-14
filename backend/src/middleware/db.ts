@@ -1,8 +1,9 @@
 import type { Context, Next } from 'hono';
 import { getDb, parseDbDriver, type Db, type DbDriver } from '../db';
 import { checkSchemaReady, SCHEMA_NOT_MIGRATED } from '../db/schema-guard';
-import type { Env, ContextVariables, ApiResponse } from '../types';
+import type { Env, ContextVariables } from '../types';
 import { log } from '../observability/logger';
+import { problem } from '../http/problem';
 
 /**
  * Build the DB handle from the Worker env, or return null when the
@@ -43,8 +44,7 @@ export async function dbMiddleware(
 ) {
   const db = dbFromEnv(c.env);
   if (!db) {
-    const response: ApiResponse<never> = { success: false, error: 'Server configuration error' };
-    return c.json(response, 500);
+    return problem(c, 500, 'configuration_error', { error: 'Server configuration error' });
   }
 
   const verdict = await checkSchemaReady(db, c.env.DATABASE_URL);
@@ -56,12 +56,7 @@ export async function dbMiddleware(
       status: 503,
       code: SCHEMA_NOT_MIGRATED,
     });
-    const response: ApiResponse<never> = {
-      success: false,
-      error: 'Service unavailable',
-      code: SCHEMA_NOT_MIGRATED,
-    };
-    return c.json(response, 503);
+    return problem(c, 503, SCHEMA_NOT_MIGRATED, { error: 'Service unavailable' });
   }
 
   c.set('db', db);

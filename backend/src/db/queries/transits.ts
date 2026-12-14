@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
+import { guardTerms, type WriteGuard } from './write-guard';
 import { destinations, transits, type TransitMode } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -130,6 +131,7 @@ export async function updateTransit(
   transitId: number,
   data: UpdateTransitData,
   expectedVersion?: number,
+  writer?: WriteGuard['writer'],
 ): Promise<Transit | undefined> {
   const [updated] = await withConcurrencyRetry('updateTransit', () =>
     db
@@ -139,7 +141,7 @@ export async function updateTransit(
         and(
           eq(transits.id, transitId),
           eq(transits.trip_id, tripId),
-          expectedVersion === undefined ? undefined : eq(transits.version, expectedVersion),
+          guardTerms(transits.version, { expectedVersion, writer }),
         ),
       )
       .returning(),
@@ -147,11 +149,12 @@ export async function updateTransit(
   return updated;
 }
 
-export async function deleteTransit(db: Db, tripId: number, transitId: number): Promise<boolean> {
+/** Deletes a leg of the trip. With a guard: only at that version and while the caller may still edit. */
+export async function deleteTransit(db: Db, tripId: number, transitId: number, guard: WriteGuard = {}): Promise<boolean> {
   const rows = await withConcurrencyRetry('deleteTransit', () =>
     asPgDatabase(db)
       .delete(transits)
-      .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId)))
+      .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId), guardTerms(transits.version, guard)))
       .returning({ id: transits.id }),
   );
   return rows.length > 0;

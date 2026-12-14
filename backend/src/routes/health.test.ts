@@ -53,7 +53,7 @@ describe('health endpoints are minimal (SEC-24)', () => {
   it('only GET is routed: POST falls through to the generic 404', async () => {
     const res = await app.request('/api/health', { method: 'POST' }, mockEnv);
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ success: false, error: 'Not found' });
+    expect(await res.json()).toMatchObject({ success: false, error: 'Not found' });
   });
 
   it('answers the same with no bindings at all', async () => {

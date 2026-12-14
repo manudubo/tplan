@@ -7,7 +7,7 @@
 import { plural, t as tr } from '@/i18n';
 import { daysBetween } from '@/modules/dates';
 import { dateShortcuts } from '@/modules/dateShortcuts';
-import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
+import { mapServerIssues, validateTripForm, isValid, LIMITS, TEXT_LIMITS } from '../model';
 import type { TripPayload } from '../model';
 import { ownerOnlyDetails } from '@/modules/collaboration';
 import { h } from '../ui/h';
@@ -30,7 +30,7 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
   const name = withFieldAttrs(h('input', { type: 'text', id: 'trip-name', name: 'name', required: true, maxLength: LIMITS.tripName, placeholder: tr('editor.trip.namePlaceholder'), value: t.name }), 'title');
   const start = h('input', { type: 'date', id: 'trip-start-date', name: 'start_date', value: t.start_date ?? '' });
   const end = h('input', { type: 'date', id: 'trip-end-date', name: 'end_date', value: t.end_date ?? '' });
-  const desc = withFieldAttrs(h('textarea', { id: 'trip-description', name: 'description', rows: 3, placeholder: tr('editor.trip.descPlaceholder'), value: t.description ?? '' }), 'note');
+  const desc = withFieldAttrs(h('textarea', { id: 'trip-description', name: 'description', rows: 3, maxLength: TEXT_LIMITS.description, placeholder: tr('editor.trip.descPlaceholder'), value: t.description ?? '' }), 'note');
   const cover = h('input', { type: 'url', id: 'trip-cover', name: 'cover_image_url', placeholder: 'https://…', value: t.cover_image_url ?? '' });
 
   const fName = field(tr('editor.trip.name'), name);

@@ -3,6 +3,7 @@ import type { Db } from '../db';
 import type { Role } from '../db/queries/access';
 import { etagOf, parseIfMatch, tripHasEditors } from '../db/queries/versioning';
 import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 // ---------------------------------------------------------------------------
 // If-Match for the rows people edit together (COLLAB-02, docs/design/COLLABORATION.md section 13.4).
@@ -21,7 +22,7 @@ type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 export const STALE_TRIP_MESSAGE = 'Someone else changed this trip. Reload to see their changes.';
 
 export function staleTripResponse(c: Ctx): Response {
-  return c.json({ success: false, error: STALE_TRIP_MESSAGE, code: 'stale_trip' }, 409);
+  return problem(c, 409, 'stale_trip', { error: STALE_TRIP_MESSAGE, instance: true });
 }
 
 /**
@@ -40,16 +41,13 @@ export async function checkPrecondition(
 ): Promise<Response | { expected: number | null }> {
   const header = parseIfMatch(c.req.header('if-match'));
   if (header.kind === 'invalid') {
-    return c.json({ success: false, error: 'If-Match must be the version of the row, in quotes', code: 'invalid_if_match' }, 400);
+    return problem(c, 400, 'invalid_if_match', { error: 'If-Match must be the version of the row, in quotes' });
   }
   if (header.kind === 'none') {
     if (current === null) return { expected: null };
     const twoWriters = role === 'editor' || (role === 'owner' && (await tripHasEditors(db, tripId)));
     if (twoWriters) {
-      return c.json(
-        { success: false, error: 'Send the version you last saw in If-Match', code: 'precondition_required' },
-        428,
-      );
+      return problem(c, 428, 'precondition_required', { error: 'Send the version you last saw in If-Match', instance: true });
     }
     return { expected: null };
   }
@@ -60,4 +58,19 @@ export async function checkPrecondition(
 /** Put the row's version on the response, so a client that reads headers and one that reads the body agree. */
 export function setEtag(c: Ctx, version: number): void {
   c.header('ETag', etagOf(version));
+}
+
+/**
+ * An If-Match that is honoured when sent but not required: a malformed one is 400 `invalid_if_match`, a well-formed one is
+ * the version the write must still match (the write statement compares it), none means unconditional. Used by a move of
+ * a place to another day (SV-02) and by the rows only the owner writes (SV-04, 0037): the trip's own facts, the budget
+ * (base currency and rates, one version) and each expense. Those once answered any If-Match with 400
+ * `if_match_not_supported` (f221ee3), because they had no version to compare.
+ */
+export function optionalIfMatch(c: Ctx): Response | { expected: number | null } {
+  const header = parseIfMatch(c.req.header('if-match'));
+  if (header.kind === 'invalid') {
+    return problem(c, 400, 'invalid_if_match', { error: 'If-Match must be the version of the row, in quotes' });
+  }
+  return { expected: header.kind === 'version' ? header.version : null };
 }

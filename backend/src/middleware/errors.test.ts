@@ -8,7 +8,9 @@ import { closeDbPools } from '../db';
 import { errorHandler } from './errors';
 import { isUniqueViolation, pgConstraint, pgErrorCode } from '../db/pg-errors';
 import { call, snapshotDb } from '../test-utils/app';
-import { closeTestPool, insertTrip, insertUser, resetDb, testPool } from '../test-utils/db';
+import { closeTestPool, insertTrip, insertUser, resetDb, testEnv, testPool } from '../test-utils/db';
+import app from '../index';
+import { problemViolations } from '../test-utils/problem';
 
 afterEach(() => vi.restoreAllMocks());
 afterAll(async () => {
@@ -68,7 +70,8 @@ describe('errorHandler (M-09)', () => {
     const res = await appThrowing(err).request('/x');
     expect(res.status).toBe(500);
     const body = await res.text();
-    expect(JSON.parse(body)).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+    expect(JSON.parse(body)).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error', status: 500 });
+    expect(problemViolations(500, res.headers, JSON.parse(body))).toEqual([]);
     expect(body).not.toContain('secret_table');
     expect(log).toHaveBeenCalledTimes(1);
     const line = JSON.parse(String(log.mock.calls[0]?.[0])) as Record<string, any>;
@@ -79,7 +82,9 @@ describe('errorHandler (M-09)', () => {
   it('HTTPException keeps its status (e.g. 400 malformed body, 401)', async () => {
     const res = await appThrowing(new HTTPException(401, { message: 'nope' })).request('/x');
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ success: false, error: 'nope' });
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, error: 'nope', code: 'unauthorized', status: 401 });
+    expect(problemViolations(401, res.headers, body)).toEqual([]);
   });
 
   it.each([
@@ -99,7 +104,9 @@ describe('errorHandler (M-09)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await appThrowing(new Error('wrapped', { cause: { code: sqlstate } })).request('/x');
     expect(res.status).toBe(status);
-    expect(await res.json()).toMatchObject({ success: false, code });
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, code });
+    expect(problemViolations(status, res.headers, body)).toEqual([]);
     expect(warn).toHaveBeenCalled();
   });
 
@@ -107,6 +114,45 @@ describe('errorHandler (M-09)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await appThrowing(Object.assign(new Error('x'), { code: '42P01' })).request('/x');
     expect(res.status).toBe(500);
+  });
+});
+
+describe('the app-wide answers are problems too (RFC 9457 phase 0)', () => {
+  beforeEach(resetDb);
+  const raw = (path: string, init: RequestInit = {}) => app.request(path, init, testEnv());
+
+  it('an unknown route: 404 not_found', async () => {
+    const res = await raw('/api/no-such-route');
+    const body = await res.json();
+    expect(res.status).toBe(404);
+    expect(body).toMatchObject({ success: false, error: 'Not found', code: 'not_found' });
+    expect(problemViolations(404, res.headers, body)).toEqual([]);
+  });
+
+  it('a body over the cap: 413 payload_too_large', async () => {
+    const res = await raw('/api/trips', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-sub': 'owner' },
+      body: JSON.stringify({ name: 'x'.repeat(1024 * 1024 + 10) }),
+    });
+    const body = await res.json();
+    expect(res.status).toBe(413);
+    expect(body).toMatchObject({ success: false, error: 'Payload too large', code: 'payload_too_large' });
+    expect(problemViolations(413, res.headers, body)).toEqual([]);
+  });
+
+  it('a body the schema refuses: 422 validation_error with issues', async () => {
+    await insertUser({ keycloak_id: 'owner', email: 'owner@example.com', name: 'owner' });
+    const res = await raw('/api/trips', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-sub': 'owner' },
+      body: JSON.stringify({ name: '' }),
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status).toBe(422);
+    expect(body).toMatchObject({ success: false, error: 'Validation failed', code: 'validation_error' });
+    expect((body['issues'] as unknown[]).length).toBeGreaterThan(0);
+    expect(problemViolations(422, res.headers, body)).toEqual([]);
   });
 });
 
@@ -160,7 +206,7 @@ describe('errors from real routes reach the global handler (M-09)', () => {
     try {
       const res = await call('GET', `/api/trips/${trip.id}/destinations`, { sub: 'owner' });
       expect(res.status).toBe(500);
-      expect(res.body).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+      expect(res.body).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error' });
       expect(JSON.stringify(log.mock.calls)).toContain('destinations');
     } finally {
       await testPool().query('ALTER TABLE destinations_gone RENAME TO destinations');
@@ -173,7 +219,7 @@ describe('errors from real routes reach the global handler (M-09)', () => {
     try {
       const res = await call('GET', '/api/trips', { sub: 'owner' });
       expect(res.status).toBe(500);
-      expect(res.body).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+      expect(res.body).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error' });
       expect(JSON.stringify(res.body)).not.toMatch(/users|relation/);
       // …while the real cause is logged server-side.
       expect(JSON.stringify(log.mock.calls.map((c) => String(c[0])))).toMatch(/users/);
@@ -188,7 +234,7 @@ describe('errors from real routes reach the global handler (M-09)', () => {
     await ownerWithTrip();
     const res = await call('PATCH', '/api/trips/999999', { sub: 'owner', body: { name: 'x' } });
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ success: false, error: 'Trip not found' });
+    expect(res.body).toMatchObject({ success: false, error: 'Trip not found' });
     expect(log).not.toHaveBeenCalled();
   });
 });

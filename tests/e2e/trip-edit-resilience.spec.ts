@@ -125,7 +125,7 @@ test.describe('Geocoder', () => {
   test('down: says so, offers a way out, and "without a map location" still works', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto([day([])])), { geocode: 'down' }, cityHash);
     await page.locator('#act-search').fill('Kinkaku');
-    await expect(page.locator('#act-search-list').locator('xpath=following-sibling::p')).toContainText("Couldn't search places");
+    await expect(page.locator('#act-search-list').locator('xpath=following-sibling::p')).toContainText("place search service isn't answering");
     await page.locator('#act-search-list .place-option--free').click();
     await expect(page.locator('#activity-list .te-act-name')).toHaveValue('Kinkaku');
     await expect(page.locator('#activity-list .te-tag--warn')).toHaveText('No map location');

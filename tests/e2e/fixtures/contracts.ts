@@ -27,6 +27,8 @@ export interface ApiErrorContract {
 export type Skeleton = string | Skeleton[] | { [key: string]: Skeleton };
 
 export interface ApiContract {
+  /** RFC 9457 phase 0: what the real backend adds to every error (contract-api.spec.ts checks it; the fakes do not). */
+  problem: { contentType: string; members: string[] };
   errors: Record<
     | 'unauthorizedMissing' | 'unauthorizedInvalid' | 'emailNotVerified' | 'validation' | 'tripNotFound'
     | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited'
@@ -41,6 +43,42 @@ export interface ApiContract {
 
 export const apiContract = readJson<ApiContract>('api-fidelity.json');
 
+// ---------------------------------------------------------------------------
+// If-Match (QA-01): contracts/api-preconditions.json, run against the real handlers by
+// backend/src/routes/precondition-contract.test.ts and against the fakes by fake-preconditions.spec.ts.
+// ---------------------------------------------------------------------------
+
+export type PreconditionRow = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+export type PreconditionHeader = null | 'current' | 'weak' | 'stale' | 'malformed';
+
+export interface PreconditionWrite {
+  id: string;
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+  row: PreconditionRow;
+  policy: 'required' | 'optional' | 'honoured';
+  etag?: boolean;
+  deletes?: boolean;
+}
+
+export interface PreconditionScenario {
+  id: string;
+  as: 'owner' | 'ownerWithEditor' | 'editor';
+  ifMatch: PreconditionHeader;
+  status: number;
+  code?: string;
+  written: boolean;
+  version?: 'bumped' | 'same';
+}
+
+export interface PreconditionContract {
+  writes: PreconditionWrite[];
+  policies: Record<PreconditionWrite['policy'], PreconditionScenario[]>;
+}
+
+export const preconditionContract = readJson<PreconditionContract>('api-preconditions.json');
+
 /**
  * GET /public/trips/:slug: the detail shape without what is private to a signed-in caller: the owner's user_id,
  * the caller's role and permissions, and the legs' booking reference and price (the owner's private data, not in the public payload).
@@ -53,11 +91,11 @@ export const publicTripShape: Skeleton = (() => {
   return withoutVersionKeys({ ...rest, transits: [publicLeg] }) as Skeleton;
 })();
 
-/** The row `version` is an internal counter (backend WITHOUT_VERSION): the public payload has none, at any depth. */
+/** The row `version` and the day's `order_version` are internal counters (backend WITHOUT_VERSION): the public payload has none, at any depth. */
 function withoutVersionKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutVersionKeys);
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'version').map(([k, v]) => [k, withoutVersionKeys(v)]));
+    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'version' && k !== 'order_version').map(([k, v]) => [k, withoutVersionKeys(v)]));
   }
   return value;
 }
@@ -77,8 +115,9 @@ export function apiError(
 }
 
 /** 422 body the backend answers for invalid input: one issue per failing field. */
-export function validationFailure(issues: Array<{ path: string; message: string }>) {
-  return apiError('validation', { issues });
+export function validationFailure(issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }>) {
+  // FP-15: each issue also carries the validator's code and params (the frontend translates them in one helper).
+  return apiError('validation', { issues: issues.map((i) => ({ code: 'invalid', params: {}, ...i })) });
 }
 
 // --- skeleton conformance ---------------------------------------------------

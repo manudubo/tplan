@@ -28,6 +28,12 @@ describe('describeOffline (words and reason)', () => {
     expect(v.reason).toBe('unreachable');
     expect(v.title).toBe('Cannot reach the server');
   });
+  it('online, and our own server answered twice that it could not do the work: a third reason, its own words (UX-01)', () => {
+    const v = describeOffline(true, FAILURE_THRESHOLD, 'server')!;
+    expect(v.reason).toBe('server');
+    expect(v.title).toBe('The server is having trouble');
+    expect(v.detail).toMatch(/connection works/);
+  });
   it('offline wins over failures', () => {
     expect(describeOffline(false, 5)!.reason).toBe('offline');
   });
@@ -108,6 +114,29 @@ describe('initOfflineBanner (DOM)', () => {
     reportApiStatus(401);
     reportApiStatus(504);
     expect(host().childElementCount).toBe(0); // not in a row
+  });
+
+  it('UX-01: a third-party failure (our envelope, upstream_unavailable) is an answer, never the banner', () => {
+    stop = initOfflineBanner({ isOnline: () => online });
+    const upstream = { success: false, error: 'feed_unavailable', code: 'upstream_unavailable' };
+    for (let i = 0; i < 4; i++) reportApiStatus(502, upstream);
+    expect(host().childElementCount).toBe(0);
+    // ...and it even clears an earlier failure: the server answered.
+    reportApiStatus(503);
+    reportApiStatus(502, upstream);
+    reportApiStatus(503);
+    expect(host().childElementCount).toBe(0);
+  });
+
+  it('UX-01: our own envelope on a 503 says the server is having trouble; a proxy page says it cannot be reached', () => {
+    stop = initOfflineBanner({ isOnline: () => online });
+    const ours = { success: false, error: 'try_again_later', code: 'service_unavailable' };
+    reportApiStatus(503, ours);
+    reportApiStatus(503, ours);
+    expect(host().textContent).toContain('The server is having trouble');
+    expect(host().querySelector('button')?.textContent).toBe('Check again');
+    reportApiStatus(502, null);
+    expect(host().textContent).toContain('Cannot reach the server');
   });
 
   it('aborts and non-network errors never count', () => {

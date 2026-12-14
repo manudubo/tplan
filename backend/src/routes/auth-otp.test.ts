@@ -63,7 +63,7 @@ describe('POST /api/auth/otp-request', () => {
   it('token without an email → 422 no_email, nothing stored or sent', async () => {
     const res = await request('kc-a', { 'x-test-email': '' });
     expect(res.status).toBe(422);
-    expect(res.body).toEqual({ success: false, error: 'no_email' });
+    expect(res.body).toMatchObject({ success: false, error: 'no_email' });
     expect(await rows()).toHaveLength(0);
     expect(sentCodes).toHaveLength(0);
   });
@@ -103,7 +103,7 @@ describe('POST /api/auth/otp-request', () => {
     vi.mocked(global.fetch).mockRejectedValueOnce(new Error('mailpit down'));
     const res = await request();
     expect(res.status).toBe(500);
-    expect(res.body).toEqual({ success: false, error: 'Internal server error', code: 'internal_error' });
+    expect(res.body).toMatchObject({ success: false, error: 'Internal server error', code: 'internal_error' });
     expect(JSON.stringify(log.mock.calls.map((c) => String(c[0])))).toContain('mailpit down');
   });
 });
@@ -118,7 +118,7 @@ describe('POST /api/auth/otp-verify', () => {
 
     const again = await verify(sentCodes[0]);
     expect(again.status).toBe(400);
-    expect(again.body).toEqual({ success: false, error: 'otp_not_found' });
+    expect(again.body).toMatchObject({ success: false, error: 'otp_not_found' });
   });
 
   it('wrong code → 400 invalid_code and attempts incremented', async () => {
@@ -126,7 +126,7 @@ describe('POST /api/auth/otp-verify', () => {
     const wrong = sentCodes[0] === '000000' ? '000001' : '000000';
     const res = await verify(wrong);
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ success: false, error: 'invalid_code' });
+    expect(res.body).toMatchObject({ success: false, error: 'invalid_code' });
     expect((await rows())[0].attempts).toBe(1);
   });
 
@@ -136,7 +136,7 @@ describe('POST /api/auth/otp-verify', () => {
     for (let i = 0; i < 5; i++) expect((await verify(wrong)).status).toBe(400);
     const locked = await verify(sentCodes[0]);
     expect(locked.status).toBe(429);
-    expect(locked.body).toEqual({ success: false, error: 'max_attempts' });
+    expect(locked.body).toMatchObject({ success: false, error: 'max_attempts' });
     expect((await verify(sentCodes[0])).status).toBe(400);
   });
 
@@ -144,7 +144,7 @@ describe('POST /api/auth/otp-verify', () => {
     await request('kc-b');
     const res = await verify(sentCodes[0], 'kc-a');
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ success: false, error: 'otp_not_found' });
+    expect(res.body).toMatchObject({ success: false, error: 'otp_not_found' });
     // …and B's code is still usable by B.
     expect((await verify(sentCodes[0], 'kc-b')).status).toBe(200);
   });
@@ -152,7 +152,7 @@ describe('POST /api/auth/otp-verify', () => {
   it('no pending code → 400 otp_not_found', async () => {
     const res = await verify('123456');
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ success: false, error: 'otp_not_found' });
+    expect(res.body).toMatchObject({ success: false, error: 'otp_not_found' });
   });
 
   it('expired code → 400 otp_not_found even if correct', async () => {

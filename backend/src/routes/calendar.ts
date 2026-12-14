@@ -5,6 +5,7 @@ import { findCalendarFeedByToken, getTripForFeed, recordFeedContent } from '../d
 import { dbMiddleware } from '../middleware/db';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import type { ContextVariables, Env } from '../types';
+import { problem } from '../http/problem';
 
 /**
  * GET | HEAD /api/calendar/<token>.ics (EXPORT-02): the private calendar subscription feed of one trip.
@@ -31,7 +32,7 @@ const FINGERPRINT_TIME = new Date(0);
 /** One response for every reason a link does not work. */
 function uniformNotFound(c: Ctx): Response {
   c.header('Cache-Control', 'no-store');
-  return c.json({ success: false, error: 'Not found' }, 404);
+  return problem(c, 404, 'not_found', { error: 'Not found' });
 }
 
 async function sha256Hex(text: string): Promise<string> {

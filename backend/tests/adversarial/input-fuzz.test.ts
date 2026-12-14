@@ -170,12 +170,12 @@ it('oversized body (2 MB) is rejected with 413 before touching the DB', async ()
       expect(res.status).toBe(413);
     });
 
-    it('body just under 1 MB is still accepted (limit does not bite real payloads)', async () => {
+    it('body just under 1 MB passes the body cap and reaches validation (422 for the 5000-char description, SV-03, not 413)', async () => {
       const res = await req('POST', '/api/trips', {
         token: user.token,
         body: { name: 'near-limit', description: 'x'.repeat(1000 * 1000) },
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(422);
     });
 
     it('oversized body without a token → 413 or 401, never reaches the DB', async () => {
@@ -459,7 +459,7 @@ it('day date 0000-01-01 → 422, never 500', async () => {
       });
       expect(res.status).toBe(422);
       expect(res.body.code).toBe('date_conflict');
-      expect(res.body.issues).toEqual([{ path: 'date', message: expect.stringContaining('2026-03-01 to 2026-03-05') }]);
+      expect(res.body.issues).toEqual([{ path: 'date', code: 'date_conflict', message: expect.stringContaining('2026-03-01 to 2026-03-05') }]);
       expect(await sql(dbUrl, 'select count(*)::int as n from days where destination_id=$1', [tree.destId])).toEqual(before);
     });
 

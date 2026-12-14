@@ -1153,3 +1153,64 @@ describe('0035 otp_failures (AU-02)', () => {
     expect(await q('SELECT failures FROM otp_failures')).toEqual([{ failures: 3 }]);
   });
 });
+
+describe('0036 text and URL length CHECKs (SV-03 / BE-02)', () => {
+  const names = [
+    'activities_maps_url_length_check',
+    'activities_notes_length_check',
+    'hotels_url_length_check',
+    'trips_cover_image_url_length_check',
+    'trips_description_length_check',
+    'users_avatar_url_length_check',
+  ];
+  const state = async () =>
+    Object.fromEntries(
+      (await q(`SELECT conname, convalidated FROM pg_constraint WHERE conname = ANY($1)`, [names])).map(
+        (r: { conname: string; convalidated: boolean }) => [r.conname, r.convalidated],
+      ),
+    );
+
+  it('validates every constraint on a database with no long values, and rejects longer writes', async () => {
+    db = await scratchDbAt('0035_otp_failures');
+    const u = await seedUser('a@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name, description) VALUES ($1, 't', $2) RETURNING id`, [u, 'x'.repeat(5000)]);
+
+    await db.migrateToLatest();
+
+    expect(await state()).toEqual(Object.fromEntries(names.map((n) => [n, true])));
+    await expect(q(`UPDATE trips SET description = $1 WHERE id = $2`, [`${'x'.repeat(5000)}y`, trip.id])).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'trips_description_length_check',
+    });
+    await expect(q(`UPDATE users SET avatar_url = $1 WHERE id = $2`, [`https://e.x/${'a'.repeat(2048)}`, u])).rejects.toMatchObject({
+      code: '23514',
+    });
+    // Code points, not bytes: 5000 multi-byte characters fit.
+    await q(`UPDATE trips SET description = $1 WHERE id = $2`, ['日'.repeat(5000), trip.id]);
+  });
+
+  it('keeps a stored long value, leaves only that constraint NOT VALID, and still checks new writes', async () => {
+    db = await scratchDbAt('0035_otp_failures');
+    const u = await seedUser('b@example.com');
+    const long = 'n'.repeat(9000);
+    await q(`INSERT INTO trips (user_id, name, description) VALUES ($1, 't', $2)`, [u, long]);
+
+    await db.migrateToLatest();
+
+    const s = await state();
+    expect(s['trips_description_length_check']).toBe(false);
+    expect(Object.entries(s).filter(([n]) => n !== 'trips_description_length_check').every(([, v]) => v === true)).toBe(true);
+    expect(await q(`SELECT char_length(description)::int AS n FROM trips`)).toEqual([{ n: 9000 }]);
+    await expect(q(`INSERT INTO trips (user_id, name, description) VALUES ($1, 't2', $2)`, [u, long])).rejects.toMatchObject({
+      code: '23514',
+    });
+  });
+
+  it('is idempotent', async () => {
+    db = await scratchDbAt('0035_otp_failures');
+    await db.migrateToLatest();
+    const sql = readFileSync(new URL('./migrations/0036_text_length_checks.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    expect(Object.keys(await state())).toHaveLength(names.length);
+  });
+});
