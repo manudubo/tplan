@@ -22,7 +22,7 @@
     "validation": {
       "status": 422,
       "body": { "success": false, "error": "Validation failed", "code": "validation_error" },
-      "issueKeys": ["path", "message"]
+      "issueKeys": ["code", "message", "params", "path"]
     },
     "tripNotFound": {
       "status": 404,

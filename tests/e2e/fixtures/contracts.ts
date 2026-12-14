@@ -115,8 +115,9 @@ export function apiError(
 }
 
 /** 422 body the backend answers for invalid input: one issue per failing field. */
-export function validationFailure(issues: Array<{ path: string; message: string }>) {
-  return apiError('validation', { issues });
+export function validationFailure(issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }>) {
+  // FP-15: each issue also carries the validator's code and params (the frontend translates them in one helper).
+  return apiError('validation', { issues: issues.map((i) => ({ code: 'invalid', params: {}, ...i })) });
 }
 
 // --- skeleton conformance ---------------------------------------------------
