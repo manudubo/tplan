@@ -110,6 +110,7 @@ services:
       # Empty = derived: issuer ${KC_PUBLIC_URL}/realms/<realm>, azp = VALID_AUDIENCES.
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-}
       ALLOWED_AZP: ${ALLOWED_AZP:-}
+      FULL_ACCESS_AZP: ${FULL_ACCESS_AZP:-}
       VALID_AUDIENCES: japan-trip-frontend
       OTP_SECRET: ${OTP_SECRET:?set in .env}
       # Pseudonymises the actor of product events (app_events). Empty = events carry no actor.
@@ -150,6 +151,7 @@ services:
       KEYCLOAK_RECOVERY_CLIENT_SECRET: ${KEYCLOAK_RECOVERY_CLIENT_SECRET:-}
       RECOVERY_ALERT_THRESHOLD: ${RECOVERY_ALERT_THRESHOLD:-}
       RECOVERY_ALERT_WINDOW_MIN: ${RECOVERY_ALERT_WINDOW_MIN:-}
+      RECOVERY_PASSKEY_POLICY: ${RECOVERY_PASSKEY_POLICY:-}
       NOMINATIM_USER_AGENT: ${NOMINATIM_USER_AGENT:-}
       NOMINATIM_CONTACT: ${NOMINATIM_CONTACT:-}
       NOMINATIM_URL: ${NOMINATIM_URL:-}

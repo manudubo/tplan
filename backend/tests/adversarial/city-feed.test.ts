@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import app from '../../src/index';
 import { __cityFeedCacheSizeForTests, __resetCityFeedForTests, parseFeed, plainText, safeLink } from '../../src/routes/city-feed';
 import { POLICIES, __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../../src/middleware/rate-limit';
-import { createSigner, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
+import { createSigner, createTestDatabase, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
 import type { Env } from '../../src/types';
 
 let signer: Signer;
@@ -20,7 +20,9 @@ let upstream: { url: URL; headers: Headers; init?: RequestInit }[];
 let reply: (u: URL) => Response | Promise<Response>;
 let now = 1_000_000;
 
-const env = (extra: Record<string, string> = {}): Env => makeEnv('postgresql://unused@127.0.0.1:1/none', { ENVIRONMENT: 'production', ...extra });
+// SV-06: the route provisions the user (token epoch, deletion state), so it needs a real database.
+let dbUrl = '';
+const env = (extra: Record<string, string> = {}): Env => makeEnv(dbUrl, { ENVIRONMENT: 'production', ...extra });
 const rss = (items: string, head = '') =>
   `<?xml version="1.0" encoding="UTF-8"?>${head}<rss version="2.0"><channel><title>x</title>${items}</channel></rss>`;
 const item = (o: { title?: string; link?: string; date?: string; source?: string; srcUrl?: string } = {}) =>
@@ -39,6 +41,7 @@ async function call(path: string, t: string | null = token, e: Env = env()) {
 const feed = (q: string) => call(`/api/city-feed?${q}`);
 
 beforeAll(async () => {
+  dbUrl = await createTestDatabase('city_feed');
   signer = await createSigner();
 });
 

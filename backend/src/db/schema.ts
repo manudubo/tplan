@@ -524,6 +524,26 @@ export const pendingRecovery = pgTable('pending_recovery', {
   issued_count: integer('issued_count').notNull().default(1),
 });
 
+/** AU-02 (0035): failed one-time-code guesses per account subject and purpose, in a rolling 24-hour window. */
+export const otpFailures = pgTable(
+  'otp_failures',
+  {
+    subject: text('subject').notNull(),
+    purpose: text('purpose').$type<'login' | 'email_verify' | 'recovery' | 'password_change'>().notNull(),
+    window_started_at: timestamp('window_started_at', { withTimezone: true }).notNull().defaultNow(),
+    failures: integer('failures').notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ name: 'otp_failures_pkey', columns: [table.subject, table.purpose] }),
+    subjectCheck: check('otp_failures_subject_check', sql`length(${table.subject}) BETWEEN 1 AND 255`),
+    purposeCheck: check(
+      'otp_failures_purpose_check',
+      sql`${table.purpose} IN ('login', 'email_verify', 'recovery', 'password_change')`,
+    ),
+    failuresCheck: check('otp_failures_failures_check', sql`${table.failures} >= 0`),
+  }),
+);
+
 export const emailOtpCodes = pgTable(
   'email_otp_codes',
   {

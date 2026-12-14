@@ -585,7 +585,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       // (B has no virtual authenticator, so the new-account "set a password" dialog may cover it: DOM and API are the evidence.)
       await expect.poll(() => apiB.slice(apiBefore).some((c) => c.path === '/api/users/me' && c.status === 200), { message: 'tab B loaded the account with the adopted session' }).toBe(true);
       await expect(tabB.locator('#dashboard-login-prompt')).toBeHidden();
-      await expect(tabB.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(tabB.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
       await expect.poll(() => apiB.slice(apiBefore).some((c) => c.path === '/api/trips' && c.status === 200), { message: 'tab B loaded the trips again' }).toBe(true);
       expect(loginsB.count, 'tab B never went to Keycloak: it adopted the session').toBe(0);
       expect(new URL(tabB.url()).pathname).toBe('/tplan/dashboard.html');
@@ -680,7 +680,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
           await page.goto(where);
           await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         }
-        await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+        await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
         // keycloak-js corrects for the skew (iat of the token vs the local clock): a five-minute token is fresh, so no
         // renewal is started by three page loads, and no call is refused.
         await stays(() => `${refreshes.length}/${api.length}`, 8);

@@ -97,6 +97,9 @@ const MESSAGES = {
     saving: 'Saving…',
     recoverDoneTitle: 'Your password is set',
     recoverDoneBody: 'You can now sign in with your email address and your new password.',
+    recoverPasskeyTitle: 'Check your email',
+    recoverPasskeyBody:
+      'Your account signs in with passkeys, not a password, so the password you typed was not saved. We sent you an email with a link to register a new passkey. The link works for 15 minutes.',
     signIn: 'Sign in',
     invalidEmail: 'Enter a valid email address.',
     passwordUnmet: "Your password doesn't meet the requirements yet.",
@@ -205,6 +208,9 @@ const MESSAGES = {
     saving: 'Guardando…',
     recoverDoneTitle: 'Tu contraseña está lista',
     recoverDoneBody: 'Ya podés iniciar sesión con tu correo y tu nueva contraseña.',
+    recoverPasskeyTitle: 'Revisá tu correo',
+    recoverPasskeyBody:
+      'Tu cuenta entra con passkeys, no con contraseña, así que no guardamos la que escribiste. Te mandamos un correo con un enlace para registrar una passkey nueva. El enlace sirve durante 15 minutos.',
     signIn: 'Iniciar sesión',
     invalidEmail: 'Escribí un correo válido.',
     passwordUnmet: 'Tu contraseña todavía no cumple los requisitos.',

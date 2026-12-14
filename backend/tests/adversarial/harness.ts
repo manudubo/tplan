@@ -223,7 +223,7 @@ export async function makeUser(
     exp: now + 3600,
     ...overrides,
   });
-  return { sub, email: (overrides.email as string | undefined) ?? email, token };
+  return { sub: (overrides.sub as string | undefined) ?? sub, email: (overrides.email as string | undefined) ?? email, token };
 }
 
 // ---------------------------------------------------------------------------

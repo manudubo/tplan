@@ -5,6 +5,7 @@ import { activities, days, destinations, transits, tripCollaborators, tripCovers
 import { can, type Role } from './access';
 import { PUBLIC_TRANSIT_COLUMNS, withoutOwnerFields } from './transits';
 import { WITHOUT_VERSION } from './versioning';
+import { nameForOthers } from '../../auth/display-name';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -154,7 +155,7 @@ export async function getSharedTripListByUser(db: Db, userId: number): Promise<S
   return rows.map((r) => ({
     ...(byId.get(r.trip.id) as TripListItem & { public_slug: null }),
     role: r.role,
-    owner_name: r.owner_name,
+    owner_name: nameForOthers(r.owner_name), // SV-05
   }));
 }
 

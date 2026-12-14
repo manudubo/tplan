@@ -116,6 +116,7 @@ describe('loadServerConfig', () => {
     ['bad TRUSTED_PROXY_HOPS', { TRUSTED_PROXY_HOPS: '-1' }, 'TRUSTED_PROXY_HOPS must be a whole number'],
     ['too many hops', { TRUSTED_PROXY_HOPS: '11' }, 'TRUSTED_PROXY_HOPS must be between'],
     ['bad RECOVERY_ALERT_THRESHOLD', { RECOVERY_ALERT_THRESHOLD: 'many' }, 'RECOVERY_ALERT_THRESHOLD must be a whole number'],
+    ['bad RECOVERY_PASSKEY_POLICY', { RECOVERY_PASSKEY_POLICY: 'maybe' }, 'RECOVERY_PASSKEY_POLICY must be reenrol or password'],
     ['RECOVERY_ALERT_WINDOW_MIN zero', { RECOVERY_ALERT_WINDOW_MIN: '0' }, 'RECOVERY_ALERT_WINDOW_MIN must be between'],
     ['bad CLIENT_IP_HEADER',{ CLIENT_IP_HEADER: 'forwarded' }, 'CLIENT_IP_HEADER must be'],
     ['bad PORT', { PORT: 'eighty' }, 'PORT must be a whole number'],

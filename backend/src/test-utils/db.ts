@@ -63,7 +63,7 @@ export async function resetDb(): Promise<void> {
   // Imported lazily so a test that does not touch invitations loads nothing extra, and mocks of the module still apply.
   await (await import('../auth/collab-notice')).__settleCollabNoticesForTests();
   await testPool().query(
-    `TRUNCATE users, trips, destinations, hotels, days, activities, email_otp_codes, pending_recovery, app_events, client_errors
+    `TRUNCATE users, trips, destinations, hotels, days, activities, email_otp_codes, otp_failures, pending_recovery, app_events, client_errors
      RESTART IDENTITY CASCADE`,
   );
 }

@@ -61,6 +61,11 @@ export interface Env {
   KEYCLOAK_JWKS_URL?: string;
   /** Comma-separated client ids allowed as `azp` (default: VALID_AUDIENCES). */
   ALLOWED_AZP?: string;
+  /**
+   * Comma-separated client ids that keep full access without scopes (IDP-03 / AI-10). Default: every client in
+   * ALLOWED_AZP. A client in ALLOWED_AZP but not here must carry tplan:read, tplan:write or tplan:account.
+   */
+  FULL_ACCESS_AZP?: string;
   /** "development" enables localhost CORS + Mailpit; anything else = production (fail-closed). */
   ENVIRONMENT?: string;
   /**
@@ -95,6 +100,11 @@ export interface Env {
   /** Confidential service-account client allowed to reset passwords (default travelmap-recovery). */
   KEYCLOAK_RECOVERY_CLIENT_ID?: string;
   KEYCLOAK_RECOVERY_CLIENT_SECRET?: string;
+  /**
+   * IDP-01: recovery of an account with passkeys and no password. 'reenrol' (default) e-mails a Keycloak
+   * link to register a new passkey and sets no password; 'password' restores the old behaviour.
+   */
+  RECOVERY_PASSKEY_POLICY?: string;
   /** Uses of the recovery client per window above which `recovery.client_anomaly` is logged (default 5; 0 = off). See observability/recovery-usage.ts. */
   RECOVERY_ALERT_THRESHOLD?: string;
   /** Window of that detection in minutes (default 60). */
@@ -133,6 +143,8 @@ export interface KeycloakJwtPayload {
   typ?: string;
   /** Authorized party: the client the token was issued to. */
   azp?: string;
+  /** Space-separated OAuth scopes granted to the token (IDP-03 / AI-10, auth/scopes.ts). */
+  scope?: string;
   /** Keycloak session id; PWD-OTP-01 keeps this session when it ends the user's others. */
   sid?: string;
   email?: string;

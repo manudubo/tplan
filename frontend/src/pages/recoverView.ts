@@ -375,7 +375,7 @@ export function mountRecover(
             // Do not keep the secrets in the DOM any longer than needed.
             passwordInput.value = '';
             confirmInput.value = '';
-            renderDone();
+            renderDone(result.next === 'passkey_email' ? 'passkey' : 'password');
             return;
           }
           setBusy(false);
@@ -458,13 +458,14 @@ export function mountRecover(
   // -------------------------------------------------------------------------
   // Step 3: done
   // -------------------------------------------------------------------------
-  function renderDone(): void {
+  // IDP-01: a passkey-only account gets no password; the server sent a link to register a new passkey.
+  function renderDone(kind: 'password' | 'passkey'): void {
     reset();
     current = 'done';
     requestCooldown.clear();
     confirmCooldown.clear();
-    const h1 = heading(t('recoverDoneTitle'));
-    const body = node('p', { className: 'recover-intro', text: t('recoverDoneBody') });
+    const h1 = heading(t(kind === 'passkey' ? 'recoverPasskeyTitle' : 'recoverDoneTitle'));
+    const body = node('p', { className: 'recover-intro', text: t(kind === 'passkey' ? 'recoverPasskeyBody' : 'recoverDoneBody') });
     body.setAttribute('role', 'status');
     const btn = node('button', { className: 'btn btn-primary', id: 'recover-signin', text: t('signIn') });
     btn.type = 'button';

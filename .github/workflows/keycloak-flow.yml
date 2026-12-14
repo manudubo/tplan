@@ -203,7 +203,7 @@ jobs:
           . "$RUNNER_TEMP/keycloak-flow/e2e.env"
           set +a
           npx playwright test e2e/real-stack-journeys.spec.ts e2e/real-stack-sessions.spec.ts \
-            e2e/real-stack-account.spec.ts e2e/real-stack-trips.spec.ts \
+            e2e/real-stack-account.spec.ts e2e/real-stack-trips.spec.ts e2e/real-stack-recovery.spec.ts \
             --project=chromium --retries=0 --workers=1
       # The contract specs below burn about 35 of the 60 per-IP trip creations: give them a full budget again.
       - name: Reset the backend's in-memory rate limits (contract specs)

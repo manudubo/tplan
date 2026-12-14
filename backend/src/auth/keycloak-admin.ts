@@ -141,14 +141,27 @@ export interface ResetOptions {
    * the mailbox owner keeps access. Sessions are ended for every account.
    */
   purgeOtherCredentials: boolean;
+  /**
+   * IDP-01 / M5: what to do with an account whose passkeys survive the recovery and that has no password.
+   * 'reenrol' (default): set no password; e-mail a Keycloak action link to register a new passkey instead
+   * and end every session, so recovery never turns a passkey-only account into a phishable password one.
+   * 'password': the old behaviour (set the password), kept as a switch for the owner (RECOVERY_PASSKEY_POLICY).
+   */
+  passkeyOnly?: 'reenrol' | 'password';
 }
+
+/** What a recovery did in Keycloak: set the password, or sent the passkey re-enrolment e-mail (IDP-01). */
+export type RecoveryOutcome = 'password_set' | 'passkey_email_sent';
+
+/** Lifespan of the re-enrolment link, in seconds: the realm default for admin action tokens is 12 h. */
+export const PASSKEY_REENROL_LIFESPAN_S = 900;
 
 export async function resetKeycloakPassword(
   env: AdminEnv,
   email: string,
   password: string,
   opts: ResetOptions = { purgeOtherCredentials: false },
-): Promise<void> {
+): Promise<RecoveryOutcome> {
   const cfg = recoveryClientConfig(env);
   if (!cfg) throw new KeycloakAdminError('unavailable');
   const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
@@ -185,6 +198,20 @@ export async function resetKeycloakPassword(
     throw new KeycloakAdminError('user_not_found');
   }
 
+  // IDP-01: passkeys survive the recovery unless this is a never-verified account being purged (afterReset).
+  const passkeysSurvive = !(opts.purgeOtherCredentials && matches[0]!.emailVerified !== true);
+  if ((opts.passkeyOnly ?? 'reenrol') === 'reenrol' && passkeysSurvive) {
+    if (await isPasskeyOnly(admin, auth, matches[0]!.id)) {
+      await sendPasskeyReenrolEmail(admin, auth, matches[0]!.id);
+      // Same as after a password reset: whoever held a session no longer does (SESS-AUDIT-03).
+      await send('logout', `${admin}/users/${matches[0]!.id}/logout`, { method: 'POST', headers: auth }).then(
+        (r) => { if (r.status >= 400) log.error('recovery.keycloak_cleanup_failed', { stage: 'logout', status: r.status }); },
+        () => { /* logged by send() */ },
+      );
+      return 'passkey_email_sent';
+    }
+  }
+
   const reset = await send('reset_password', `${admin}/users/${matches[0]!.id}/reset-password`, {
     method: 'PUT',
     headers: { ...auth, 'Content-Type': 'application/json' },
@@ -192,7 +219,7 @@ export async function resetKeycloakPassword(
   });
   if (reset.status === 204 || reset.status === 200) {
     await afterReset(admin, auth, matches[0]!, opts);
-    return;
+    return 'password_set';
   }
   if (reset.status === 400) {
     log.warn('recovery.keycloak_password_rejected', { status: 400 });
@@ -302,6 +329,40 @@ async function endOtherSessions(
   } catch {
     return { ended: null, complete: false }; // KeycloakAdminError already logged by send()/parseJson()
   }
+}
+
+/**
+ * IDP-01: true when the user has at least one passkey and no password. Fails closed: when the list cannot be
+ * read the recovery stops with `unavailable` instead of setting a password it may not be allowed to set.
+ */
+async function isPasskeyOnly(admin: string, auth: Record<string, string>, userId: string): Promise<boolean> {
+  const res = await send('credentials', `${admin}/users/${userId}/credentials`, { method: 'GET', headers: auth });
+  if (res.status === 404) throw new KeycloakAdminError('user_not_found');
+  if (res.status !== 200) {
+    log.error('recovery.keycloak_admin_failed', { stage: 'credentials', status: res.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  const list = parseJson('credentials', res.text);
+  if (!Array.isArray(list)) throw new KeycloakAdminError('unavailable');
+  const types = list.map((c) => (c as { type?: unknown })?.type);
+  return types.includes(PASSKEY_CREDENTIAL_TYPE) && !types.includes('password');
+}
+
+/**
+ * IDP-01: Keycloak e-mails the user (at the address Keycloak holds for that id) a link to register a new
+ * passkey, valid PASSKEY_REENROL_LIFESPAN_S. The link lands on Keycloak's own page; nothing here sets a secret.
+ */
+async function sendPasskeyReenrolEmail(admin: string, auth: Record<string, string>, userId: string): Promise<void> {
+  const qs = new URLSearchParams({ lifespan: String(PASSKEY_REENROL_LIFESPAN_S) });
+  const res = await send('execute_actions_email', `${admin}/users/${userId}/execute-actions-email?${qs}`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify([PASSKEY_ENROLMENT_ACTION]),
+  });
+  if (res.status === 204 || res.status === 200) return;
+  if (res.status === 404) throw new KeycloakAdminError('user_not_found');
+  log.error('recovery.keycloak_admin_failed', { stage: 'execute_actions_email', status: res.status });
+  throw new KeycloakAdminError('unavailable');
 }
 
 /**

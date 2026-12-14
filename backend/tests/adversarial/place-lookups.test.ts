@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import app from '../../src/index';
 import { __resetSuggestionsForTests } from '../../src/routes/suggestions';
 import { POLICIES, __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../../src/middleware/rate-limit';
-import { createSigner, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
+import { createSigner, createTestDatabase, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
 import type { Env } from '../../src/types';
 
 let signer: Signer;
@@ -15,7 +15,9 @@ let token: string;
 let upstream: { url: URL; headers: Headers }[];
 let reply: (u: URL) => Response;
 
-const env = (): Env => makeEnv('postgresql://unused@127.0.0.1:1/none', { ENVIRONMENT: 'production' });
+// SV-06: the route provisions the user (token epoch, deletion state), so it needs a real database.
+let dbUrl = '';
+const env = (): Env => makeEnv(dbUrl, { ENVIRONMENT: 'production' });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const SPARQL = {
@@ -37,6 +39,7 @@ async function call(path: string, t: string | null = token) {
 }
 
 beforeAll(async () => {
+  dbUrl = await createTestDatabase('place_lookups');
   signer = await createSigner();
 });
 

@@ -4,9 +4,13 @@ import {
   consumeOtpAttempt,
   deleteStaleOtps,
   getLatestUnexpiredOtp,
+  isOtpLocked,
   issueOtp,
   markOtpUsed,
   markOtpUsedIfUnused,
+  OTP_MAX_FAILURES_PER_DAY,
+  otpSubjectForUser,
+  recordOtpFailure,
   type OtpPurpose,
 } from '../db/queries/otp';
 import type { EmailLang } from '../email/layout';
@@ -84,15 +88,32 @@ export async function checkOtp(
   const otp = await getLatestUnexpiredOtp(db, userId, purpose);
   if (!otp) return { status: 'not_found' };
 
+  // AU-02: the account used up its failed guesses for this purpose in the last 24 hours. The pending code
+  // is burned too, so the answer is the same one a code with no guesses left gets.
+  const subject = otpSubjectForUser(userId);
+  if (await isOtpLocked(db, subject, purpose)) {
+    await markOtpUsed(db, otp.id);
+    return { status: 'max_attempts' };
+  }
+
   if ((await consumeOtpAttempt(db, otp.id)) === null) {
     await markOtpUsed(db, otp.id);
     return { status: 'max_attempts' };
   }
 
-  if (!(await timingSafeCompare(code, otp.code_hash, env.OTP_SECRET))) return { status: 'invalid' };
+  if (!(await timingSafeCompare(code, otp.code_hash, env.OTP_SECRET))) {
+    await noteOtpFailure(db, subject, purpose);
+    return { status: 'invalid' };
+  }
 
   if (!(await markOtpUsedIfUnused(db, otp.id))) return { status: 'not_found' };
   return { status: 'ok', otpId: otp.id };
+}
+
+/** Count a failed guess; log once when the account reaches the daily cap (no address, no code). */
+export async function noteOtpFailure(db: Db, subject: string, purpose: OtpPurpose): Promise<void> {
+  const failures = await recordOtpFailure(db, subject, purpose);
+  if (failures === OTP_MAX_FAILURES_PER_DAY) log.warn('otp.daily_cap_reached', { purpose, kind: subject.slice(0, 1) });
 }
 
 export type OtpIssue =
