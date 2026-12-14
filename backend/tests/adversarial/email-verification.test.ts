@@ -34,7 +34,9 @@ let net: FakeNetwork;
 let req: Req;
 let env: Env;
 
-const REQUIRE = { ENVIRONMENT: 'development', REQUIRE_VERIFIED_EMAIL: 'true' };
+// AI_AGENT_ENABLED: the planner agent's routes answer 404 before any auth while it is off (item 15); on here so the
+// table also proves they sit behind the verified-address gate when the owner turns them on.
+const REQUIRE = { ENVIRONMENT: 'development', REQUIRE_VERIFIED_EMAIL: 'true', AI_AGENT_ENABLED: 'true' };
 
 beforeAll(async () => {
   signer = await createSigner();
