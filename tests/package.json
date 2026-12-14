@@ -11,7 +11,7 @@
     "dotenv": "^16.0.0"
   },
   "dependencies": {
-    "@keycloak/keycloak-admin-client": "^26.8.1",
-    "postgres": "^3.4.9"
+    "@keycloak/keycloak-admin-client": "^26.8.2",
+    "postgres": "^3.4.10"
   }
 }
