@@ -14,6 +14,28 @@ const SWEEP_BATCH = 50;
 export interface StoredResponse {
   status: number;
   body: unknown;
+  /**
+   * BE-08 point 5: the `Location` of the created row, replayed with the body. Kept in the stored JSON under
+   * LOCATION_MEMBER (no column, no migration) and taken out again before the body is sent.
+   */
+  location?: string;
+}
+
+/** Where the Location of a stored answer lives inside the `response` JSON. Not a member any API body has. */
+export const LOCATION_MEMBER = '__location';
+
+/** The JSON stored for an answer: its body, plus its Location when it has one (an object body only: every 2xx create). */
+export function storedJson(response: StoredResponse): unknown {
+  const { body, location } = response;
+  if (location === undefined || body === null || typeof body !== 'object' || Array.isArray(body)) return body;
+  return { ...(body as Record<string, unknown>), [LOCATION_MEMBER]: location };
+}
+
+/** A stored row back as an answer. A row stored before point 5 has no Location: it replays without one. */
+export function fromStored(status: number, stored: unknown): StoredResponse {
+  if (stored === null || typeof stored !== 'object' || Array.isArray(stored) || !(LOCATION_MEMBER in stored)) return { status, body: stored };
+  const { [LOCATION_MEMBER]: location, ...body } = stored as Record<string, unknown>;
+  return typeof location === 'string' ? { status, body, location } : { status, body };
 }
 
 export type IdempotentOutcome =
@@ -61,12 +83,12 @@ async function claim(db: Db, userId: number, key: string, hash: string): Promise
   if (!existing) return { kind: 'in_progress' };
   if (existing.request_hash !== hash) return { kind: 'mismatch' };
   if (existing.status === null) return { kind: 'in_progress' };
-  return { kind: 'done', response: { status: existing.status, body: existing.response }, replayed: true };
+  return { kind: 'done', response: fromStored(existing.status, existing.response), replayed: true };
 }
 
 async function store(db: Db, userId: number, key: string, response: StoredResponse): Promise<void> {
   await db.execute(sql`
-    UPDATE idempotency_keys SET status = ${response.status}, response = ${JSON.stringify(response.body)}::jsonb
+    UPDATE idempotency_keys SET status = ${response.status}, response = ${JSON.stringify(storedJson(response))}::jsonb
      WHERE user_id = ${userId} AND key = ${key}`);
 }
 

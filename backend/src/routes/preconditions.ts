@@ -4,12 +4,14 @@ import type { Role } from '../db/queries/access';
 import { etagOf, parseIfMatch, tripHasEditors } from '../db/queries/versioning';
 import type { ContextVariables, Env } from '../types';
 import { problem } from '../http/problem';
+import { apiStatusV2 } from '../http/status-v2';
 
 // ---------------------------------------------------------------------------
 // If-Match for the rows people edit together (COLLAB-02, docs/design/COLLABORATION.md section 13.4).
 //
 //   header present, equal to the stored version  → write, and the response carries the next ETag
 //   header present, different (or the row is gone) → 409 `stale_trip`, nothing written
+//                                                    (412 with the same `code` under API_STATUS_V2, BE-08 point 7)
 //   header absent, caller is an editor            → 428 `precondition_required`
 //   header absent, caller is the owner            → 428 when the trip has an accepted editor (two writers),
 //                                                    otherwise written as before (one writer; older clients keep working)
@@ -21,8 +23,13 @@ type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 /** Said to the person, never the server's internals. The frontend maps the code to its own text. */
 export const STALE_TRIP_MESSAGE = 'Someone else changed this trip. Reload to see their changes.';
 
+/**
+ * BE-08 point 7: RFC 9110 section 13.1.1 makes a false If-Match a 412 Precondition Failed. With API_STATUS_V2 the answer is
+ * 412; the body keeps `code: stale_trip` (and its type and text), so a client keyed on the code reads it unchanged. Off,
+ * it stays the 409 every client knows.
+ */
 export function staleTripResponse(c: Ctx): Response {
-  return problem(c, 409, 'stale_trip', { error: STALE_TRIP_MESSAGE, instance: true });
+  return problem(c, apiStatusV2(c.env) ? 412 : 409, 'stale_trip', { error: STALE_TRIP_MESSAGE, instance: true });
 }
 
 /**

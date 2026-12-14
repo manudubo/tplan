@@ -112,6 +112,10 @@
     "meFirstCall": 201,
     "me": 200
   },
+  "statusesV2": {
+    "_doc": "BE-08 (docs/api/status-codes-transition.md): the statuses that change when the backend runs with API_STATUS_V2=true; every other entry of `statuses` stays as it is. The fakes answer these, and contract-api.spec.ts expects them, when the Playwright run itself has API_STATUS_V2=true (fixtures/contracts.ts apiStatus).",
+    "meFirstCall": 200
+  },
   "_skeletonTokens": "int, string, bool, date (YYYY-MM-DD), datetime (ISO 8601), uuid, numeric (a decimal STRING: Postgres numeric(10,7) comes back as text), json (any object); `|null` allows null; a key ending in ? is optional; [x] is an array whose items all match x; {\"$nullable\": x} is x or null.",
   "shapes": {
     "trip": {

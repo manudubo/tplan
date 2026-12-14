@@ -558,6 +558,38 @@ describe('destinations / days / activities / hotel CRUD (owner)', () => {
     expect(await snapshotDb()).toBe(before);
   });
 
+  describe('with API_STATUS_V2 (BE-08 point 6)', () => {
+    const env = () => testEnv({ API_STATUS_V2: 'true' });
+
+    it.each([
+      ['partial set', (A: Ids) => [A.act]],
+      ['empty list', () => []],
+      ["another user's activity id", (A: Ids, X: Ids) => [A.act, X.act]],
+    ])('reorder with %s → 409 ordering_mismatch, nothing written', async (_l, ids) => {
+      const { A, X } = await world();
+      const before = await snapshotDb();
+      const res = await call('POST', `${Y(A as Ids)}/activities/reorder`, { sub: 'owner', body: { ordered_ids: ids(A as Ids, X as Ids) }, env: env() });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ code: 'ordering_mismatch', type: expect.stringMatching(/ordering-mismatch$/) as unknown });
+      expect(await snapshotDb()).toBe(before);
+    });
+
+    it('reorder with duplicate ids → 422 invalid_order with an issue on ordered_ids, nothing written', async () => {
+      const { A } = await world();
+      const before = await snapshotDb();
+      const res = await call('POST', `${Y(A as Ids)}/activities/reorder`, { sub: 'owner', body: { ordered_ids: [A.act, A.act] }, env: env() });
+      expect(res.status).toBe(422);
+      expect(res.body).toMatchObject({ code: 'invalid_order', issues: [{ path: 'ordered_ids', code: 'duplicate_id', params: { id: A.act } }] });
+      expect(await snapshotDb()).toBe(before);
+    });
+
+    it('a full permutation is still 200, and the schema 422 is unchanged', async () => {
+      const { A } = await world();
+      expect((await call('POST', `${Y(A as Ids)}/activities/reorder`, { sub: 'owner', body: { ordered_ids: [A.act2, A.act] }, env: env() })).status).toBe(200);
+      expect((await call('POST', `${Y(A as Ids)}/activities/reorder`, { sub: 'owner', body: { ordered_ids: [0] }, env: env() })).body['code']).toBe('validation_error');
+    });
+  });
+
   it.each([
     ['non-positive id', { ordered_ids: [0] }],
     ['string ids', { ordered_ids: ['1'] }],

@@ -17,6 +17,10 @@ import {
 //  * order_index and day colours: assigned from array position, never taken from the input;
 //  * maps_url / hotel url / cover image: no model-chosen URLs reach the database in v1;
 //  * is_public: an imported trip is always private.
+//
+// This is also the planner's output schema (audit 2026-12-12 AI-07): the AI planner's model is asked for exactly
+// this body. ai-plan-schema.ts derives the JSON Schema the browser sends to the provider and validates with
+// (frontend/src/data/generated/aiPlan.schema.json); change a rule here and regenerate it, its test fails until then.
 
 /** Hard caps so a hostile or looping draft cannot create thousands of rows. */
 export const IMPORT_LIMITS = {

@@ -38,10 +38,28 @@ export interface ApiContract {
   >;
   deleteMessages: Record<'trip' | 'destination' | 'day' | 'activity' | 'hotel', string>;
   statuses: Record<string, number>;
+  /** BE-08: the entries of `statuses` that change with API_STATUS_V2 on (and a `_doc`). */
+  statusesV2: Record<string, number | string>;
   shapes: Record<'trip' | 'tripListItem' | 'destination' | 'hotel' | 'day' | 'activity' | 'tripDetail' | 'me', Skeleton>;
 }
 
 export const apiContract = readJson<ApiContract>('api-fidelity.json');
+
+/**
+ * BE-08 (docs/api/status-codes-transition.md): the backend answers the v2 statuses with API_STATUS_V2=true. A Playwright
+ * run started with the same variable makes the fakes answer them and the contract specs expect them, so one suite checks
+ * either phase. Unset (CI today): the statuses of before.
+ */
+export const apiStatusV2 = /^(true|1)$/i.test((process.env['API_STATUS_V2'] ?? '').trim());
+
+/** BE-08 point 7: the status of a stale If-Match (409 stale_trip, 412 with the same code under API_STATUS_V2). */
+export const staleTripStatus: 409 | 412 = apiStatusV2 ? 412 : 409;
+
+/** The status of `name` in `statuses`, or its v2 value when the run has API_STATUS_V2 on. */
+export function apiStatus(name: string): number {
+  const v2 = apiStatusV2 ? apiContract.statusesV2[name] : undefined;
+  return typeof v2 === 'number' ? v2 : apiContract.statuses[name]!;
+}
 
 // ---------------------------------------------------------------------------
 // If-Match (QA-01): contracts/api-preconditions.json, run against the real handlers by
@@ -67,6 +85,8 @@ export interface PreconditionScenario {
   as: 'owner' | 'ownerWithEditor' | 'editor';
   ifMatch: PreconditionHeader;
   status: number;
+  /** BE-08 point 7: the status instead when API_STATUS_V2 is on. */
+  statusV2?: number;
   code?: string;
   written: boolean;
   version?: 'bumped' | 'same';

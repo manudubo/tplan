@@ -98,8 +98,10 @@ import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, optionalIfMatch, setEtag, staleTripResponse } from './preconditions';
+import { apiStatusV2 } from '../http/status-v2';
+import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
 import { claimDayOrder } from '../db/queries/activities';
-import { invalidKeyResponse, readIdempotencyKey, respondIdempotent, sendCreateResult } from './idempotency';
+import { invalidKeyResponse, locationOf, readIdempotencyKey, respondIdempotent, sendCreateResult, setLocation } from './idempotency';
 import type { CreateResult } from '../db/queries/idempotency';
 import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { quotaProblem, TripQuotaExceeded, withinTripQuota } from '../db/queries/trip-quotas';
@@ -162,6 +164,19 @@ function lostAccess(kind: 'gone' | 'not_writer', notFound: string): CreateResult
 
 const sendCreated = sendCreateResult;
 
+/** BE-08 point 6: said to the person when a reorder does not list the day's places (API_STATUS_V2). */
+export const ORDERING_MISMATCH_MESSAGE = 'The places of this day changed since this order was made. Reload and try again.';
+
+/** The first id that a list names twice, or undefined. */
+function firstRepeated(ids: readonly number[]): number | undefined {
+  const seen = new Set<number>();
+  for (const id of ids) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+}
+
 // ===========================================================================
 // TRIPS
 // ===========================================================================
@@ -174,8 +189,15 @@ const sendCreated = sendCreateResult;
 tripsRoute.get('/', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
+  // BE-08 point 8: `limit` and `cursor` with API_STATUS_V2; without them (or without the flag) the whole list, as before.
+  const page = readPage(c);
+  if (page instanceof Response) return page;
 
   const userTrips = await getTripListByUser(db, userId);
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(userTrips, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof userTrips> = { success: true, data: userTrips };
   return c.json(response);
 });
@@ -193,6 +215,7 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   recordEvent(c, 'trip_created', { sub: c.get('user').sub });
   if (trip.is_public) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
+  setLocation(c, 'trips', trip.id);
   return c.json(response, 201);
 });
 
@@ -222,6 +245,7 @@ tripsRoute.post(
       success: true,
       data: { ...result.trip, counts: result.counts },
     };
+    setLocation(c, 'trips', result.trip.id);
     return c.json(response, 201);
   },
 );
@@ -232,7 +256,13 @@ tripsRoute.post(
  * `role` and the owner's display name. Distinct from GET /api/trips, which stays "my own trips".
  */
 tripsRoute.get('/shared', async (c) => {
+  const page = readPage(c); // BE-08 point 8, as GET /trips
+  if (page instanceof Response) return page;
   const shared = await getSharedTripListByUser(c.get('db'), c.get('dbUserId'));
+  if (page.kind === 'page') {
+    const cut = slicePage(sortForPages(shared, createdKey, true), createdKey, page, true);
+    return sendPage(c, cut.page, cut.next, page.limit);
+  }
   const response: ApiResponse<typeof shared> = { success: true, data: shared };
   return c.json(response);
 });
@@ -567,7 +597,7 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Trip not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', out.value.id) };
     };
 
     // FP-03: the editor retries a create whose answer it lost; with an `Idempotency-Key` the retry creates nothing.
@@ -702,7 +732,7 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Destination not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return { status: 201, body: response, location: locationOf('trips', tripId, 'destinations', destId, 'days', out.value.id) };
     };
 
     // FP-03: as for destinations and activities, a retried create with the same key creates nothing.
@@ -840,7 +870,11 @@ tripsRoute.post(
       if (out.kind !== 'ok') return lostAccess(out.kind, 'Day not found');
       if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
       const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
-      return { status: 201, body: response };
+      return {
+        status: 201,
+        body: response,
+        location: locationOf('trips', tripId, 'destinations', destId, 'days', dayId, 'activities', out.value.id),
+      };
     };
 
     // WP-11: with an `Idempotency-Key` a repeat of the same request answers the first answer and creates nothing.
@@ -938,6 +972,16 @@ tripsRoute.post(
     if (isNaN(tripId) || isNaN(destId) || isNaN(dayId)) {
       return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
     }
+    // BE-08 point 6: with API_STATUS_V2 a list that names a place twice is a malformed body, 422 like any other, before
+    // anything is read. Off, it stays the 400 below.
+    const v2 = apiStatusV2(c.env);
+    const twice = v2 ? firstRepeated(body.ordered_ids) : undefined;
+    if (twice !== undefined) {
+      return problem(c, 422, 'invalid_order', {
+        error: 'ordered_ids lists a place more than once',
+        extensions: { issues: [{ path: 'ordered_ids', code: 'duplicate_id', message: 'lists a place more than once', params: { id: twice } }] },
+      });
+    }
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
@@ -967,6 +1011,9 @@ tripsRoute.post(
       return c.json(response);
     } catch (err) {
       if (err instanceof InvalidActivityOrderError) {
+        // BE-08 point 6: the list is not the day's places (one was added, removed or moved meanwhile, or is not of this
+        // day): with API_STATUS_V2 a 409 the client resolves by reloading. Off, the 400 with the raw message of before.
+        if (v2) return problem(c, 409, 'ordering_mismatch', { error: ORDERING_MISMATCH_MESSAGE, instance: true });
         return problem(c, 400, 'invalid_order', { error: err.message });
       }
       throw err; // M-09: logged by the global onError handler
@@ -1216,6 +1263,7 @@ tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), as
   if (created.kind !== 'ok') return sendCreated(c, lostAccess(created.kind, 'Trip not found'));
   const out = owner ? created.value : withoutReference(created.value);
   const response: ApiResponse<typeof out> = { success: true, data: out };
+  setLocation(c, 'trips', tripId, 'transits', created.value.id);
   return c.json(response, 201);
 });
 
@@ -1474,6 +1522,8 @@ tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zV
     return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: offer.expires_at } };
+  // The open offer of a trip is one resource (DELETE withdraws it).
+  setLocation(c, 'trips', tripId, 'transfer');
   return c.json(response, 201);
 });
 

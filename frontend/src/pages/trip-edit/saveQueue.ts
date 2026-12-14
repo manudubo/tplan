@@ -16,6 +16,7 @@
  */
 
 import { t } from '@/i18n';
+import { isOrderingMismatch, isStaleTrip } from '@/api/statusCompat';
 import { saveErrorMessage } from './formHelpers';
 import type { Intent, StorageState } from './outbox';
 
@@ -90,8 +91,12 @@ export function classifyError(err: unknown): { kind: ErrorKind; message: string 
     return { kind: 'permanent', message: t('editor.queue.forbidden') };
   }
   if (status === 404) return { kind: 'permanent', message: t('editor.queue.gone') };
-  // COLLAB-02: somebody else saved the same row first (409 stale_trip), or this save did not say what it saw (428).
-  if ((status === 409 && e?.code === 'stale_trip') || status === 428) return { kind: 'permanent', message: t('editor.queue.stale') };
+  // COLLAB-02: somebody else saved the same row first (409 stale_trip, 412 with API_STATUS_V2), or this save did not say
+  // what it saw (428).
+  if (isStaleTrip(err) || status === 428) return { kind: 'permanent', message: t('editor.queue.stale') };
+  // BE-08 point 6: a reorder of a day whose places changed elsewhere (400 invalid_order today, 409 ordering_mismatch or 422
+  // invalid_order with API_STATUS_V2): the same sentence as any change made elsewhere, never retried.
+  if (isOrderingMismatch(err)) return { kind: 'permanent', message: t('editor.queue.conflict') };
   // FP-03: the first send of this create is still running on the server; the same key asked again later gets its answer.
   if (status === 409 && e?.code === 'idempotency_in_progress') return { kind: 'transient', message: t('editor.queue.server') };
   if (status === 409) return { kind: 'permanent', message: t('editor.queue.conflict') };
@@ -99,7 +104,6 @@ export function classifyError(err: unknown): { kind: ErrorKind; message: string 
     return { kind: 'transient', message: status === 429 ? t('editor.queue.rate') : t('editor.queue.server') };
   }
   if (status === 422) return { kind: 'permanent', message: saveErrorMessage(err) };
-  if (status === 412) return { kind: 'permanent', message: t('editor.queue.stale') };
   return { kind: 'permanent', message: t('editor.queue.refused') };
 }
 
@@ -108,9 +112,8 @@ export function classifyError(err: unknown): { kind: ErrorKind; message: string 
  * a change kept on this device for a while). Never retried and never sent without If-Match: the person sees a conflict.
  */
 export function isConflict(err: unknown): boolean {
-  const e = err as { status?: unknown; code?: unknown } | null;
-  const status = e && typeof e === 'object' ? e.status : null;
-  return (status === 409 && e?.code === 'stale_trip') || status === 412 || status === 428;
+  const e = err as { status?: unknown } | null;
+  return isStaleTrip(err) || (e !== null && typeof e === 'object' && e.status === 428);
 }
 
 type Listener = (s: QueueSnapshot) => void;

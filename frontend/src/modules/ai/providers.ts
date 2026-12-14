@@ -16,6 +16,7 @@ import { plural, t as say } from '@/i18n';
 import { providerUrl, type AiProvider } from '@/data/aiProviders';
 import { SseOverflowError, SseParser, type SseEvent } from './sse';
 import { debugDiagnostics, newAttempt, type AttemptTrace, type CallDiagnostics } from './diagnostics';
+import { strictProfile, type JsonSchema } from './jsonSchema';
 
 export type AiErrorKind =
   | 'auth' // 400/401/403: the provider refused the key
@@ -88,6 +89,11 @@ export interface CallOptions {
   model?: string;
   system: string;
   user: string;
+  /**
+   * The JSON Schema the answer must follow (the planner's trip or a stop's days, modules/ai/planSchema.ts). Sent as
+   * structured output where the provider supports it (AiProvider.structuredOutput); the answer is still validated.
+   */
+  responseSchema?: ResponseSchema;
   signal?: AbortSignal;
   /** Wait allowed for the first byte of the answer (default FIRST_BYTE_TIMEOUT_MS): the model may be thinking. */
   firstByteTimeoutMs?: number;
@@ -132,6 +138,19 @@ export interface FallbackInfo {
   reason: 'no-first-byte' | 'overloaded';
 }
 
+/** A JSON Schema with the name the provider shows for it (OpenAI asks for one: letters, digits, _ and -). */
+export interface ResponseSchema {
+  name: string;
+  schema: JsonSchema;
+}
+
+/** The schema as this provider is sent it, or null when the provider gets the plain JSON request. */
+export function providerResponseSchema(provider: AiProvider, schema: JsonSchema): JsonSchema | null {
+  if (provider.structuredOutput === 'gemini') return strictProfile(schema, { keepItemCaps: true });
+  if (provider.structuredOutput === 'openai-strict') return strictProfile(schema, { keepItemCaps: false });
+  return null;
+}
+
 /** Model ids are path- and header-adjacent: letters, digits and . _ : / - only, at most 100 characters. */
 export function normalizeModel(provider: AiProvider, model: string | undefined): string {
   const m = (model ?? '').trim();
@@ -148,8 +167,9 @@ export function buildBody(
   model: string,
   system: string,
   user: string,
-  opts: { stream?: boolean; thinking?: boolean; thinkingLevel?: string; maxTokens?: number } = {},
+  opts: { stream?: boolean; thinking?: boolean; thinkingLevel?: string; maxTokens?: number; responseSchema?: ResponseSchema } = {},
 ): Record<string, unknown> {
+  const structured = opts.responseSchema ? providerResponseSchema(provider, opts.responseSchema.schema) : null;
   if (provider.style === 'gemini') {
     return {
       systemInstruction: { parts: [{ text: system }] },
@@ -157,7 +177,9 @@ export function buildBody(
       generationConfig: {
         ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
         [provider.maxTokensParam]: opts.maxTokens ?? MAX_OUTPUT_TOKENS,
-        ...(provider.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        ...(provider.jsonMode || structured ? { responseMimeType: 'application/json' } : {}),
+        // Structured output: decoding constrained to the planner's schema, not only "some JSON" (audit AI-07).
+        ...(structured && provider.structuredOutput === 'gemini' ? { responseJsonSchema: structured } : {}),
         // Less thinking = a much shorter wait before the first token. generationConfig.thinkingConfig.thinkingLevel
         // is in the generateContent reference (Gemini 3 and later; earlier models answer an error). A 400 that
         // names "thinking" still makes callProvider ask once more without it (docs/design/AI-BYOK-IMPLEMENTATION.md).
@@ -173,7 +195,11 @@ export function buildBody(
     ],
     ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
     [provider.maxTokensParam]: opts.maxTokens ?? MAX_OUTPUT_TOKENS,
-    ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    ...(structured && provider.structuredOutput === 'openai-strict'
+      ? { response_format: { type: 'json_schema', json_schema: { name: opts.responseSchema!.name, strict: true, schema: structured } } }
+      : provider.jsonMode
+        ? { response_format: { type: 'json_object' } }
+        : {}),
     ...(opts.stream ? { stream: true } : {}),
   };
 }
@@ -597,12 +623,13 @@ async function runWithRetries(opts: CallOptions, model: string, diag: CallDiagno
   let thinking = thinkingApplies(provider, model);
   let retried = 0;
   let droppedThinking = false;
+  let responseSchema = opts.responseSchema;
 
   for (;;) {
     if (signal?.aborted) throw new AiProviderError('aborted', 'Cancelled.');
     const attempt: Attempt = { gotText: false, trace: null };
     try {
-      const text = await attemptOnce({ ...opts, apiKey, model, url, fetchImpl, thinking, stream, diag }, attempt);
+      const text = await attemptOnce({ ...opts, apiKey, model, url, fetchImpl, thinking, stream, diag, responseSchema }, attempt);
       if (attempt.trace) attempt.trace.outcome = 'ok';
       return text;
     } catch (err) {
@@ -620,6 +647,12 @@ async function runWithRetries(opts: CallOptions, model: string, diag: CallDiagno
       if (thinking && !droppedThinking && err.status === 400 && /thinking/i.test(err.message)) {
         thinking = false;
         droppedThinking = true;
+        continue;
+      }
+      // A model that refuses the structured-output request is a 400 that names it: ask once more with plain JSON
+      // (the answer is validated against the schema either way).
+      if (responseSchema && err.status === 400 && /schema|response_format|structured/i.test(err.message)) {
+        responseSchema = undefined;
         continue;
       }
       if (attempt.gotText || !isTransient(err) || retried >= delays.length) throw err;
@@ -648,7 +681,13 @@ async function attemptOnce(
   const maxTokens = o.maxOutputTokens ?? MAX_OUTPUT_TOKENS;
   const level = o.thinking ? thinkingLevelFor(model) : null;
   const bodyText = JSON.stringify(
-    buildBody(provider, model, o.system, o.user, { stream: o.stream, thinking: o.thinking, thinkingLevel: level ?? undefined, maxTokens: maxTokens + (o.thinking ? THINKING_TOKEN_HEADROOM : 0) }),
+    buildBody(provider, model, o.system, o.user, {
+      stream: o.stream,
+      thinking: o.thinking,
+      thinkingLevel: level ?? undefined,
+      maxTokens: maxTokens + (o.thinking ? THINKING_TOKEN_HEADROOM : 0),
+      responseSchema: o.responseSchema,
+    }),
   );
   const trace = newAttempt({
     stage: o.diag.stage,

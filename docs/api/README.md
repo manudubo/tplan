@@ -81,12 +81,13 @@ Las pruebas que sostienen el formato:
 
 ## Fases pendientes
 
-Los cambios de status de BE-08 (puntos 4 a 9) tienen su plan, sin aplicar y a decision del dueno, en
-[status-codes-transition.md](status-codes-transition.md).
+Los cambios de status de BE-08 (puntos 4 a 9) estan decididos y listos detras del flag `API_STATUS_V2`, apagado
+por defecto; `Location` en los 201 ya va prendido. Decisiones, fases y orden de despliegue (accion manual del
+dueno): [status-codes-transition.md](status-codes-transition.md).
 
 - **Fase 1:** el frontend lee `code` y `type` en lugar de `error`, y el cliente HTTP manda
   `Accept: application/problem+json`.
-- **Fase 2:** se sacan `success` y `error` de los errores; `stale_trip` pasa a 412, con `Deprecation` y `Sunset`
-  durante una version. Los fakes de e2e y `contracts/api-problems.json` se actualizan en el mismo cambio.
+- **Fase 2:** se sacan `success` y `error` de los errores. (`stale_trip` como 412 ya esta listo detras de
+  `API_STATUS_V2`, con el mismo `code`: ver status-codes-transition.md, punto 7.)
 - Los errores de zod pasan a la extension `errors: [{ pointer: "/name", detail }]` (JSON Pointer), conviviendo con
   `issues` hasta que el frontend deje de leerlo.

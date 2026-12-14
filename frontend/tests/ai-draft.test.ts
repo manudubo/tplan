@@ -97,13 +97,36 @@ describe('validateDraft: shape', () => {
   });
 
   it('normalises country codes', () => {
-    expect(ok(trip({ countries: ['jp', ' JP ', 'xyz', 5, 'fr'] })).draft.countries).toEqual(['JP', 'FR']);
+    expect(ok(trip({ countries: ['jp', ' JP ', 'xyz', 'fr'] })).draft.countries).toEqual(['JP', 'FR']);
   });
 
   it('drops activities without a name, with a warning', () => {
-    const r = ok(trip({}, { days: [{ date: '2026-04-01', activities: [{ name: '  ' }, { name: 'Ok' }, 'str'] }] }));
+    const r = ok(trip({}, { days: [{ date: '2026-04-01', activities: [{ name: '  ' }, { name: 'Ok' }] }] }));
     expect(r.draft.destinations[0]!.days[0]!.activities.map((a) => a.name)).toEqual(['Ok']);
     expect(r.warnings.some((w) => /without a name/.test(w.message))).toBe(true);
+  });
+
+  // AI-07: the structure comes from the server's zod schema (generated JSON Schema). A value of the wrong type is
+  // refused like the server refuses it, no longer skipped by a hand-written check.
+  it('refuses values of the wrong type, as the server does, and names the field', () => {
+    expect(errors(trip({ countries: ['jp', 5] }))).toEqual(['The answer does not follow the trip format at countries.1.']);
+    expect(errors(trip({}, { days: [{ date: '2026-04-01', activities: [{ name: 'Ok' }, 'str'] }] }))).toEqual([
+      'The answer does not follow the trip format at destinations.0.days.0.activities.1.',
+    ]);
+    expect(errors(trip({}, { hotel: 'Ryokan' }))[0]).toMatch(/destinations\.0\.hotel/);
+    expect(errors(trip({}, { days: 'none' }))[0]).toMatch(/days is not a list/);
+    expect(errors(trip({}, { days: [{ label: 'x' }] }))[0]).toMatch(/day 1 has no valid date/);
+    expect(errors({ destinations: [{ city_name: 'K', country: 'J' }] })[0]).toMatch(/no name/);
+    expect(errors({ name: 'T', destinations: [{ country: 'J' }] })[0]).toMatch(/no city name/);
+    // Names keep their old handling: a missing trip name is reported with the other problems, a hotel or activity
+    // without a name is dropped.
+    expect(errors({ destinations: [{ city_name: 'K', country: 'J' }], start_date: '2026-04-03', end_date: '2026-04-02' })).toEqual([
+      'The trip has no name.',
+      'The trip ends before it starts.',
+    ]);
+    const kept = ok(trip({}, { hotel: { lat: 1 }, days: [{ date: '2026-04-01', activities: [{ notes: 'x' }, { name: 'Ok' }] }] }));
+    expect(kept.draft.destinations[0]!.hotel).toBeNull();
+    expect(kept.draft.destinations[0]!.days[0]!.activities.map((a) => a.name)).toEqual(['Ok']);
   });
 
   it('sorts days by date and counts them', () => {

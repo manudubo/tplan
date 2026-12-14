@@ -1,0 +1,16 @@
+{
+ "id": "plan-invalid-truncated",
+ "note": "the answer stops mid-object (cut at the token cap)",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": "{\"name\": \"Kansai\", \"description\": \"Temples and food\", \"start_date\": \"2026-04-01\", \"end_date\": \"2026-04-03\", \"countries\": [\"JP\"], \"destinations\": [{\"city_name\": \"Kyoto\", \"country\": \"Japan\", \"start_date\": \"2026-04-01\", \"end_date\": \"2026-04-02\", \"lat\": 35.0116, \"lng\": 135.7681, \"zoom_level\": null, \"hotel\": {\"name\": \"Machiya Inn\", \"lat\": 35.01, \"lng\": 135.76, \"check_in_date\": null, \"check_out_date\": n",
+ "expect": {
+  "ok": false,
+  "errors": [
+   "not valid JSON"
+  ]
+ }
+}

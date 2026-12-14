@@ -1,0 +1,35 @@
+{
+ "id": "plan-valid-sparse",
+ "note": "optional keys left out (OpenRouter, no schema): accepted, trip dates come from the request",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": {
+  "name": "Kyoto",
+  "destinations": [
+   {
+    "city_name": "Kyoto",
+    "country": "Japan",
+    "days": [
+     {
+      "date": "2026-04-01",
+      "activities": [
+       {
+        "name": "Nishiki Market"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "expect": {
+  "ok": true,
+  "warnings": 0,
+  "activityNames": [
+   "Nishiki Market"
+  ]
+ }
+}

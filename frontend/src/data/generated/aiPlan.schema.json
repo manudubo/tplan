@@ -1,0 +1,195 @@
+{
+  "$comment": "Generated from ImportTripSchema (backend/src/validation/import.ts) by backend/src/validation/ai-plan-schema-cli.ts. Do not edit: run npm run gen:ai-plan-schema --workspace=backend.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "start_date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "end_date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "countries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 30
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "city_name": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "start_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lat": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "lng": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "zoom_level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hotel": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "lat": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              },
+              "lng": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              },
+              "check_in_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "check_out_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "activities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "lat": {
+                        "type": [
+                          "number",
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "lng": {
+                        "type": [
+                          "number",
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "notes": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "is_optional": {
+                        "type": "boolean"
+                      },
+                      "time": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  },
+                  "maxItems": 12
+                }
+              },
+              "required": [
+                "date"
+              ]
+            },
+            "maxItems": 31
+          }
+        },
+        "required": [
+          "city_name",
+          "country"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 20
+    }
+  },
+  "required": [
+    "name",
+    "destinations"
+  ]
+}

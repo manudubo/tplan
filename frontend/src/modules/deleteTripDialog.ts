@@ -14,6 +14,7 @@
 
 import { plural, t, tNodes } from '@/i18n';
 import { ApiError, deleteTrip } from '@/api/client';
+import { isStaleTrip } from '@/api/statusCompat';
 import { openSheet } from '@/modules/sheet';
 
 export const DELETE_TRIP_DIALOG_ID = 'delete-trip-dialog';
@@ -56,7 +57,8 @@ export function deleteTripErrorMessage(err: unknown): string {
     if (err.status === 403 || err.status === 404) {
       return t('editor.del.err403');
     }
-    if (err.status === 409) return t('editor.del.err409');
+    // 409, or 412 for a stale If-Match with API_STATUS_V2 (BE-08 point 7, phase A).
+    if (err.status === 409 || isStaleTrip(err)) return t('editor.del.err409');
     if (err.status === 429) return t('editor.del.err429');
     return t('editor.del.errOther');
   }

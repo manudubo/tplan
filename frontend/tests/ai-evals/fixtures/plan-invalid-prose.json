@@ -1,0 +1,16 @@
+{
+ "id": "plan-invalid-prose",
+ "note": "the model talks instead of answering JSON",
+ "stage": "plan",
+ "window": {
+  "start": "2026-04-01",
+  "end": "2026-04-03"
+ },
+ "output": "Sure! Here is a lovely three-day trip to Kyoto: day one, temples...",
+ "expect": {
+  "ok": false,
+  "errors": [
+   "not valid JSON"
+  ]
+ }
+}

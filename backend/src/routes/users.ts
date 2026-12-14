@@ -26,6 +26,7 @@ import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { AccountDeleteSchema, UpdateUserSchema } from '../validation/schemas';
 import { problem } from '../http/problem';
+import { apiStatusV2 } from '../http/status-v2';
 
 /**
  * The security epoch (RI-01), the deletion marker (ACC-01) and the claims order marker (F5) are server state: the client
@@ -84,7 +85,13 @@ usersRoute.get('/me', async (c) => {
   const onboarding = { is_new: created || isNewAccount(user.created_at) };
   const email_verified = isEmailVerified(c.get('user').email_verified, user.email_verified_at);
   const response: ApiResponse = { success: true, data: { ...publicUser(user), email_verified, onboarding } };
-  return c.json(response, created ? 201 : 200);
+  // BE-08 point 4: a GET reads, so with API_STATUS_V2 it is always 200 (that the row was just made is
+  // `onboarding.is_new`). Off, the first call stays 201, as before.
+  if (created && !apiStatusV2(c.env)) {
+    c.header('Location', '/api/users/me'); // point 5: every 201 names what it created
+    return c.json(response, 201);
+  }
+  return c.json(response, 200);
 });
 
 /**

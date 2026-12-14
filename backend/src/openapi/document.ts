@@ -176,6 +176,9 @@ function operation(route: RouteDoc): Json {
   for (const q of route.query ?? []) {
     parameters.push({ name: q.name, in: 'query', required: q.required === true, description: q.description, schema: { type: 'string' } });
   }
+  for (const h of route.headers ?? []) {
+    parameters.push({ name: h.name, in: 'header', required: h.required === true, description: h.description, schema: { type: 'string' } });
+  }
   if (route.ifMatch !== undefined) {
     parameters.push({ $ref: route.ifMatch === 'required' ? '#/components/parameters/IfMatchRequired' : '#/components/parameters/IfMatchOptional' });
   }
@@ -186,7 +189,14 @@ function operation(route: RouteDoc): Json {
     summary: route.summary,
     tags: [route.tag],
   };
-  if (route.ifMatch === 'honoured') op.description = 'Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.';
+  const description: string[] = [];
+  if (route.description !== undefined) description.push(route.description);
+  if (route.ifMatch === 'honoured') description.push('Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.');
+  const v2: string[] = [];
+  if (route.ifMatch !== undefined) v2.push('A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).');
+  if (route.statusV2 !== undefined) v2.push(route.statusV2);
+  if (v2.length > 0) description.push(`With API_STATUS_V2: ${v2.join(' ')}`);
+  if (description.length > 0) op.description = description.join(' ');
   if (parameters.length > 0) op.parameters = parameters;
   op.security = auth === 'bearer' ? [{ bearer: [] }] : [];
 
@@ -207,7 +217,10 @@ function operation(route: RouteDoc): Json {
     const response: Json = { description: ok.description };
     const content = SUCCESS_CONTENT[ok.kind];
     if (content !== undefined) response.content = content;
-    if (route.etag && ok.status < 300) response.headers = { ETag: { $ref: '#/components/headers/ETag' } };
+    const headers: Json = {};
+    if (route.etag && ok.status < 300) headers.ETag = { $ref: '#/components/headers/ETag' };
+    if (ok.status === 201 && route.noLocation === undefined) headers.Location = { $ref: '#/components/headers/Location' };
+    if (Object.keys(headers).length > 0) response.headers = headers;
     responses[String(ok.status)] = response;
   }
   const problems = sharedProblems(route);
@@ -242,7 +255,9 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       version: '0',
       description:
         'Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). ' +
-        'Do not edit by hand: docs/api/README.md.',
+        'Do not edit by hand: docs/api/README.md. ' +
+        'The statuses are those of the default deployment. A backend with API_STATUS_V2=true answers the new ones of ' +
+        'docs/api/status-codes-transition.md, given in the description of each operation they change.',
     },
     servers: [{ url: '/' }],
     tags,
@@ -288,6 +303,10 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       headers: {
         ETag: { description: 'The new version of the row, quoted.', schema: { type: 'string' } },
         RetryAfter: { description: 'Seconds to wait.', schema: { type: 'integer', minimum: 0 } },
+        Location: {
+          description: 'The path of the created row (BE-08 point 5). A replay with the same Idempotency-Key sends it again.',
+          schema: { type: 'string' },
+        },
       },
       responses: {
         ...Object.fromEntries(Object.entries(SHARED_RESPONSES).map(([status, { name, codes }]) => [name, problemResponse(Number(status), codes)])),

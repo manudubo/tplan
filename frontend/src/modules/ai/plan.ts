@@ -8,6 +8,7 @@
 import type { AiProvider } from '@/data/aiProviders';
 import { parseModelJson, validateDraft, type DraftResult } from './draft';
 import { buildPrompt, endDateOf, validateRequest, type PlanRequest } from './prompt';
+import { AI_PLAN_SCHEMA } from './planSchema';
 import { AiProviderError, callProvider, type RetryInfo } from './providers';
 
 export type PlanResult = DraftResult;
@@ -43,6 +44,7 @@ export async function planTrip(opts: PlanOptions): Promise<PlanResult> {
     model: opts.model,
     system,
     user,
+    responseSchema: { name: 'trip_plan', schema: AI_PLAN_SCHEMA },
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
     idleTimeoutMs: opts.idleTimeoutMs,
