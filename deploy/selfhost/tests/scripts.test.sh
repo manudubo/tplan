@@ -1437,6 +1437,15 @@ fi
 expect_has "access_log drops the query string and the calendar feed token (EXPORT-02)" 'request>uri regexp ^(/api/calendar/)[^?]*(?:\?.*)?$|\?.* "$1"' "$snip"
 expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
 expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
+# The planner agent's key header (backend/src/agent/flag.ts AI_KEY_HEADER) carries the person's own model key.
+# Caddy names a logged header by Go's canonical form and the filter matches it case-sensitively, so the
+# delete must use that form (X-Ai-Key): a filter spelled X-AI-Key matches nothing and logs the key.
+ai_header="$(sed -n "s/^export const AI_KEY_HEADER = '\([^']*\)';.*/\1/p" "$HERE/../../../backend/src/agent/flag.ts")"
+ai_canonical="$(awk -v h="$ai_header" 'BEGIN { n = split(tolower(h), p, "-"); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "-" : "") toupper(substr(p[i], 1, 1)) substr(p[i], 2); print o }')"
+expect_eq "the agent key header name is read from flag.ts" "X-Ai-Key" "$ai_canonical"
+expect_has "access_log drops the agent key header in Caddy's canonical form" "request>headers>${ai_canonical} delete" "$snip"
+[ "$ai_header" = "$ai_canonical" ] || expect_eq "access_log never names the key header in a non-canonical form (it would match nothing)" 0 "$(grep -cF "headers>${ai_header} " <<<"$snip")"
+expect_has "access_log drops the query and fragment of a Location header (Keycloak's OIDC code)" 'resp_headers>Location regexp "[?#].*" ""' "$snip"
 case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac
 case "$(sed -n '/^x-proxy:/,/^services:/p' "$HERE/../docker-compose.prod.yml")" in
   *"<<: *hardening"*) t_ok "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;
@@ -2353,17 +2362,45 @@ pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
   for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile image-digests.pending; do
     cp "$HERE/../$f" "$PD/$f"
   done
+  # What CI runs, as a repository root of its own (PIN_REPO_ROOT): every workflow, the scanned CI scripts,
+  # and a test fixture that mentions images but is never rewritten.
+  mkdir -p "$PD/_repo/.github/workflows" "$PD/_repo/scripts/ci"
+  cp "$HERE"/../../../.github/workflows/*.yml "$PD/_repo/.github/workflows/"
+  for f in keycloak-flow.sh registration-stack.sh docker-pull-retry.test.sh; do cp "$HERE/../../../scripts/ci/$f" "$PD/_repo/scripts/ci/"; done
+  export PIN_REPO_ROOT="$PD/_repo"
 }
 pin_fixture
 expect_has "pin --list: finds the Caddy default of the production compose" "docker-compose.prod.yml:" "$(PIN_ROOT="$PD" "$PIN" --list | grep 'caddy:')"
 expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
 expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
+pin_listed="$(PIN_ROOT="$PD" "$PIN" --list)"
+expect_has "pin --list: finds the Postgres service of the CI workflow" ".github/workflows/ci.yml:" "$(grep 'postgres:16.15-alpine' <<<"$pin_listed")"
+expect_has "pin --list: finds the BuildKit image of the release builder" ".github/workflows/release-images.yml:" "$(grep 'moby/buildkit:' <<<"$pin_listed")"
+expect_has "pin --list: finds the Keycloak and Mailpit images of scripts/ci/keycloak-flow.sh" "scripts/ci/keycloak-flow.sh:" "$(grep 'mailpit:' <<<"$pin_listed")"
+expect_has "pin --list: finds the Postgres image of scripts/ci/registration-stack.sh" "scripts/ci/registration-stack.sh:" "$pin_listed"
+expect_eq "pin --list: GitHub expressions and env that are not images are skipped" 0 "$(grep -cE '\$\{\{|docker-images' <<<"$pin_listed")"
 printf '  redis:\n    image: docker.io/library/redis:7-alpine\n' >> "$PD/tests/compose.test.yml"
 out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
 expect_eq "pin --check: a new image referenced by tag only fails" 1 "$rc"
 expect_has "  naming the image and the file" "docker.io/library/redis:7-alpine (tests/compose.test.yml:" "$out"
 printf 'FROM public.ecr.aws/docker/library/alpine:3.22 AS extra\nFROM extra\n' >> "$PD/backend/Dockerfile"
 expect_has "pin --check: a literal FROM by tag only fails too" "alpine:3.22 (backend/Dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"
+pin_fixture
+printf '  extra:\n    runs-on: ubuntu-latest\n    services:\n      redis:\n        image: redis:7-alpine\n' >> "$PD/_repo/.github/workflows/ci.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a CI service image by tag only fails" 1 "$rc"
+expect_has "  naming the workflow" "redis:7-alpine (.github/workflows/ci.yml:" "$out"
+pin_fixture
+printf 'jobs:\n  x:\n    runs-on: ubuntu-latest\n    container: node:22\n    steps:\n      - uses: docker://alpine:3.22\n' > "$PD/_repo/.github/workflows/new.yml"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a job container and a docker:// step by tag only fail, in a new workflow too" 1 "$rc"
+expect_has "  (container)" "node:22 (.github/workflows/new.yml:4)" "$out"
+expect_has "  (docker:// step)" "alpine:3.22 (.github/workflows/new.yml:6)" "$out"
+pin_fixture
+sed -i 's|^MAILPIT_IMAGE=.*|MAILPIT_IMAGE="ghcr.io/axllent/mailpit:v1.99"|' "$PD/_repo/scripts/ci/keycloak-flow.sh"
+out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
+expect_eq "pin --check: a CI script image by tag only fails (and the old pending line is stale)" 1 "$rc"
+expect_has "  naming the script" "ghcr.io/axllent/mailpit:v1.99 (scripts/ci/keycloak-flow.sh:" "$out"
 pin_fixture
 printf 'example.org/gone/image:1\n' >> "$PD/image-digests.pending"
 out="$(PIN_ROOT="$PD" "$PIN" --check 2>&1)"; rc=$?
@@ -2382,6 +2419,13 @@ caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpi
 expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
 expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
 expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
+expect_has "  the CI Postgres service" "image: postgres:16.15-alpine@sha256:" "$(cat "$PD/_repo/.github/workflows/ci.yml")"
+expect_has "  the BuildKit image of the release builder" "BUILDKIT_IMAGE: moby/buildkit:buildx-stable-1@sha256:" "$(cat "$PD/_repo/.github/workflows/release-images.yml")"
+expect_has "  the Keycloak image of scripts/ci/keycloak-flow.sh" 'KC_IMAGE="quay.io/keycloak/keycloak:26.8.1@sha256:' "$(cat "$PD/_repo/scripts/ci/keycloak-flow.sh")"
+expect_eq "  a test fixture that only mentions an image is left alone" "" "$(diff "$HERE/../../../scripts/ci/docker-pull-retry.test.sh" "$PD/_repo/scripts/ci/docker-pull-retry.test.sh")"
+expect_eq "  local-real-stack.sh still reads the Keycloak version (tag, without the digest)" "26.8.1" "$(
+  REPO="$PD/_repo"; eval "$(grep '^KC_VERSION=' "$HERE/../../../scripts/ci/local-real-stack.sh")"; printf '%s' "$KC_VERSION")"
+expect_eq "  the release builder still parses as YAML" "ok" "$(python3 -I -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1])); print("ok")' "$PD/_repo/.github/workflows/release-images.yml")"
 expect_eq "  image-digests.pending keeps only its comments" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$PD/image-digests.pending")"
 expect_eq "  every listed reference now carries a digest" 0 "$(PIN_ROOT="$PD" "$PIN" --list | cut -f2 | grep -cv '@sha256:[0-9a-f]\{64\}$')"
 expect_eq "  the compose files are still valid YAML with the same services" "ok" "$(python3 -I - "$PD" "$HERE/.." <<'PY'
@@ -2393,7 +2437,8 @@ for f in ("docker-compose.prod.yml", "docker-compose.frontend.yml", "tests/compo
 print("ok")
 PY
 )"
-changed="$(for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done | grep '^>' || true)"
+changed="$({ for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile; do diff "$HERE/../$f" "$PD/$f"; done
+  for f in .github/workflows/ci.yml .github/workflows/release-images.yml scripts/ci/keycloak-flow.sh scripts/ci/registration-stack.sh; do diff "$HERE/../../../$f" "$PD/_repo/$f"; done; } | grep '^>' || true)"
 expect_eq "  the diff touches only image references" 0 "$(printf '%s\n' "$changed" | grep -v '^$' | grep -cv '@sha256:')"
 before="$(cat "$PD/docker-compose.prod.yml")"
 PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/fake-resolve" "$PIN" --write >/dev/null 2>&1
@@ -2515,6 +2560,189 @@ expect_eq "  and is kept in state/failed, out of the spool" "1 0" "$(find "$WORK
 dr "$DR" --rollback
 expect_eq "deploy-release --rollback without a previous release fails" 1 "$rc"
 expect_has "  and says so" "no previous release recorded" "$out"
+# OPS-03 provenance: gh attestation verify before anything is pulled, opt-in (RELEASE_VERIFY_ATTESTATION).
+mkdir -p "$WORK/attbin"
+cat > "$WORK/attbin/gh" <<'EOF'
+#!/usr/bin/env bash
+# Fake gh: records each call; fails for the image named in GH_FAIL_ON.
+printf '%s\n' "$*" >> "$GH_LOG"
+case "$*" in *"${GH_FAIL_ON:-@@none@@}"*) echo "verification failed" >&2; exit 1 ;; esac
+exit 0
+EOF
+cat > "$WORK/attbin/docker" <<'EOF'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "$GH_LOG"
+exit 0
+EOF
+chmod +x "$WORK/attbin/gh" "$WORK/attbin/docker"
+export GH_LOG="$WORK/gh.log"
+att() { : > "$GH_LOG"; PATH="$WORK/attbin:$PATH" dr "$@"; }
+att "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: off by default, gh is never called" "0 0" "$rc $(wc -l < "$GH_LOG" | tr -d ' ')"
+att env RELEASE_VERIFY_ATTESTATION=yes "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: RELEASE_VERIFY_ATTESTATION=yes is refused" 1 "$rc"
+expect_has "  and says why" "RELEASE_VERIFY_ATTESTATION must be true or false" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: on without RELEASE_ATTESTATION_REPO is refused" 1 "$rc"
+expect_has "  and says what is missing" "needs RELEASE_ATTESTATION_REPO=<owner>/<repo>" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=someone-else/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: a repo of another owner than the image prefix is refused" 1 "$rc"
+expect_has "  and names both owners" "owner 'someone-else' is not the owner of RELEASE_IMAGE_PREFIX 'owner'" "$out"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan RELEASE_ATTESTATION_SOURCE=web "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: an unknown RELEASE_ATTESTATION_SOURCE is refused" 1 "$rc"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: on, every image verified (owner compared in lower case)" 0 "$rc"
+expect_eq "  one gh call per image of this mode (backend, tools, Keycloak)" 3 "$(grep -c '^attestation verify oci://ghcr.io/owner/travelmap-' "$GH_LOG")"
+expect_has "  by digest, signed by release-images.yml of the repo, GitHub-hosted only, read from GHCR" \
+  "attestation verify oci://ghcr.io/owner/travelmap-keycloak@sha256:$(printf '%064d' 3) --repo Owner/tplan --signer-workflow Owner/tplan/.github/workflows/release-images.yml --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --bundle-from-oci" "$(cat "$GH_LOG")"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan RELEASE_ATTESTATION_SOURCE=api "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: source api reads GitHub's attestation API (no --bundle-from-oci)" "0 0" "$rc $(grep -c -- '--bundle-from-oci' "$GH_LOG")"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan GH_FAIL_ON=travelmap-keycloak "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation: an image without a valid attestation is refused" 1 "$rc"
+expect_has "  naming the image" "travelmap-keycloak@sha256:$(printf '%064d' 3): no valid build provenance attestation" "$out"
+manifest "$WORK/rel/spool/release-$HEAD_SHA.env" "$HEAD_SHA"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=Owner/tplan GH_FAIL_ON=travelmap-backend-tools "$DR" --spool
+expect_eq "deploy-release attestation (--spool): a failed verification fails the unit" 1 "$rc"
+expect_eq "  before anything is pulled, backed up or restarted (docker never called)" 0 "$(grep -c '^docker ' "$GH_LOG")"
+expect_eq "  and the manifest goes to state/failed" 1 "$(find "$WORK/rel/state/failed" -name "release-$HEAD_SHA.env" | wc -l | tr -d ' ')"
+printf 'FRONTEND_MODE=selfhost\n' >> "$WORK/.env"
+att env RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=owner/tplan "$DR" --validate "$WORK/rel/ok.env"
+expect_eq "deploy-release attestation (selfhost): the proxy image is verified too" "0 4" "$rc $(grep -c '^attestation verify' "$GH_LOG")"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+expect_has ".env.example documents RELEASE_VERIFY_ATTESTATION (off)" "# RELEASE_VERIFY_ATTESTATION=false" "$(cat "$HERE/../.env.example")"
+
+# --- OPS-01/OPS-03 pull model: the host reads the release pointer from GHCR, no runner (pull-release.sh) -------
+PR="$SCRIPTS/pull-release.sh"
+REAL_GIT="$(command -v git)"
+mkdir -p "$WORK/pullbin" "$WORK/reg"
+cat > "$WORK/pullbin/curl" <<'EOF'
+#!/usr/bin/env bash
+# Fake GHCR: token, manifest (with its digest header) and config blob from $REG_DIR; logs argv.
+printf 'curl %s\n' "$*" >> "$PULL_LOG"
+o="" d="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) o="$2"; shift 2 ;; -D) d="$2"; shift 2 ;;
+    -H|--proto|--max-time|--retry|--max-filesize) shift 2 ;;
+    https://*) url="$1"; shift ;; *) shift ;;
+  esac
+done
+case "$url" in
+  */token\?*) [ -f "$REG_DIR/no-token" ] && exit 22; printf '{"token":"tok-fake-fake"}\n' ;;
+  */manifests/*) cp "$REG_DIR/manifest.json" "$o"; printf 'HTTP/2 200\r\ndocker-content-digest: %s\r\n\r\n' "$(cat "$REG_DIR/digest")" > "$d" ;;
+  */blobs/*) cp "$REG_DIR/config.json" "$o" ;;
+  *) exit 22 ;;
+esac
+EOF
+cat > "$WORK/pullbin/git" <<EOF
+#!/usr/bin/env bash
+# Real git, except fetch (no network in tests).
+case " \$* " in *" fetch "*) printf 'git %s\n' "\$*" >> "\$PULL_LOG"; exit 0 ;; esac
+exec "$REAL_GIT" "\$@"
+EOF
+cat > "$WORK/pullbin/fake-deploy" <<'EOF'
+#!/usr/bin/env bash
+printf 'deploy %s\n' "$*" >> "$PULL_LOG"
+for a in "$@"; do [ -f "$a" ] && cp "$a" "$PULL_LOG.manifest"; done
+exit "${FAKE_DEPLOY_RC:-0}"
+EOF
+cp "$WORK/attbin/gh" "$WORK/pullbin/gh"
+chmod +x "$WORK/pullbin/"*
+export PULL_LOG="$WORK/pull.log" REG_DIR="$WORK/reg"
+# publish <manifest file> [label override KEY=VALUE]: what release-images.yml pushes, as GHCR serves it.
+publish() {
+  python3 -I - "$1" "${2:-}" "$REG_DIR" <<'PY'
+import hashlib, json, sys
+src, override, reg = sys.argv[1], sys.argv[2], sys.argv[3]
+labels = {}
+for line in open(src):
+    k, _, v = line.rstrip("\n").partition("=")
+    if k: labels["tplan.release." + k] = v
+if override:
+    k, _, v = override.partition("=")
+    if v == "@@drop": labels.pop("tplan.release." + k, None)
+    else: labels["tplan.release." + k] = v
+config = json.dumps({"architecture": "amd64", "os": "linux", "config": {"Labels": labels}}).encode()
+cd = "sha256:" + hashlib.sha256(config).hexdigest()
+manifest = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cd, "size": len(config)},
+  "layers": []}).encode()
+open(f"{reg}/config.json", "wb").write(config)
+open(f"{reg}/manifest.json", "wb").write(manifest)
+open(f"{reg}/digest", "w").write("sha256:" + hashlib.sha256(manifest).hexdigest())
+PY
+}
+pull() { : > "$PULL_LOG"; rm -f "$PULL_LOG.manifest"; out="$(env PATH="$WORK/pullbin:$PATH" RELEASE_MAIN_REF="${RMR:-HEAD}" RELEASE_STATE_DIR="$WORK/pull-state" RELEASE_PULL_DEPLOY_CMD="${PDC:-$WORK/pullbin/fake-deploy}" "$@" 2>&1)"; rc=$?; }
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+manifest "$WORK/rel/pull.env" "$HEAD_SHA"
+publish "$WORK/rel/pull.env"
+pull "$PR"
+expect_eq "pull-release: off by default (exit 0, the registry is never read)" "0 0" "$rc $(grep -c '^curl' "$PULL_LOG")"
+expect_has "  and says so" "Pull releases are off" "$out"
+pull env RELEASE_PULL_ENABLED=yes "$PR"
+expect_eq "pull-release: RELEASE_PULL_ENABLED=yes is refused" 1 "$rc"
+pull env RELEASE_PULL_ENABLED=true "$PR"
+expect_eq "pull-release: on without attestation verification is refused" 1 "$rc"
+expect_has "  and says what it needs" "needs RELEASE_VERIFY_ATTESTATION=true" "$out"
+PULL_ON=(env RELEASE_PULL_ENABLED=true RELEASE_VERIFY_ATTESTATION=true RELEASE_ATTESTATION_REPO=owner/tplan)
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a new release pointer is deployed through deploy-release" 0 "$rc"
+expect_eq "  the pointer is ghcr.io/owner/travelmap-release:main, read anonymously" 1 "$(grep -c '^curl .*https://ghcr.io/token?scope=repository:owner/travelmap-release:pull' "$PULL_LOG")"
+expect_has "  the manifest by tag" "https://ghcr.io/v2/owner/travelmap-release/manifests/main" "$(cat "$PULL_LOG")"
+expect_eq "  the pull token never appears on a command line" 0 "$(grep -c 'tok-fake-fake' "$PULL_LOG")"
+expect_has "  main is fetched first, so the commit can be checked" "git -C" "$(grep '^git' "$PULL_LOG")"
+expect_eq "  the manifest handed over is exactly the release's" "$(cat "$WORK/rel/pull.env")" "$(cat "$PULL_LOG.manifest" 2>/dev/null)"
+expect_eq "  the pointer digest is recorded" "$(cat "$REG_DIR/digest")" "$(cat "$WORK/pull-state/pull/last-digest" 2>/dev/null)"
+expect_eq "  and the manifest kept in pull/done" 1 "$(find "$WORK/pull-state/pull/done" -name "release-$HEAD_SHA.env" | wc -l | tr -d ' ')"
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: the same pointer again deploys nothing" "0 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+expect_has "  and says so" "No new release" "$out"
+publish "$WORK/rel/pull.env" "PROXY_IMAGE=ghcr.io/owner/travelmap-proxy@sha256:$(printf '%064d' 5)"
+FAKE_DEPLOY_RC=1 pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a release that deploy-release refuses fails the unit" 1 "$rc"
+expect_eq "  is kept in pull/failed and remembered" "1 $(cat "$REG_DIR/digest")" "$(find "$WORK/pull-state/pull/failed" -name 'release-*.env' | wc -l | tr -d ' ') $(cat "$WORK/pull-state/pull/failed-digest" 2>/dev/null)"
+expect_eq "  the last good release stays recorded" 0 "$(grep -c "$(cat "$REG_DIR/digest")" "$WORK/pull-state/pull/last-digest")"
+pull "${PULL_ON[@]}" "$PR"
+expect_eq "pull-release: a release that failed is not retried every tick" "0 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+expect_has "  and says how to retry" "rm $WORK/pull-state/pull/failed-digest" "$out"
+pull_bad() { # <label> <expected message>
+  pull "${PULL_ON[@]}" "$PR"
+  expect_eq "pull-release refuses $1" "1 0" "$rc $(grep -c '^deploy' "$PULL_LOG")"
+  expect_has "  ($1)" "$2" "$out"
+}
+publish "$WORK/rel/pull.env" "RELEASE_COMMIT=$HEAD_SHA"; printf 'sha256:%064d' 1 > "$REG_DIR/digest"
+pull_bad "a manifest that does not match its digest" "does not match its digest"
+publish "$WORK/rel/pull.env"; printf '{"config":{"Labels":{}}}' > "$REG_DIR/config.json"
+pull_bad "a config blob that does not match its digest" "config blob does not match"
+publish "$WORK/rel/pull.env" "KEYCLOAK_IMAGE=@@drop"
+pull_bad "a pointer without one of the release labels" "labels are incomplete or malformed"
+# shellcheck disable=SC2016  # the literal $(...) is the point: labels are data
+publish "$WORK/rel/pull.env" 'PROXY_IMAGE=$(touch /tmp/pwned)'
+pull_bad "a label with shell syntax" "labels are incomplete or malformed"
+publish "$WORK/rel/pull.env"; python3 -I -c 'import hashlib,json,sys; m=json.dumps({"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}).encode(); open(sys.argv[1]+"/manifest.json","wb").write(m); open(sys.argv[1]+"/digest","w").write("sha256:"+hashlib.sha256(m).hexdigest())' "$REG_DIR"
+pull_bad "an image index instead of the pointer image" "is not a release pointer image"
+touch "$REG_DIR/no-token"
+pull_bad "a package it cannot read anonymously" "is the package public?"
+rm -f "$REG_DIR/no-token"
+rm -rf "$WORK/pull-state"
+publish "$WORK/rel/pull.env"
+: > "$GH_LOG"
+PDC="$DR" pull "${PULL_ON[@]}" "$PR" --check
+expect_eq "pull-release --check: the real deploy-release --validate accepts the release, attestations included" "0 3" "$rc $(grep -c '^attestation verify' "$GH_LOG")"
+expect_eq "  and records nothing" 0 "$(find "$WORK/pull-state/pull" -maxdepth 1 -name '*-digest' | wc -l | tr -d ' ')"
+publish "$WORK/rel/pull.env" "BACKEND_IMAGE=ghcr.io/evil/travelmap-backend@sha256:$(printf '%064d' 1)"
+PDC="$DR" pull "${PULL_ON[@]}" "$PR" --check
+expect_eq "pull-release --check: deploy-release still refuses an image of another namespace" 1 "$rc"
+expect_has "  (its own message)" "is not ghcr.io/owner/travelmap-backend@sha256" "$out"
+for f in travelmap-pull-release.service travelmap-pull-release.timer; do
+  expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
+done
+expect_has "the pull service runs pull-release.sh as the deploy user" "ExecStart=@SELFHOST_DIR@/scripts/pull-release.sh" "$(cat "$HERE/../systemd/examples/travelmap-pull-release.service.example")"
+expect_has "the pull timer ticks every 5 minutes" "OnUnitInactiveSec=5min" "$(cat "$HERE/../systemd/examples/travelmap-pull-release.timer.example")"
+expect_eq "no script enables the pull timer" 0 "$(grep -l 'enable.*travelmap-pull-release' "$SCRIPTS"/*.sh 2>/dev/null | wc -l | tr -d ' ')"
+expect_has ".env.example documents RELEASE_PULL_ENABLED (off)" "# RELEASE_PULL_ENABLED=false" "$(cat "$HERE/../.env.example")"
+base_env; printf 'RELEASE_IMAGE_PREFIX=ghcr.io/owner/travelmap-\n' >> "$WORK/.env"
+
 for f in travelmap-release.path travelmap-release.service; do
   expect_has "$f.example is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$HERE/../systemd/examples/$f.example")"
 done

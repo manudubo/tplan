@@ -1,0 +1,8 @@
+# ZAP baseline rule configuration for scripts/verify/local-verify.sh zap (zap-baseline.py -c zap-rules.tsv).
+# Tab-separated: rule id, IGNORE|WARN|FAIL, (name). Only informational rules that say nothing about this app are
+# ignored; every other rule keeps its default (WARN) so it shows in the report. Reasons: docs/verification/README.md.
+10035	IGNORE	(Strict-Transport-Security Header: the local targets are plain http; the kit sets HSTS on https)
+10096	IGNORE	(Timestamp Disclosure: build hashes and version.json)
+10027	IGNORE	(Information Disclosure - Suspicious Comments: minified bundles)
+10109	IGNORE	(Modern Web Application: informational)
+10049	IGNORE	(Storable and Cacheable Content: informational)

@@ -8,6 +8,10 @@ name: Release images
 #   build   GitHub-hosted. Builds the backend (runtime and tools), Keycloak and the self-hosted
 #           frontend proxy images from the tested commit, pushes them to GHCR with BuildKit
 #           provenance (mode=max) and an SBOM attached, and hands over their digests.
+#           Last, it publishes ghcr.io/<owner>/travelmap-release:main, whose labels carry the release
+#           manifest, for a host that pulls on a timer instead (deploy/selfhost/scripts/pull-release.sh,
+#           docs/security/pull-deploy-sin-runner.md): then no runner lives on the host at all and the
+#           deploy job below is skipped (leave RUNNER_DEPLOY unset).
 #   deploy  The only job on the production host (label set RUNNER_DEPLOY). No checkout, no install,
 #           no token, no secret: it writes a release manifest (commit and image@sha256 digests) into
 #           the host's release spool. The host deploys it itself, as the deploy user, through
@@ -15,8 +19,10 @@ name: Release images
 # The runner user never reaches Docker or .env: a bad manifest can only name images of this
 # repository's GHCR namespace at a commit of main that is not older than the one running.
 #
-# Not here yet: GitHub artifact attestations (actions/attest-build-provenance) and cosign. No SHA pin
-# of those actions exists in this repository; adding one is a reviewed change (runbook, step 7).
+# Each image also gets a GitHub artifact attestation (actions/attest-build-provenance, SLSA build
+# provenance signed through Sigstore with this workflow's OIDC identity) pushed next to it in GHCR. The
+# host can check it with `gh attestation verify` before pulling (deploy-release.sh,
+# RELEASE_VERIFY_ATTESTATION=true; runbook step 7). id-token and attestations are granted to `build` only.
 #
 # Guarded by frontend/tests/workflows-release-images.test.ts and workflows-runner-trust.test.ts.
 
@@ -47,6 +53,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Only for actions/attest-build-provenance: the OIDC token Sigstore signs with, and the write to
+      # the repository's attestation store.
+      id-token: write
+      attestations: write
     outputs:
       commit: ${{ steps.push.outputs.commit }}
       backend: ${{ steps.push.outputs.backend }}
@@ -60,8 +70,13 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
-      - name: Builder with attestation support (docker-container driver)
-        run: docker buildx create --name release --driver docker-container --use
+      - name: Builder with attestation support (docker-container driver, BuildKit image pinned)
+        env:
+          # The BuildKit image the builder container runs (buildx's own default tag). Third-party: listed
+          # in deploy/selfhost/image-digests.pending until the owner pins it with
+          # deploy/selfhost/scripts/pin-image-digests.sh --write, which adds @sha256:<digest> here.
+          BUILDKIT_IMAGE: moby/buildkit:buildx-stable-1
+        run: docker buildx create --name release --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --use
 
       - name: Log in to GHCR with the job token (stdin, never on the command line)
         env:
@@ -96,7 +111,7 @@ jobs:
             docker buildx build "${args[@]}" "$@" .
             digest="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "meta-$out.json")"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $name"; exit 1; }
-            echo "$out=$name@$digest" >> "$GITHUB_OUTPUT"
+            { echo "$out=$name@$digest"; echo "${out}_name=$name"; echo "${out}_digest=$digest"; } >> "$GITHUB_OUTPUT"
             echo "$name@$digest"
           }
           build backend backend deploy/selfhost/backend/Dockerfile runtime
@@ -107,6 +122,70 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           # One line, ";"-separated: what the proxy image was built with, for the host to compare.
           echo "frontend_args=$(IFS=';'; echo "${fe_args[*]}")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance (backend)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.backend_name }}
+          subject-digest: ${{ steps.push.outputs.backend_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (backend tools)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.backend_tools_name }}
+          subject-digest: ${{ steps.push.outputs.backend_tools_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (Keycloak)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.keycloak_name }}
+          subject-digest: ${{ steps.push.outputs.keycloak_digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (frontend proxy)
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ steps.push.outputs.proxy_name }}
+          subject-digest: ${{ steps.push.outputs.proxy_digest }}
+          push-to-registry: true
+
+      # Pull model (docs/security/pull-deploy-sin-runner.md): the last step, once every image and its
+      # attestation exist, publishes a tiny public image whose labels carry the release manifest. A host
+      # with deploy/selfhost/scripts/pull-release.sh reads it anonymously on a timer; no runner needed there.
+      - name: Publish the release pointer (ghcr.io/<owner>/travelmap-release:main) for hosts that pull
+        env:
+          COMMIT: ${{ steps.push.outputs.commit }}
+          BACKEND: ${{ steps.push.outputs.backend }}
+          BACKEND_TOOLS: ${{ steps.push.outputs.backend_tools }}
+          KEYCLOAK: ${{ steps.push.outputs.keycloak }}
+          PROXY: ${{ steps.push.outputs.proxy }}
+          FRONTEND_ARGS: ${{ steps.push.outputs.frontend_args }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad commit"; exit 1; }
+          for ref in "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY"; do
+            [[ "$ref" =~ ^ghcr\.io/[a-z0-9._-]+/travelmap-(backend|backend-tools|keycloak|proxy)@sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::refusing image reference '$ref'"; exit 1; }
+          done
+          [[ "$FRONTEND_ARGS" =~ ^[^[:space:]\"\'\`\$]*$ ]] || { echo "::error::bad frontend args"; exit 1; }
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/travelmap-release"
+          dir="$RUNNER_TEMP/release-pointer"; mkdir -p "$dir"
+          printf 'RELEASE_COMMIT=%s\nBACKEND_IMAGE=%s\nBACKEND_TOOLS_IMAGE=%s\nKEYCLOAK_IMAGE=%s\nPROXY_IMAGE=%s\nFRONTEND_BUILD_ARGS=%s\n' \
+            "$COMMIT" "$BACKEND" "$BACKEND_TOOLS" "$KEYCLOAK" "$PROXY" "$FRONTEND_ARGS" > "$dir/release.env"
+          printf 'FROM scratch\nCOPY release.env /release.env\n' > "$dir/Dockerfile"
+          docker buildx build "$dir" --platform linux/amd64 --provenance=false --sbom=false --push \
+            --tag "$name:main" --tag "$name:$COMMIT" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "tplan.release.RELEASE_COMMIT=$COMMIT" \
+            --label "tplan.release.BACKEND_IMAGE=$BACKEND" \
+            --label "tplan.release.BACKEND_TOOLS_IMAGE=$BACKEND_TOOLS" \
+            --label "tplan.release.KEYCLOAK_IMAGE=$KEYCLOAK" \
+            --label "tplan.release.PROXY_IMAGE=$PROXY" \
+            --label "tplan.release.FRONTEND_BUILD_ARGS=$FRONTEND_ARGS"
+          echo "Release pointer $name:main -> $COMMIT"
 
   deploy:
     needs: build

@@ -11,8 +11,11 @@
 #
 # Scanned: docker-compose.prod.yml, docker-compose.frontend.yml, tests/compose.test.yml and the
 # backend, frontend and keycloak Dockerfiles ("image:", "*_IMAGE" defaults and build args, literal
-# "FROM" lines and "# syntax=" frontends). Our own images (":local", or built from a ${...} name) are
-# not third-party and are skipped.
+# "FROM" lines and "# syntax=" frontends), and what CI runs (paths from the repository root): every
+# .github/workflows/*.yml (service "image:", "container:", "docker://" steps, "*_IMAGE:" env such as
+# the BuildKit image of the release builder) and the CI scripts that start containers
+# (scripts/ci/keycloak-flow.sh, registration-stack.sh: "*_IMAGE=" assignments). Our own images
+# (":local", or built from a ${...} name) are not third-party and are skipped.
 #
 # The digest is the one of the multi-arch index (what `docker pull name:tag` resolves), so the same
 # line works on amd64 and arm64. Resolver, first found: PIN_RESOLVE_CMD (a command that takes the
@@ -24,23 +27,38 @@ set -euo pipefail
 ROOT="${PIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 PENDING="$ROOT/image-digests.pending"
 FILES=(docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile)
+# CI files, relative to the repository root. Only files listed here are rewritten by --write: a test
+# fixture that merely mentions an image (scripts/ci/docker-pull-retry.test.sh) must stay as it is.
+REPO_ROOT="${PIN_REPO_ROOT:-$(cd "$ROOT/../.." && pwd)}"
+CI_SCRIPTS=(scripts/ci/keycloak-flow.sh scripts/ci/registration-stack.sh)
+ci_files() {
+  local f
+  for f in "$REPO_ROOT"/.github/workflows/*.yml; do [ -f "$f" ] && printf '%s\n' "${f#"$REPO_ROOT"/}"; done
+  printf '%s\n' "${CI_SCRIPTS[@]}"
+}
+# Every scanned file as "<base dir><TAB><relative path>".
+all_files() {
+  local f
+  for f in "${FILES[@]}"; do printf '%s\t%s\n' "$ROOT" "$f"; done
+  while IFS= read -r f; do printf '%s\t%s\n' "$REPO_ROOT" "$f"; done < <(ci_files)
+}
 
 die() { printf 'pin-image-digests: %s\n' "$*" >&2; exit 1; }
 
 MODE=""
 case "${1:-}" in
   --check|--list|--write|--refresh) MODE="${1#--}" ;;
-  -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) die "usage: $0 --check | --list | --write | --refresh (see --help)" ;;
 esac
 command -v python3 >/dev/null || die "python3 is required"
 
 # file:line<TAB>reference for every third-party image in the scanned files.
 list_refs() {
-  local f
-  for f in "${FILES[@]}"; do
-    [ -f "$ROOT/$f" ] || die "missing $ROOT/$f"
-    python3 -I - "$ROOT" "$f" <<'PY'
+  local base f
+  while IFS=$'\t' read -r base f; do
+    [ -f "$base/$f" ] || die "missing $base/$f"
+    python3 -I - "$base" "$f" <<'PY'
 import re, sys
 root, rel = sys.argv[1], sys.argv[2]
 stages = set()
@@ -61,15 +79,21 @@ for n, line in enumerate(open(f"{root}/{rel}", encoding="utf-8"), 1):
             ref = None
     elif (m := re.match(r'\s*ARG\s+[A-Z0-9_]*IMAGE=(\S+)', s)):
         ref = m.group(1)
-    elif (m := re.match(r'\s*(?:image|[A-Z0-9_]*_IMAGE)\s*:\s*(\S.*?)\s*(?:#.*)?$', s)):
+    elif (m := re.match(r'\s*(?:image|container|[A-Z0-9_]*_IMAGE)\s*:\s*(\S.*?)\s*(?:#.*)?$', s)):
+        ref = value(m.group(1))
+    elif (m := re.match(r'\s*(?:-\s+)?uses\s*:\s*docker://(\S+)', s)):
+        ref = m.group(1)
+    elif (m := re.match(r'\s*(?:export\s+|readonly\s+|local\s+)?[A-Z0-9_]*_IMAGE=(\S+?)\s*(?:#.*)?$', s)):
         ref = value(m.group(1))
     if not ref:
         continue
     if "${" in ref or ref.endswith(":local"):
         continue   # our own image, built here
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/:@-]*', ref):
+        continue   # not an image reference (a mapping, an expression, a quoted sentence)
     print(f"{rel}:{n}\t{ref}")
 PY
-  done
+  done < <(all_files)
 }
 
 pinned() { [[ "$1" =~ @sha256:[0-9a-f]{64}$ ]]; }
@@ -144,10 +168,10 @@ case "$MODE" in
       printf '%s -> %s\n' "$ref" "$base@$digest"
     done <<<"$refs"
     # Every reference resolved: only now touch the files (all or nothing).
-    for f in "${FILES[@]}"; do
+    while IFS=$'\t' read -r base f; do
       for old in "${!NEW[@]}"; do
         [ "$old" != "${NEW[$old]}" ] || continue
-        python3 -I - "$ROOT/$f" "$old" "${NEW[$old]}" <<'PY'
+        python3 -I - "$base/$f" "$old" "${NEW[$old]}" <<'PY'
 import re, sys
 path, old, new = sys.argv[1:4]
 src = open(path, encoding="utf-8").read()
@@ -157,7 +181,7 @@ if out != src:
     open(path, "w", encoding="utf-8").write(out)
 PY
       done
-    done
+    done < <(all_files)
     if [ -f "$PENDING" ]; then
       # Keep the header comments, drop every reference line (they are pinned now).
       grep -E '^[[:space:]]*(#|$)' "$PENDING" > "$PENDING.tmp" || true

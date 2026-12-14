@@ -48,7 +48,8 @@ API_PORT="${API_PORT:-8787}"
 MAIL_SMTP_PORT="${MAIL_SMTP_PORT:-11025}"
 MAIL_HTTP_PORT="${MAIL_HTTP_PORT:-18125}"
 # The Keycloak version CI runs (keycloak-flow.sh pins the image tag): one source of truth.
-KC_VERSION="${KC_VERSION:-$(sed -n 's/^KC_IMAGE=".*keycloak:\(.*\)"$/\1/p' "$REPO/scripts/ci/keycloak-flow.sh")}"
+# The tag only: once the image is pinned (keycloak:26.8.1@sha256:...) the digest is not part of the version.
+KC_VERSION="${KC_VERSION:-$(sed -n 's/^KC_IMAGE=".*keycloak:\([^@"]*\).*"$/\1/p' "$REPO/scripts/ci/keycloak-flow.sh")}"
 [ -n "$KC_VERSION" ] || die "cannot read the Keycloak version from keycloak-flow.sh"
 KC_HOME="$LRS_DIR/keycloak"
 PGDATA="$LRS_DIR/pg/data"

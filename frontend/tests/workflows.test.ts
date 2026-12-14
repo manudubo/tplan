@@ -466,7 +466,8 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.
     expect(steps[pw]!.env?.['CI_KEYCLOAK']).toBe('1');
-    expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.8.1"');
+    // Tag, then optionally the digest pin-image-digests.sh --write adds (OPS-03).
+    expect(script).toMatch(/KC_IMAGE="quay\.io\/keycloak\/keycloak:26\.8\.1(@sha256:[0-9a-f]{64})?"/);
   });
 
   it('restarts the backend after the first spec group, so the e-mail request limits of the later groups start clean', () => {
@@ -648,7 +649,7 @@ assert_loopback_only`;
   });
 
   it('starts a pinned Mailpit on loopback only and removes it with Keycloak', () => {
-    expect(script).toMatch(/MAILPIT_IMAGE="ghcr\.io\/axllent\/mailpit:v\d+\.\d+(\.\d+)?"/);
+    expect(script).toMatch(/MAILPIT_IMAGE="ghcr\.io\/axllent\/mailpit:v\d+\.\d+(\.\d+)?(@sha256:[0-9a-f]{64})?"/);
     expect(script).toContain('MP_SMTP_BIND_ADDR="127.0.0.1:');
     expect(script).toContain('MP_UI_BIND_ADDR="127.0.0.1:');
     expect(script).toContain('docker rm -f "$KC_CONTAINER" "$MAILPIT_CONTAINER"');
@@ -749,6 +750,12 @@ describe('ci: test-scripts job', () => {
     const src = readFileSync(resolve(__dirname, '../../deploy/selfhost/tests/scripts.test.sh'), 'utf8');
     expect(src).toContain('docker-pull-retry.sh');
     expect(src).toContain('docker run --rm --pull never');
+  });
+
+  it('lints and tests the local verification kit (only local targets, dry run by default)', () => {
+    expect(steps.some((s) => /^shellcheck .*scripts\/verify\/\*\.sh/.test(s.run ?? ''))).toBe(true);
+    expect(idx((s) => s.run === 'bash scripts/verify/local-verify.test.sh')).toBeGreaterThan(-1);
+    expect(idx((s) => s.run === 'node --test scripts/verify/*.test.mjs')).toBeGreaterThan(-1);
   });
 });
 

@@ -23,7 +23,13 @@
 #   - the client address is truncated (IPv4 /24, IPv6 /48): enough to see a burst, not a person;
 #   - Referer (a full URL with its query), X-Forwarded-For (the full address) and the Tailscale identity
 #     headers (the owner's login) are dropped, and so is the source port;
-#   - Caddy already replaces the Authorization, Cookie and Set-Cookie header values with REDACTED.
+#   - X-AI-Key (the person's own model provider key, sent on every planner agent run, routes/agent.ts) is
+#     dropped. Field names here are Caddy's canonical header form (Go's CanonicalHeaderKey: X-Ai-Key, not
+#     X-AI-Key) and match case-sensitively: a filter written as X-AI-Key matches nothing and logs the key;
+#   - the Location response header loses its query and fragment: Keycloak's redirect back to the app carries
+#     the OIDC authorization `code` and `state` there (in the fragment with keycloak-js's default mode);
+#   - Caddy already replaces the Authorization, Proxy-Authorization, Cookie and Set-Cookie header values
+#     with REDACTED.
 (access_log) {
 	log {
 		output stdout
@@ -35,6 +41,8 @@
 			request>headers>Tailscale-User-Login delete
 			request>headers>Tailscale-User-Name delete
 			request>headers>Tailscale-User-Profile-Pic delete
+			request>headers>X-Ai-Key delete
+			resp_headers>Location regexp "[?#].*" ""
 			request>remote_ip ip_mask {
 				ipv4 24
 				ipv6 48

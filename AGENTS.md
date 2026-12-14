@@ -77,6 +77,8 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | root | `node_modules/.bin/tsc -p tests` | Typecheck the E2E specs and fixtures (Playwright does not; CI runs it in the `e2e` job) |
 | root | `bash deploy/selfhost/tests/scripts.test.sh` | Tests of the self-hosting scripts |
 | root | `node --test tools/mcp-tplan/server.test.mjs` | Tests of the local MCP server |
+| root | `scripts/verify/local-verify.sh all` | Dry run of the local verification kit (E2E not yet run, ui-review shots, `terraform test`, Schemathesis, ZAP, tampered tokens); `--run` executes against the local stack only (`docs/verification/README.md`) |
+| root | `bash scripts/verify/local-verify.test.sh` | Tests of that kit (and `node --test scripts/verify/*.test.mjs`) |
 
 Definition of done: typecheck and tests of each touched workspace pass, a regression test fails without the fix, the
 commit is small and says why (Conventional Commits, Spanish or English like `git log`), and a UI change went through
@@ -95,7 +97,7 @@ Strict mode, `noUnusedLocals`, `noUnusedParameters`; `tsc` only type-checks (Vit
 
 ## Deployment
 - Self-hosted: `deploy/selfhost/scripts/deploy.sh` on the owner's server. The deployed commit shows in `status.sh` and `/version.json`.
-- CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`). With the repo variable `MAIN_BUILD_ON_GITHUB=true`, `main` also builds on GitHub and the host only deploys images by digest (`docs/security/ops-03-runners-efimeros.md`, off until the owner flips it).
+- CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`). With the repo variable `MAIN_BUILD_ON_GITHUB=true`, `main` also builds on GitHub and the host only deploys images by digest (`docs/security/ops-03-runners-efimeros.md`, off until the owner flips it). The pull model (`deploy/selfhost/scripts/pull-release.sh` on a timer, `docs/security/pull-deploy-sin-runner.md`, off) removes the last runner from the host.
 - Repository agents (PR reviewer, deps updater): `.github/workflows/agent-*.yml`, off until the owner sets their variables (`docs/design/agentes-repo.md`).
 - The default base path is `/tplan/` (`frontend/build/basePath.ts`), the GitHub Pages path of the renamed repo; `VITE_BASE=/` only for the self-hosted frontend.
 - Node 22 or newer (`engines` in `frontend/package.json`).
