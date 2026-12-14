@@ -30,9 +30,10 @@ const STALE = /someone else changed this trip|alguien más cambió este viaje/i;
 interface Person { email: string; context: BrowserContext; page: Page; token: () => Promise<string> }
 
 /** A Keycloak user created by the admin API, signed in through the app's own Sign in in a browser of its own. */
-async function person(browser: Browser, request: APIRequestContext, kcAdmin: { createUser: (u: string, p: string) => Promise<void>; clearRequiredActions: (u: string) => Promise<void> }, prefix: string, opened: BrowserContext[]): Promise<Person> {
+async function person(browser: Browser, request: APIRequestContext, kcAdmin: { createUser: (u: string, p: string, e?: string, v?: boolean) => Promise<void>; clearRequiredActions: (u: string) => Promise<void> }, prefix: string, opened: BrowserContext[]): Promise<Person> {
   const email = uniqueEmail(prefix);
-  await kcAdmin.createUser(email, PASSWORD);
+  // Not verified in Keycloak: the API only sends its code to an address the token does not already vouch for.
+  await kcAdmin.createUser(email, PASSWORD, undefined, false);
   // New users get the passkey-enrolment required action by default; these sign in with the password.
   await kcAdmin.clearRequiredActions(email);
   const context = await newBrowserContext(browser);
@@ -48,8 +49,10 @@ async function person(browser: Browser, request: APIRequestContext, kcAdmin: { c
   // An invitation is only taken for an address the app has verified (users.email_verified_at, set by the e-mail code, not by
   // the Keycloak flag), so the invitee proves its address the way a person does: request the code, read it, confirm it.
   const headers = auth(await token());
+  // The dashboard asks for a code on its own as soon as it sees the unverified token; a second ask inside the cooldown is a 429
+  // and the mail of the first one is the one to read.
   const asked = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers });
-  expect(asked.status(), await asked.text()).toBeLessThan(300);
+  expect([201, 429], await asked.text()).toContain(asked.status());
   const code = await mailedCode(request, email, /confirm|confirmar/i);
   const confirmed = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers, data: { code } });
   expect(confirmed.status(), await confirmed.text()).toBe(200);
