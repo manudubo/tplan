@@ -100,7 +100,12 @@ export interface TripStore {
   violations: Violation[];
 }
 
-const json = (status: number, body: unknown, headers?: Record<string, string>) => ({ status, contentType: 'application/json', body: JSON.stringify(body), ...(headers ? { headers } : {}) });
+// The page and the API are different origins, so a header the client reads (ETag: the reorder answers a list, so its version
+// travels only there) has to be exposed, as the real backend's CORS does (backend/src/middleware/cors.ts exposeHeaders).
+const json = (status: number, body: unknown, headers?: Record<string, string>) => ({
+  status, contentType: 'application/json', body: JSON.stringify(body),
+  ...(headers ? { headers: { 'access-control-expose-headers': 'ETag, Retry-After, X-Request-Id', ...headers } } : {}),
+});
 
 /** What GET /trips/:id says an editor may do (backend access.ts GRANTS). */
 const EDITOR_PERMISSIONS = ['read', 'edit_content'];
