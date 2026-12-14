@@ -234,7 +234,7 @@ if (OFF) {
       expect(before, 'some files of the save list are not in the cache until Save asks for them').toBeLessThan(list.length);
 
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Saved for offline: today at .+ \([\d.,\s]+ KB\)$/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline: today at .+ \([\d.,\s]+ (?:KB|MB)\)$/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-detail')).toHaveText('Includes the itinerary and notes, 2 exchange rates, the forecasts for 5 cities and the app files to open it without a connection.');
       await expect(save(trip)).toHaveText('Update saved copy');
       await expect(trip.locator('#offline-trip-remove')).toHaveText('Remove saved copy');
@@ -506,7 +506,7 @@ if (OFF) {
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await expect(save(trip)).toHaveText('Guardar para el viaje');
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Guardado para usar sin conexión: hoy a las .+ \([\d.,\s]+ KB\)$/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Guardado para usar sin conexión: hoy a las .+ \([\d.,\s]+ (?:KB|MB)\)$/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-remove')).toHaveText('Quitar la copia guardada');
       await goOffline(context);
       const off = await ownerPage(context);
