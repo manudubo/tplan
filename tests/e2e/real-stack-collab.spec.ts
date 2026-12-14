@@ -164,8 +164,15 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(kept.version).toBe(3);
 
       // Reload brings the owner's change to the editor and clears the banner; its next save is taken again.
+      // Reload asks the server for the trip again; say what that answer holds, so a failure shows which side is stale.
+      const refetched = editor.page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/trips/${t.tripId}`);
       await editor.page.locator('#save-reload').click();
-      await expect(editor.page.locator('#activity-list .te-act-name').first()).toHaveValue('Fushimi Inari (owner)');
+      const fresh = await refetched;
+      expect(fresh.status(), 'Reload asks the server for the trip').toBe(200);
+      const freshName = (await fresh.json() as { data: { destinations: Array<{ days: Array<{ activities: Array<{ id: number; name: string }> }> }> } }).data
+        .destinations.flatMap((d) => d.days).flatMap((d) => d.activities).find((a) => a.id === t.actId)?.name;
+      expect(freshName, 'the server\'s answer to Reload').toBe('Fushimi Inari (owner)');
+      await expect(editor.page.locator('#activity-list .te-act-name').first(), 'the editor shows what the server answered').toHaveValue('Fushimi Inari (owner)');
       await expect(editor.page.locator('#te-banners .te-banner')).toHaveCount(0);
       expect(await renameFirstPlace(editor.page, t, 'Fushimi Inari (after reload)')).toBe(200);
       expect((await placeOf(request, await owner.token(), t)).name).toBe('Fushimi Inari (after reload)');
