@@ -148,7 +148,10 @@ test.describe('place bank: round 5', () => {
     await expect(page.locator('#te-snackbar')).toContainText('Spread 3 places');
     await page.locator('#undo-btn').click();
     await expect(page.locator('#place-bank-list .te-bank-name')).toHaveText(['Nanzen-ji', 'Ginkaku-ji', 'Kiyomizu-dera']);
-    await page.waitForTimeout(9_000); // past the undo window
+    await expect(page.locator('#te-snackbar')).toBeHidden();
+    // The undone schedules were never queued; a later change goes out alone (it would close a pending spread first).
+    await page.locator('[data-role="bank-remove"]').first().click();
+    await expect.poll(() => store.writes('DELETE').filter((c) => /\/bank\/61$/.test(c.path)).length, { timeout: 15_000 }).toBe(1);
     expect(store.writes('POST').filter((c) => /\/schedule$/.test(c.path))).toHaveLength(0);
   });
 
