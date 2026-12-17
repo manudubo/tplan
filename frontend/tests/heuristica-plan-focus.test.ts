@@ -23,3 +23,19 @@ describe('editor: the Plan | Map switch (E-01)', () => {
     expect(css).toMatch(/\.te-tab \{[^}]*min-height: 44px;/);
   });
 });
+
+describe('create-trip sheet: the sticky "Create trip" row (N-02)', () => {
+  const css = read('styles/dashboard.css');
+  it('the scrolling body of the sheet reserves the row in scroll-padding-bottom, not only the error message', () => {
+    const m = /\.jp-sheet__body:has\(#create-trip-form\) \{ scroll-padding-bottom: calc\(([^;]*)\); \}/.exec(css);
+    expect(m, 'scroll-padding on the sheet body').not.toBeNull();
+    expect(m![1]).toContain('84px');
+    expect(m![1]).toContain('safe-area-inset-bottom');
+    expect(css).toMatch(/\.create-trip-actions \{\s*position: sticky;\s*bottom: 0;/);
+  });
+  it('the sheet body is the element that scrolls', () => {
+    const sheet = read('styles/sheet.css');
+    const body = sheet.slice(sheet.indexOf('.jp-sheet__body {'), sheet.indexOf('}', sheet.indexOf('.jp-sheet__body {')));
+    expect(body).toContain('overflow-y: auto');
+  });
+});
