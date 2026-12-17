@@ -149,6 +149,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.city.addToDay': 'Agregar un lugar a {label}',
   'editor.act.placeName': 'Nombre del lugar',
   'editor.act.timeOptional': 'Hora (opcional)',
+  'editor.act.timeWord': 'Hora',
   'editor.act.details': 'Detalles',
   'editor.act.moveUp': 'Subir',
   'editor.act.moveDown': 'Bajar',

@@ -132,6 +132,21 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
   font: inherit;
   font-size: 13px;
 }
+/* E-06 / UX-11: the empty time field shows the word "Time" (activityRow.ts), faint, over the browser's "--:--"; it goes with a value,
+   with the focus, and in the typed mode (that field has its own placeholder). */
+.te-act-time-box { position: relative; display: inline-flex; flex: none; min-width: 0; }
+.te-act-time-word { display: none; }
+.te-act-time-box[data-empty]:not(:focus-within):not(:has(.te-time-typed)) .te-act-time-word {
+  position: absolute;
+  inset: 1px;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  background: var(--jp-surface);
+  color: var(--jp-text-secondary);
+  font-size: 13px;
+  pointer-events: none;
+}
 .te-act-sub { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-left: 38px; }
 .te-tags { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; margin-right: auto; }
 .te-tag {
@@ -323,7 +338,8 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
   .te-grip { grid-area: 2 / 1; }
   /* V4-04: a label here, not a control (its action is "Show on the map" in the More menu). */
   .te-num { grid-area: 2 / 2; pointer-events: none; }
-  .te-act-time { grid-area: 2 / 3; width: auto; min-width: 0; }
+  .te-act-time-box { grid-area: 2 / 3; display: flex; }
+  .te-act-time { width: 100%; min-width: 0; }
   .te-details-btn { grid-area: 2 / 4; justify-self: end; min-height: 44px; }
   .te-more-btn { grid-area: 2 / 5; display: inline-flex; justify-self: end; padding: 0 8px; min-height: 44px; }
   /* The chips take a line of their own under the row (they ended as "Opti..." beside Details and More); an empty list draws no line. */

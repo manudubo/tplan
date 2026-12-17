@@ -79,6 +79,13 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const name = withFieldAttrs(h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } }), 'title');
   const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': tr('editor.act.timeOptional') } });
   typedTimeField(time); // WP-07: follows the screen's "Type times" switch
+  // E-06 / UX-11: an empty time field said nothing ("--:--"); the word "Time" sits in it, faint, until it has a value or the focus.
+  // Decorative (the field's own name says it); the box is the field's place in the row (trip-edit-activity.css).
+  const timeWord = h('span', { class: 'te-act-time-word', text: tr('editor.act.timeWord'), attrs: { 'aria-hidden': 'true' } });
+  const timeBox = h('span', { class: 'te-act-time-box', attrs: { 'data-empty': '' } }, time, timeWord);
+  const syncTimeWord = (): void => { timeBox.toggleAttribute('data-empty', time.value === ''); };
+  time.addEventListener('input', syncTimeWord);
+  time.addEventListener('change', syncTimeWord);
   const nameError = h('p', { class: 'field-error', hidden: true, attrs: { role: 'alert', [ROLE]: 'name-error' } });
   const tags = h('span', { class: 'te-tags', attrs: { [ROLE]: 'tags' } });
   const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, tr('editor.act.details'));
@@ -101,7 +108,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const more = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-more-btn', attrs: { [ROLE]: 'more', 'aria-expanded': 'false', 'aria-controls': extra.id } }, icon('more', 16), tr('editor.act.more'));
 
   const li = h('li', { class: 'te-act' },
-    h('div', { class: 'te-act-main' }, grip, num, name, time, more),
+    h('div', { class: 'te-act-main' }, grip, num, name, timeBox, more),
     nameError,
     h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, toggle), extra),
     by,
@@ -370,6 +377,7 @@ function paintFields(li: HTMLElement, act: EActivity, label: string): void {
   name.title = act.name; // the full name when the field shows an ellipsis
   const time = get<HTMLInputElement>('time');
   if (active !== time) time.value = act.time ? act.time.slice(0, 5) : '';
+  time.parentElement?.toggleAttribute('data-empty', time.value === '');
 
   get<HTMLElement>('up').setAttribute('aria-label', tr('editor.act.moveUpLabel', { name: act.name }));
   get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
