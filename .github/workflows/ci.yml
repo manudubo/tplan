@@ -128,6 +128,8 @@ jobs:
       - run: node --test scripts/qa/*.test.mjs
       # Repository agents (audit 2026-12-12, annex 13): PR reviewer schema and comment, deps update guard and opener.
       - run: node --test scripts/agents/*.test.mjs
+      # UX review (docs/practices/ux-review-ci.md): changed paths to views, the closed summary schema, the one comment.
+      - run: node --test scripts/ux-review/*.test.mjs
       # Local verification kit (docs/verification/README.md): only local targets, dry run by default, tampered tokens and
       # the fuzzed OpenAPI copy. Stub tools and a fake server on 127.0.0.1; nothing is scanned here.
       - run: bash scripts/verify/local-verify.test.sh
