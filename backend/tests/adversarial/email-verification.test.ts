@@ -75,6 +75,9 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
   // IDP-03 v2: the caller's own passkeys, read only. It replaces a read of Keycloak's Account REST API that every signed-in
   // account can make, and the profile page shows the list to every account (removing one stays gated).
   'GET /api/users/me/passkeys',
+  // Roadmap 02: the WebAuthn ids of that same list, for the Signal API. Open like the list, so the page's background
+  // read never raises the unverified-address notice (src/routes/passkey-list.test.ts pins it).
+  'GET /api/users/me/passkeys/ids',
 ]);
 /** Not authenticated routes: the gate does not apply. */
 const NOT_AUTHENTICATED = (path: string) =>
