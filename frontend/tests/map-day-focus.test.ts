@@ -160,7 +160,7 @@ describe('all days at once (P-04)', () => {
     expect(body).toMatch(/width: 16px;/);
     expect(body).toMatch(/height: 16px;/);
     expect(body).toMatch(/margin: 6px;/); // (28 - 16) / 2: same centre, so the anchor and the leader lines stay right
-    expect(body).toMatch(/font-size: 0;/);
+    expect(body).toMatch(/color: transparent !important;/); // the fg colour is inline (markerColors.ts)
     expect(body).toMatch(/transform: none;/);
     expect(body).not.toMatch(/transition|animation/); // nothing moves: reduced motion needs no extra rule
   });

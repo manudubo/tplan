@@ -16,14 +16,15 @@
 
 /* P-04: a number only means something inside one day. With several days and none picked (map-all-days, dayFocus.ts),
    and for the dimmed days, a marker is a 16px square in its day's colour, centred in its unchanged 28px icon box (the
-   target), with no number: no row of repeated "1"s, and dense areas stop overlapping. The marker under the finger,
+   target), with no number (transparent text): no row of repeated "1"s, and dense areas stop overlapping. The marker under the finger,
    the list's highlight and the keyboard focus keep the full numbered square (map.css). The number stays in the DOM. */
 .leaflet-container.map-all-days .leaflet-marker-icon:not(.is-highlighted):not(:focus-visible) .numbered-marker,
 .leaflet-marker-icon.is-dimmed:not(.is-highlighted):not(:focus-visible) .numbered-marker {
   width: 16px;
   height: 16px;
   margin: 6px;
-  font-size: 0;
+  /* The number colour is written inline with the fill (markerColors.ts), hence !important. */
+  color: transparent !important;
   transform: none;
 }
 
