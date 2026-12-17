@@ -36,7 +36,7 @@ function offenders(files: string[]): string[] {
 describe('one Spanish word for a passkey (PRD-05)', () => {
   it('the newest login and e-mail themes say "passkey", never "clave de acceso"', () => {
     const theme = newestTheme();
-    expect(theme).toBe('japan-trip-v5'); // update with the next clone
+    expect(theme).toBe('japan-trip-v6'); // update with the next clone
     const files = ['login', 'email'].map((part) => resolve(repo, 'keycloak/themes', theme, part, 'messages/messages_es.properties'));
     expect(offenders(files)).toEqual([]);
     // The realm shows the newest version: the term is what the person reads, not only what is in the repository.
