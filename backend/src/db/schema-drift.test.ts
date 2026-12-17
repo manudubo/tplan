@@ -13,6 +13,7 @@ import pg from 'pg';
 import * as schema from './schema';
 import { journalTags, scratchDbAt } from '../test-utils/migrations';
 import { MIGRATIONS_FOLDER, createDatabase, dropDatabase, uniqueDatabaseName } from '../test-utils/global-setup';
+import { POSTGIS_OPTIONAL_OBJECTS } from './postgis';
 
 const CATALOG = `
 SELECT 'column' AS kind, c.table_name || '.' || c.column_name AS name,
@@ -29,9 +30,15 @@ UNION ALL
 SELECT 'table', tablename, '' FROM pg_tables WHERE schemaname = 'public'
 ORDER BY 1, 2`;
 
+/**
+ * Migration 0042 adds these only on a server with PostGIS (the upgrade-compat workflow's postgis image): schema.ts
+ * cannot declare them, so they are left out of the comparison. Everywhere else they do not exist.
+ */
+const optional = (row: string) => POSTGIS_OPTIONAL_OBJECTS.some((o) => row.startsWith(`${o} `));
+
 async function catalog(pool: pg.Pool): Promise<string[]> {
   const { rows } = await pool.query<{ kind: string; name: string; def: string }>(CATALOG);
-  return rows.map((r) => `${r.kind} ${r.name} ${r.def}`);
+  return rows.map((r) => `${r.kind} ${r.name} ${r.def}`).filter((row) => !optional(row));
 }
 
 describe('schema.ts matches the SQL migrations (DB-01)', () => {

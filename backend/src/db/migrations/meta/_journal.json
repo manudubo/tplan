@@ -281,6 +281,13 @@
       "when": 1792515604000,
       "tag": "0039_place_bank",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1792515607000,
+      "tag": "0042_postgis_places",
+      "breakpoints": true
     }
   ]
 }
