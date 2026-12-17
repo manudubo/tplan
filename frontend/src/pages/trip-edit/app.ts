@@ -10,6 +10,7 @@ import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, 
 import type { CoverApi } from './ui/coverField';
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
+import { inviteLinksApi } from '@/modules/inviteLinks';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
 import { accessNote, enforceReadOnly } from './ui/readOnly';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
@@ -264,6 +265,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       offerTransfer,
       cancelTransfer,
       remove: removeCollaborator,
+      links: inviteLinksApi(),
     },
     go,
     createSearch: (scope) => deps.createSearch(scope),

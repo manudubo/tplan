@@ -35,6 +35,8 @@ export interface CollaboratorsApi {
   offerTransfer(tripId: string, collaboratorId: number): Promise<void>;
   cancelTransfer(tripId: string): Promise<void>;
   remove(tripId: string, collaboratorId: number): Promise<void>;
+  /** The owner's invite links (VITE_FEATURE_INVITE_LINK, docs/design/INVITATIONS.md); absent: the panel has no links part. */
+  links?: import('@/modules/inviteLinks').InviteLinksApi;
 }
 
 /** What the views may ask of the app shell. */

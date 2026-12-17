@@ -54,6 +54,7 @@ import { stashPendingTrip, firstStopBody, stashFailedFirstStop, stopErrorOf, typ
 import { tripCache } from '@/modules/tripCache';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
+import { captureJoinToken, takePendingJoin } from '@/modules/inviteJoinToken';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
@@ -257,6 +258,8 @@ let epoch = 0;
 const stale = (born: number): boolean => gone || born !== epoch;
 let life = new AbortController();
 let unwatchAuth: (() => void) | null = null;
+/** An invite link was opened (`?join=`, docs/design/INVITATIONS.md): join once signed in. */
+let joinPending = false;
 let stopNearViewport: (() => void) | null = null;
 let loadingOpen = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -784,6 +787,7 @@ function showLoginPrompt(): void {
   }
   announceTrips('');
   newTripBtn?.setAttribute('hidden', '');
+  if (joinPending) showJoinNote(loginPrompt);
   if (promptLoginBtn && !promptLoginBtn.dataset['wired']) {
     promptLoginBtn.dataset['wired'] = '1';
     promptLoginBtn.addEventListener('click', () => login(window.location.href));
@@ -794,6 +798,34 @@ function showLoginPrompt(): void {
   } else {
     promptSignupBtn?.setAttribute('hidden', '');
   }
+}
+
+/**
+ * Signed out with an invite link pending: one line over the prompt says why to sign in. Sign in and sign up both come back
+ * to this page in the same tab, where the token waits in sessionStorage (modules/inviteJoinToken.ts).
+ */
+function showJoinNote(prompt: HTMLElement | null): void {
+  if (!prompt || document.getElementById('join-invite-note')) return;
+  const note = document.createElement('p');
+  note.id = 'join-invite-note';
+  note.className = 'login-prompt-invite';
+  prompt.prepend(note);
+  void import('@/modules/inviteJoin').then((m) => { note.textContent = m.signedOutJoinText(); }).catch(() => note.remove());
+}
+
+/** Signed in with an invite link pending: join, then open the trip. Resolves true when the page is being left. */
+async function joinPendingInvite(born: number): Promise<boolean> {
+  if (!joinPending) return false;
+  joinPending = false;
+  document.getElementById('join-invite-note')?.remove();
+  const token = takePendingJoin();
+  if (!token) return false;
+  const m = await import('@/modules/inviteJoin');
+  if (stale(born)) return true;
+  return m.runJoin(token, {
+    say: (text, kind) => showToast(text, kind),
+    open: (tripId) => window.location.assign(tripHref(tripId)),
+  });
 }
 
 /** The session ended mid-use: take the account's content away and leave the page to the session notice. */
@@ -1118,6 +1150,9 @@ async function loadAuthenticated(): Promise<void> {
   // the gate that watchAuth installs (src/auth/authStatusUI.ts).
   // Only for a loaded account: the passkey campaign navigates to Keycloak, and nothing may
   // navigate there after a failed account load (docs/design/SESSION-MANAGEMENT.md, G5).
+  // An invite link opened before (or while) signing in: join now that the address is verified, and open that trip.
+  if (await joinPendingInvite(born)) return;
+  if (stale(born)) return;
   if (info && user) startCampaigns(info.id, user);
   // The account's saved language (Keycloak `locale` claim) applies from the next page load: no flip after sign-in.
   applyLocaleClaim(getTokenParsed()?.['locale']);
@@ -1195,6 +1230,9 @@ function init(): void {
     closeCreateForm();
     void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
   });
+
+  // An invite link (`?join=`): out of the address at once, kept in this tab until the person is signed in.
+  joinPending = captureJoinToken();
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.
   showAuthPending();
