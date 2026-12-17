@@ -47,6 +47,7 @@ export type Intent =
   // The place bank (0039, docs/design/PLACE-BANK.md): ideas are `b#<id>`. A schedule turns the idea into a place of the
   // day; that place is named `n:<idem>` until the server answers, like a place added on this device.
   | { kind: 'bank.create'; ref: RowRef; idem: string; body: Fields }
+  | { kind: 'bank.patch'; ref: RowRef; fields: Fields; version?: number }
   | { kind: 'bank.delete'; ref: RowRef; version?: number }
   | { kind: 'bank.schedule'; ref: RowRef; dayRef: RowRef; idem: string; version?: number };
 
@@ -54,6 +55,7 @@ export type IntentKind = Intent['kind'];
 const KINDS: ReadonlySet<string> = new Set<IntentKind>([
   'trip.patch', 'dest.create', 'dest.patch', 'dest.delete', 'day.create', 'day.patch', 'hotel.upsert', 'hotel.delete',
   'act.create', 'act.patch', 'act.delete', 'act.move', 'day.reorder', 'bank.create', 'bank.delete', 'bank.schedule',
+  'bank.patch',
 ]);
 
 /**
@@ -64,7 +66,7 @@ export function versionRow(i: Intent): string | null {
   switch (i.kind) {
     case 'trip.patch': return 't';
     case 'dest.patch': case 'dest.delete': case 'day.patch': case 'act.patch': case 'act.delete': return i.ref;
-    case 'bank.delete': case 'bank.schedule': return i.ref;
+    case 'bank.delete': case 'bank.schedule': case 'bank.patch': return i.ref;
     case 'hotel.upsert': case 'hotel.delete': return `h@${i.destRef}`;
     case 'day.reorder': return `o@${i.dayRef}`;
     default: return null;

@@ -54,7 +54,7 @@ export type EditorApi = Pick<
   | 'createDay' | 'updateDay' | 'deleteDay'
   | 'upsertHotel' | 'deleteHotel'
   | 'createActivity' | 'updateActivity' | 'deleteActivity' | 'reorderActivities' | 'moveActivityToDay'
-  | 'createBankPlace' | 'deleteBankPlace' | 'scheduleBankPlace'
+  | 'createBankPlace' | 'deleteBankPlace' | 'scheduleBankPlace' | 'updateBankPlace' | 'unscheduleActivity'
 > & TransitApi;
 
 /** What changed, so views re-render only what they must. */
@@ -1067,6 +1067,34 @@ export class EditorStore {
   }
 
   /**
+   * Edit an idea (its name, its notes) without giving it a day. Shown at once; one PATCH is queued with the fields and the
+   * idea's version as If-Match (outbox intent `bank.patch`), and the version the server answers is kept for what follows.
+   * False when the idea is not in the bank or nothing changed. A refusal is shown like any refused save (the store does not
+   * guess the server's value).
+   */
+  patchBankPlace(key: string, fields: { name?: string; notes?: string | null }): boolean {
+    const idea = this.idea(key);
+    if (!idea) return false;
+    const keys = (Object.keys(fields) as Array<keyof typeof fields>).filter((k) => fields[k] !== undefined && fields[k] !== idea[k]);
+    if (keys.length === 0) return false;
+    Object.assign(idea, pick(fields, keys));
+    this.emit('structure');
+    const body = pick(idea, keys);
+    const ref = this.refOf(idea, 'b');
+    this.op({
+      label: tr('editor.op.save', { name: idea.name }),
+      entry: this.entry(ref ? { kind: 'bank.patch', ref, fields: body, version: idea.version } : null),
+      run: async () => {
+        if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
+        const saved = await this.api.updateBankPlace(this.tripId(), this.liveId(idea.id), body as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
+        keepVersion(idea, saved);
+        this.track(this.refOf(idea, 'b'), idea.version);
+      },
+    });
+    return true;
+  }
+
+  /**
    * Take an idea out of the bank. It leaves the list at once and the Undo bar can bring it back; when the window closes the
    * delete is queued (If-Match with the idea's version), or, for an idea whose create never left, the create is taken back.
    */
@@ -1550,6 +1578,20 @@ export class EditorStore {
           onDrop: () => {
             const k = this.trip.bank.indexOf(idea2);
             if (k >= 0) { this.trip.bank.splice(k, 1); this.emit('structure'); }
+          },
+        };
+      }
+      case 'bank.patch': {
+        const idea = this.findIdea(i.ref);
+        if (!idea) return 'gone';
+        Object.assign(idea, i.fields);
+        base(row, i.version, (v) => { idea.version = v; });
+        return {
+          run: async () => {
+            if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
+            const saved = await api.updateBankPlace(this.tripId(), this.liveId(idea.id), i.fields as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
+            keepVersion(idea, saved);
+            this.track(this.refOf(idea, 'b'), idea.version);
           },
         };
       }

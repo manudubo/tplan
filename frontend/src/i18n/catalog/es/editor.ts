@@ -648,4 +648,12 @@ export const es: CatalogOf<typeof en> = {
   'editor.bank.spreadDone': 'Repartidos: {places} en {days}',
   'editor.bank.days': { one: '{n} día', other: '{n} días' },
   'editor.bank.loadFailed': 'No se pudieron mostrar las ideas. Recargá la página para probar de nuevo.',
+  // Place bank, round 5 (docs/design/PLACE-BANK.md): edit, city, back to ideas, drag, undo of "Repartir".
+  'editor.bank.edit': 'Editar',
+  'editor.bank.editLabel': 'Editar {name}',
+  'editor.bank.name': 'Nombre',
+  'editor.bank.notes': 'Notas',
+  'editor.bank.save': 'Guardar',
+  'editor.bank.saved': 'Se guardaron los cambios de {name}',
+  'editor.bank.nameRequired': 'Escribí un nombre.',
 };

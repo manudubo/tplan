@@ -653,4 +653,12 @@ export const en = {
   'editor.bank.spreadDone': 'Spread: {places} over {days}',
   'editor.bank.days': { one: '{n} day', other: '{n} days' },
   'editor.bank.loadFailed': 'The ideas could not be shown. Reload the page to try again.',
+  // Place bank, round 5 (docs/design/PLACE-BANK.md): edit, city, back to ideas, drag, undo of "Spread".
+  'editor.bank.edit': 'Edit',
+  'editor.bank.editLabel': 'Edit {name}',
+  'editor.bank.name': 'Name',
+  'editor.bank.notes': 'Notes',
+  'editor.bank.save': 'Save',
+  'editor.bank.saved': 'Changes to {name} saved',
+  'editor.bank.nameRequired': 'Type a name.',
 } as const satisfies Record<string, CatalogValue>;

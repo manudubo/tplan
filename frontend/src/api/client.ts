@@ -707,10 +707,39 @@ export async function moveActivityToDay(
 /** Save an idea in the trip's bank (owner and editor). `Idempotency-Key` makes a resend after a lost answer safe. */
 export async function createBankPlace(
   tripId: string,
-  data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null },
+  data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null; destination_id?: number | null },
   options: CreateOptions = {},
 ): Promise<ApiBankPlace> {
   return request<ApiBankPlace>(`/trips/${tripId}/bank`, { method: 'POST', body: data, auth: true, idempotencyKey: options.idempotencyKey });
+}
+
+/** Edit an idea (name, notes, city, place); `version` goes as If-Match (required when the trip has two writers). */
+export async function updateBankPlace(
+  tripId: string,
+  bankId: string,
+  data: { name?: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null; destination_id?: number | null },
+  version?: number,
+): Promise<ApiBankPlace> {
+  return request<ApiBankPlace>(`/trips/${tripId}/bank/${bankId}`, { method: 'PATCH', body: data, auth: true, ifMatch: version });
+}
+
+/**
+ * Give a place of a day back to the bank (0043): the place leaves its day and the answer is the new idea of its city.
+ * `version` (the place's) goes as If-Match; the Idempotency-Key replays the first answer if the request is sent again.
+ */
+export async function unscheduleActivity(
+  tripId: string,
+  destId: string,
+  dayId: string,
+  actId: string,
+  options: { version?: number; idempotencyKey?: string } = {},
+): Promise<ApiBankPlace> {
+  return request<ApiBankPlace>(`/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}/to-bank`, {
+    method: 'POST',
+    auth: true,
+    ifMatch: options.version,
+    idempotencyKey: options.idempotencyKey,
+  });
 }
 
 /** Remove an idea; `version` goes as If-Match (required when the trip has two writers). */
