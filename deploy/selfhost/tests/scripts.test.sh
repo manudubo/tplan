@@ -2367,6 +2367,14 @@ pin_fixture() { # copy the scanned files and the pending list into a fresh $PD
   mkdir -p "$PD/_repo/.github/workflows" "$PD/_repo/scripts/ci"
   cp "$HERE"/../../../.github/workflows/*.yml "$PD/_repo/.github/workflows/"
   for f in keycloak-flow.sh registration-stack.sh docker-pull-retry.test.sh; do cp "$HERE/../../../scripts/ci/$f" "$PD/_repo/scripts/ci/"; done
+  # The real files may already be pinned (the owner ran --write). Every case below starts from tags only, as
+  # before that run: strip the digests of the scanned copies and list every reference as pending again.
+  for f in docker-compose.prod.yml docker-compose.frontend.yml tests/compose.test.yml backend/Dockerfile frontend/Dockerfile keycloak/Dockerfile \
+    _repo/.github/workflows/ci.yml _repo/.github/workflows/release-images.yml _repo/scripts/ci/keycloak-flow.sh _repo/scripts/ci/registration-stack.sh; do
+    sed -i -E 's/@sha256:[0-9a-f]{64}//g' "$PD/$f"
+  done
+  { grep '^#' "$PD/image-digests.pending"; PIN_ROOT="$PD" PIN_REPO_ROOT="$PD/_repo" "$PIN" --list | cut -f2 | sort -u; } > "$PD/image-digests.pending.new"
+  mv "$PD/image-digests.pending.new" "$PD/image-digests.pending"
   export PIN_REPO_ROOT="$PD/_repo"
 }
 pin_fixture
@@ -2457,9 +2465,10 @@ cat > "$WORK/bad-resolve" <<'EOF'
 case "$1" in *keycloak*) echo "unauthorized" ;; *) printf 'sha256:%064d\n' 1 ;; esac
 EOF
 chmod +x "$WORK/bad-resolve"
+before="$(cat "$PD/docker-compose.prod.yml")"
 out="$(PIN_ROOT="$PD" PIN_RESOLVE_CMD="$WORK/bad-resolve" "$PIN" --write 2>&1)"; rc=$?
 expect_eq "pin --write: a reference that does not resolve to a digest fails" 1 "$rc"
-expect_eq "  and nothing is written (all or nothing)" "" "$(diff "$HERE/../docker-compose.prod.yml" "$PD/docker-compose.prod.yml")"
+expect_eq "  and nothing is written (all or nothing)" "$before" "$(cat "$PD/docker-compose.prod.yml")"
 
 # --- OPS-01/OPS-03: releases built on GitHub, deployed here by digest (deploy-release.sh) ------------------
 FBA="$SCRIPTS/frontend-build-args.sh"

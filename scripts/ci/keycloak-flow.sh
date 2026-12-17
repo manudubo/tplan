@@ -5,7 +5,7 @@
 #
 # Usage: scripts/ci/keycloak-flow.sh start|apply|policy|stop
 #
-#   start  Generate random secrets, start quay.io/keycloak/keycloak:26.8.1 (start-dev)
+#   start  Generate random secrets, start quay.io/keycloak/keycloak:26.8.1@sha256:3f3c5f8e03c614774b4bd9173b88391fefa4153bfc010d8012d59ad825377332 (start-dev)
 #          plus Mailpit (the realm's SMTP sink, for registration/recovery mail)
 #          and wait until both answer.
 #   apply  terraform init (lock file read-only) + apply terraform/keycloak against it,
@@ -30,12 +30,12 @@ set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-KC_IMAGE="quay.io/keycloak/keycloak:26.8.1"
+KC_IMAGE="quay.io/keycloak/keycloak:26.8.1@sha256:3f3c5f8e03c614774b4bd9173b88391fefa4153bfc010d8012d59ad825377332"
 KC_PORT="${KC_PORT:-8080}"
 KC_MGMT_PORT="${KC_MGMT_PORT:-9000}"
 KC_CONTAINER="${KC_CONTAINER:-kc-flow}"
 MAILPIT_CONTAINER="${KC_CONTAINER}-mailpit"
-MAILPIT_IMAGE="ghcr.io/axllent/mailpit:v1.32"
+MAILPIT_IMAGE="ghcr.io/axllent/mailpit:v1.32@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498"
 MAILPIT_SMTP_PORT="${MAILPIT_SMTP_PORT:-1025}"
 MAILPIT_HTTP_PORT="${MAILPIT_HTTP_PORT:-8025}"
 TF="${TERRAFORM:-terraform}"

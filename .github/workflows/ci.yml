@@ -183,7 +183,7 @@ jobs:
         # Pinned to the minor that matches the runner's pg_dump (16.15). From 16.16 the server stores a per-column
         # `pg_attver` option that pg_dump 16.15 prints, with a different number in every database, so the
         # upgrade-path schema comparison fails. Raise both together (the runner's postgresql-client-16 and this tag).
-        image: postgres:16.15-alpine
+        image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
