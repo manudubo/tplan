@@ -1723,9 +1723,36 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "notified_at": {
+          "name": "notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
+        "pending_email_invitations_notified_owner_idx": {
+          "name": "pending_email_invitations_notified_owner_idx",
+          "columns": [
+            {
+              "expression": "invited_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "notified_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "pending_email_invitations_email_idx": {
           "name": "pending_email_invitations_email_idx",
           "columns": [
@@ -2770,6 +2797,159 @@
         "trip_fx_rates_rate_e8_check": {
           "name": "trip_fx_rates_rate_e8_check",
           "value": "\"trip_fx_rates\".\"rate_e8\" > 0 AND \"trip_fx_rates\".\"rate_e8\" <= 1000000000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.trip_invite_links": {
+      "name": "trip_invite_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "trip_id": {
+          "name": "trip_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_uses": {
+          "name": "max_uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "trip_invite_links_trip_id_idx": {
+          "name": "trip_invite_links_trip_id_idx",
+          "columns": [
+            {
+              "expression": "trip_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trip_invite_links_trip_id_fkey": {
+          "name": "trip_invite_links_trip_id_fkey",
+          "tableFrom": "trip_invite_links",
+          "tableTo": "trips",
+          "columnsFrom": [
+            "trip_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "trip_invite_links_created_by_fkey": {
+          "name": "trip_invite_links_created_by_fkey",
+          "tableFrom": "trip_invite_links",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "trip_invite_links_token_hash_unique": {
+          "name": "trip_invite_links_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "trip_invite_links_token_hash_check": {
+          "name": "trip_invite_links_token_hash_check",
+          "value": "\"trip_invite_links\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "trip_invite_links_role_check": {
+          "name": "trip_invite_links_role_check",
+          "value": "\"trip_invite_links\".\"role\" IN ('viewer', 'editor')"
+        },
+        "trip_invite_links_max_uses_check": {
+          "name": "trip_invite_links_max_uses_check",
+          "value": "\"trip_invite_links\".\"max_uses\" IS NULL OR \"trip_invite_links\".\"max_uses\" BETWEEN 1 AND 50"
+        },
+        "trip_invite_links_uses_check": {
+          "name": "trip_invite_links_uses_check",
+          "value": "\"trip_invite_links\".\"uses\" >= 0 AND (\"trip_invite_links\".\"max_uses\" IS NULL OR \"trip_invite_links\".\"uses\" <= \"trip_invite_links\".\"max_uses\")"
+        },
+        "trip_invite_links_expiry_check": {
+          "name": "trip_invite_links_expiry_check",
+          "value": "\"trip_invite_links\".\"expires_at\" > \"trip_invite_links\".\"created_at\""
         }
       },
       "isRLSEnabled": false

@@ -52,9 +52,11 @@ async function populated(): Promise<{ activity: number }> {
 }
 
 describe('0042 PostGIS for places: the journal', () => {
-  it('is the newest entry, after 0039, with a larger `when` than every earlier entry', () => {
+  it('comes after 0041, and every later entry has a larger `when` than every earlier one', () => {
     const tags = journalTags();
-    expect(tags.at(-1)).toBe('0042_postgis_places');
+    const at = tags.indexOf('0042_postgis_places');
+    expect(at).toBeGreaterThan(tags.indexOf('0041_rls_policies'));
+    expect(tags.indexOf('0041_rls_policies')).toBeGreaterThan(-1);
     const journal = JSON.parse(readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8')) as {
       entries: { tag: string; when: number }[];
     };

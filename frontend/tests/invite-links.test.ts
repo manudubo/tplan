@@ -29,13 +29,13 @@ describe('the switch', () => {
     expect(inviteLinksApi(true)).toBeDefined();
   });
 
-  it('is declared like the others (default off), at the end of each list', () => {
+  it('is declared like the others, on by default, at the end of each list', () => {
     const read = (p: string): string => readFileSync(resolve(__dirname, '../..', p), 'utf8');
     expect(read('frontend/build/optionalEnv.ts')).toContain("'VITE_FEATURE_INVITE_LINK',");
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_INVITE_LINK=/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_INVITE_LINK=${VITE_FEATURE_INVITE_LINK}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_INVITE_LINK: ${FEATURE_INVITE_LINK:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_INVITE_LINK=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_INVITE_LINK: ${FEATURE_INVITE_LINK:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_INVITE_LINK=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_INVITE_LINK');
   });
 });

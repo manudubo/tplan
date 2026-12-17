@@ -70,7 +70,7 @@ function branches(cond: string | undefined): string[][] {
 // --- the checkers -----------------------------------------------------------------------------------------------
 const PR_GATE = [
   "github.event_name == 'pull_request'",
-  "vars.WEB_VITALS_ENABLED == 'true'",
+  "vars.WEB_VITALS_ENABLED != 'false'",
   'github.event.pull_request.head.repo.full_name == github.repository',
   "github.actor != 'dependabot[bot]'",
   '!github.event.pull_request.draft',

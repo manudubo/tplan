@@ -59,8 +59,8 @@ Acción del dueño, fuera del repo:
 
 1. Que este workflow esté en `main`. El job `comment` corre los scripts del commit base, así que el pull request que lo
    agrega no puede comentar (fallaría el job `comment`, sin efectos): funciona desde el pull request siguiente.
-2. GitHub, **Settings > Secrets and variables > Actions > Variables > New repository variable**: `UX_REVIEW_ENABLED` con el
-   valor `true`. Desde el próximo push a un pull request que toque la interfaz, corre.
+2. Prendido por defecto desde 2026-12-17: corre en cada pull request que toque la interfaz. Para apagarlo, **Settings >
+   Secrets and variables > Actions > Variables**: `UX_REVIEW_ENABLED` con el valor `false`.
 3. Opcional, para que haya comparación: generar las líneas base con **Actions > Visual baselines > Run workflow**, modo
    **update**, mirarlas y commitearlas (`docs/practices/visual-baselines.md`). Sin ellas, cada captura sale "sin línea base".
 4. Mirar la primera corrida: que el job `shots` encuentre axe (con `CI_AXE=1` falla si falta), que el artifact tenga 8

@@ -53,12 +53,12 @@ describe('the switch VITE_FEATURE_MOTION_V2', () => {
     for (const on of ['true', '1', 'on', 'yes', ' TRUE ']) expect(isMotionV2Enabled(on)).toBe(true);
   });
 
-  it('is declared like the other build switches (env list, Dockerfile, compose, .env.example, self-hosting note), off by default', () => {
+  it('is declared like the other build switches (env list, Dockerfile, compose, .env.example, self-hosting note), on by default', () => {
     expect(read('frontend/build/optionalEnv.ts')).toContain("'VITE_FEATURE_MOTION_V2'");
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_MOTION_V2=\n/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_MOTION_V2=${VITE_FEATURE_MOTION_V2}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_MOTION_V2: ${FEATURE_MOTION_V2:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_MOTION_V2=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_MOTION_V2: ${FEATURE_MOTION_V2:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_MOTION_V2=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_MOTION_V2');
   });
 });

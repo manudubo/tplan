@@ -64,6 +64,8 @@ export const RLS_EXCLUDED: Readonly<Record<string, string>> = {
   client_errors: 'anonymous browser error reports: no owner column',
   otp_failures: 'sign-in throttling keyed by a subject string, written before the caller has an identity',
   pending_recovery: 'account recovery is unauthenticated and keyed by address (it runs on the system handle anyway)',
+  trip_invite_links:
+    'joining is keyed by an unguessable token for someone who is not a member yet (the join runs on the system handle when RLS is on); the owner paths check the trip owner in the app',
 };
 
 export const RLS_SETTINGS = {

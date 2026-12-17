@@ -44,7 +44,7 @@ const load = (f: string) => parse(raw(f)) as Workflow;
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const wf = load(FILE);
 
-const GATE = "vars.UX_REVIEW_ENABLED == 'true'";
+const GATE = "vars.UX_REVIEW_ENABLED != 'false'";
 const SHA_REF = /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/;
 // The pins of every other workflow: the review adds no new third-party code to the supply chain.
 const KNOWN_PINS = new Set(
@@ -94,7 +94,7 @@ describe('ux-review.yml: GitHub-hosted, off by default, least privilege', () => 
     expect(JSON.stringify(wf)).not.toMatch(/self-hosted|vars\.RUNNER/);
   });
 
-  it('every job requires the enable variable (off until the owner sets UX_REVIEW_ENABLED=true)', () => {
+  it('every job carries the switch (on unless UX_REVIEW_ENABLED=false)', () => {
     expect(ungated(wf)).toEqual([]);
   });
 

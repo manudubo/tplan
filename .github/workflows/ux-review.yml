@@ -4,7 +4,7 @@ name: UX review
 # docs/practices/ux-review-ci.md; guarded by frontend/tests/workflows-ux-review.test.ts and scripts/ux-review/*.test.mjs).
 # Written, not yet run ("escrito, sin correr").
 #
-# OFF until the owner turns it on: every job requires the repository variable UX_REVIEW_ENABLED == 'true'.
+# ON by default since 2026-12-17: every job runs unless the repository variable UX_REVIEW_ENABLED is set to 'false'.
 #
 #   shots    builds the pull request's frontend against the mocked API and IdP of the e2e fixtures (no Keycloak, no backend),
 #            works out the touched views from the changed paths (scripts/ux-review/view-map.json, all views when unsure),
@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   shots:
-    if: vars.UX_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
+    if: vars.UX_REVIEW_ENABLED != 'false' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -120,7 +120,7 @@ jobs:
 
   comment:
     needs: shots
-    if: vars.UX_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
+    if: vars.UX_REVIEW_ENABLED != 'false' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

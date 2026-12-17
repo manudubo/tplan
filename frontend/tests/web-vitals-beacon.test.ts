@@ -211,12 +211,12 @@ describe('the build wiring', () => {
     expect(statics).toBe('');
   });
 
-  it('the self-hosted deploy passes both switches, off by default', () => {
+  it('the self-hosted deploy passes both switches, on by default', () => {
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_WEB_VITALS_BEACON=/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_WEB_VITALS_BEACON=${VITE_WEB_VITALS_BEACON}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_WEB_VITALS_BEACON: ${WEB_VITALS_BEACON:-false}');
-    expect(read('deploy/selfhost/docker-compose.prod.yml')).toContain('WEB_VITALS_BEACON_ENABLED: ${WEB_VITALS_BEACON_ENABLED:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^WEB_VITALS_BEACON=false$/m);
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^# WEB_VITALS_BEACON_ENABLED=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_WEB_VITALS_BEACON: ${WEB_VITALS_BEACON:-true}');
+    expect(read('deploy/selfhost/docker-compose.prod.yml')).toContain('WEB_VITALS_BEACON_ENABLED: ${WEB_VITALS_BEACON_ENABLED:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^WEB_VITALS_BEACON=true$/m);
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^# WEB_VITALS_BEACON_ENABLED=true$/m);
   });
 });

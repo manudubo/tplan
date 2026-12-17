@@ -95,7 +95,8 @@ describe('N-02: in the "New trip" sheet the sticky action row never hides the fo
   it('the sheet body holding the form reserves the row height, like the form error already did', () => {
     const css = src('src/styles/dashboard.css');
     expect(css).toContain('#create-trip-error { scroll-margin-bottom: 84px; }');
-    expect(css).toContain('.jp-sheet__body:has(#create-trip-form) { scroll-padding-bottom: 84px; }');
+    // The row plus the home indicator on phones that have one (round 5 added the safe area).
+    expect(css).toMatch(/\.jp-sheet__body:has\(#create-trip-form\) \{ scroll-padding-bottom: (84px|calc\(84px \+ env\(safe-area-inset-bottom, 0px\)\)); \}/);
     expect(css).toMatch(/\.create-trip-actions \{\s*position: sticky;\s*bottom: 0;/);
   });
 });

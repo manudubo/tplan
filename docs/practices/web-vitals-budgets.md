@@ -46,7 +46,7 @@ forks, Dependabot ni drafts. Todas las instalaciones con `--ignore-scripts`; no 
 ningún lockfile, así que los observadores están escritos a mano con `PerformanceObserver`).
 
 - **`budgets`**: en un pull request que toca `frontend/`, los fixtures, el spec o los scripts, si la variable
-  `WEB_VITALS_ENABLED` vale `true`; o a mano (**Actions > Web Vitals > Run workflow**, modo `presupuestos`).
+  `WEB_VITALS_ENABLED` no vale `false` (prendido por defecto); o a mano (**Actions > Web Vitals > Run workflow**, modo `presupuestos`).
   1. Compila el frontend con el entorno de los e2e y la página del styleguide.
   2. Corre `tests/e2e/web-vitals.spec.ts` con un solo worker. El spec mide y nunca juzga: escribe un registro crudo por
      carga en `records/<vista>-<n>.json`. Un test falla solo si su página no abre.
@@ -167,8 +167,8 @@ con un borrado periódico de lo que tenga más de 30 días. No está creada; el 
 Acción del dueño, fuera del repo:
 
 1. Que el workflow esté en `main` (para correrlo a mano alcanza con eso).
-2. **Settings > Secrets and variables > Actions > Variables > New repository variable**: `WEB_VITALS_ENABLED` con el valor
-   `true`. Desde el próximo push a un pull request que toque el frontend, corre.
+2. Prendido por defecto desde 2026-12-17: corre en cada pull request que toque el frontend. Para apagarlo, **Settings >
+   Secrets and variables > Actions > Variables**: `WEB_VITALS_ENABLED` con el valor `false`.
 3. Mirar las tres primeras corridas: que cada vista tenga tres registros, que los números sean estables entre corridas
    (dispersión del LCP menor al margen) y calibrar los topes con `--sugerir` en un commit que diga por qué.
 

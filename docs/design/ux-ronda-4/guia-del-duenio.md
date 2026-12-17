@@ -1,22 +1,14 @@
-# Ronda 4: qué hace el dueño, paso a paso
+# Rondas 4 y 5: qué hace el dueño, paso a paso
 
-Fecha: 2026-12-17. Son las acciones en vivo que quedaron de la [ficha 10](../roadmap/10-ux-ui-profundizacion.md).
+Fecha: 2026-12-17. Son las acciones en vivo que quedaron del [roadmap](../roadmap/README.md) y de la
+[ficha 10](../roadmap/10-ux-ui-profundizacion.md). Llevar los cambios a `main` ya no es un paso tuyo: lo hago yo.
 Seguí el orden: cada paso necesita el anterior.
 
-## 1. Llevar la rama a main (GitHub, 2 minutos)
-
-1. Abrí la comparación: https://github.com/manudubo/tplan/compare/main...claude/clever-hypatia-ntv99h
-2. Tocá **Create pull request** y después **Create pull request** otra vez.
-3. Esperá a que el CI quede en verde y tocá **Squash and merge**.
-
-La rama ya tiene a main adentro (merge de a78b64f5), así que no hay conflictos. Lo que entra a main es la ronda 4 y los
-documentos de la auditoría.
-
-## 2. Desplegar en el Legion (Termius, 10 a 15 minutos)
+## 1. Desplegar en el Legion (Termius, 10 a 15 minutos)
 
 Conectate al Legion como `manu` y pegá esto, un bloque por vez.
 
-**2.1. Dejar la copia en main y sin cambios sueltos.**
+**1.1. Dejar la copia en main y sin cambios sueltos.**
 
 ```bash
 cd ~/travelmap
@@ -42,66 +34,87 @@ git status --short
 
 El último `git status --short` no tiene que mostrar nada.
 
-**2.2. Encender los flags que recomiendo.**
-
-| Flag | Recomendación | Por qué |
-|---|---|---|
-| `FEATURE_MOTION_V2` | encender | Bajo riesgo: si el navegador no tiene View Transitions o la persona pidió menos movimiento, no cambia nada. |
-| `FEATURE_PLACE_BANK` | encender | Es lo que más baja los toques de planificar. La migración 0039 se aplica igual con el flag apagado. Lo pruebo con las cuentas de prueba apenas despliegues. |
-| `FEATURE_COVER_THEME` | dejar apagado | Primero lo pruebo con portadas reales en una cuenta de prueba. Fotos con personas o con mucho rojo o verde pueden dar un color que confunda. |
+**1.2. Sacar del `.env` los apagados viejos.** Las funciones nuevas vienen prendidas por defecto. Si tu `.env` tiene
+alguna de estas líneas en `false` u `off` (por ejemplo, copiada de un `.env.example` viejo), le gana al valor por
+defecto. Este comando las muestra (ningún secreto) y las borra:
 
 ```bash
 cd ~/travelmap/deploy/selfhost
-for k in FEATURE_MOTION_V2 FEATURE_PLACE_BANK; do
-  if grep -q "^$k=" .env; then sed -i "s/^$k=.*/$k=true/" .env; else echo "$k=true" >> .env; fi
-done
-grep -E '^FEATURE_(MOTION_V2|PLACE_BANK|COVER_THEME)=' .env
+K='FEATURE_INDOC_HANDOFF|FEATURE_MOTION_V2|FEATURE_COVER_THEME|FEATURE_PLACE_BANK|FEATURE_INVITE_LINK|FEATURE_DPOP|FEATURE_MAP_CANVAS|PASSKEY_SIGNAL|WEB_VITALS_BEACON|WEB_VITALS_BEACON_ENABLED|API_STATUS_V2|INVITE_EMAIL_ENABLED|PLACES_NEARBY_ENABLED|DPOP_MODE'
+grep -nE "^($K)=(false|off)$" .env
+sed -i -E "/^($K)=(false|off)$/d" .env
 ```
 
-El último comando muestra solo esas líneas (ningún secreto). Tiene que decir `FEATURE_MOTION_V2=true` y
-`FEATURE_PLACE_BANK=true`.
-
-**2.3. Actualizar.**
+**1.3. Actualizar.**
 
 ```bash
 cd ~/travelmap/deploy/selfhost
 ./scripts/update.sh
 ```
 
-Hace backup, `git pull`, reconstruye, migra la base (0039) y corre el smoke test. Termina bien si no dice
-`UPDATE FINISHED BUT THE LIVE SITE FAILED`. Si en "Keycloak configuration changes" aparece un plan con cambios, no
-lo apliques: mandame la salida (la ronda 4 no toca Keycloak).
+Hace backup, `git pull`, reconstruye, migra la base (0039 a 0043) y corre el smoke test. Termina bien si no dice
+`UPDATE FINISHED BUT THE LIVE SITE FAILED`. La primera vez recrea el contenedor de Postgres una sola vez (cambió su
+entorno, no sus datos). Si en "Keycloak configuration changes" aparece un plan con cambios, no lo apliques todavía: es
+el paso 3.
 
-**2.4. Comprobar.** Abrí https://legion-server.tailad4a36.ts.net/version.json: el commit tiene que ser el del merge
-del paso 1.
+**1.4. Comprobar.** Abrí https://legion-server.tailad4a36.ts.net/version.json: el commit tiene que ser el último de
+`main`.
 
-**Volver atrás un flag:** cambiá `true` por `false` en el comando de 2.2 y corré
-`cd ~/travelmap/deploy/selfhost && ./scripts/update.sh --no-pull`.
+**Apagar una función:** poné la línea en `false` en `deploy/selfhost/.env` (por ejemplo `FEATURE_COVER_THEME=false`) y
+corré `cd ~/travelmap/deploy/selfhost && ./scripts/update.sh --no-pull`.
 
-## 3. Cuentas de prueba (5 minutos)
+### Qué queda prendido con este despliegue
 
-Abrir una cuenta en un sitio es un paso que siempre hace la persona, aunque me des el OK, así que estas dos las creás
-vos. Desde el teléfono o la compu, en https://legion-server.tailad4a36.ts.net, **Crear cuenta**:
+| Función | Variable | Doc |
+|---|---|---|
+| Movimiento v2 | `FEATURE_MOTION_V2` | [MOTION-SYSTEM.md](../MOTION-SYSTEM.md) |
+| Color del viaje según la portada | `FEATURE_COVER_THEME` | [COVER-THEME.md](../COVER-THEME.md) |
+| Banco de ideas, con arrastre, deshacer y ciudad por idea | `FEATURE_PLACE_BANK` | [PLACE-BANK.md](../PLACE-BANK.md) |
+| Mapa como lienzo | `FEATURE_MAP_CANVAS` | [MAP-CANVAS.md](../MAP-CANVAS.md) |
+| Enlace de invitación | `FEATURE_INVITE_LINK` | [INVITATIONS.md](../INVITATIONS.md) |
+| Mail a quien se invita | `INVITE_EMAIL_ENABLED` | [INVITATIONS.md](../INVITATIONS.md) |
+| Editor en el mismo documento | `FEATURE_INDOC_HANDOFF` | [FEWER-DOCUMENTS-SESSION-CHECKS.md](../FEWER-DOCUMENTS-SESSION-CHECKS.md) |
+| Status nuevos de la API (empieza el plazo de 30 días de la fase C) | `API_STATUS_V2` | [ficha 08](../roadmap/08-openapi-fases.md) |
+| Lugares cerca del hotel (haversine hasta que haya PostGIS) | `PLACES_NEARBY_ENABLED` | [ficha 07](../roadmap/07-postgis-lugares.md) |
+| Web Vitals de campo, 10 % de las visitas, sin datos personales | `WEB_VITALS_BEACON`, `WEB_VITALS_BEACON_ENABLED` | [web-vitals-budgets.md](../../practices/web-vitals-budgets.md) |
+| DPoP en modo registro (nunca rechaza) | `FEATURE_DPOP`, `DPOP_MODE=log` | [dpop-log-only.md](../../security/dpop-log-only.md) |
+| Signal API de passkeys | `PASSKEY_SIGNAL` | [ficha 02](../roadmap/02-passkeys-signal-api.md) |
+| Revisión de UX y presupuestos de Web Vitals en CI | `UX_REVIEW_ENABLED`, `WEB_VITALS_ENABLED` (variables del repo; prendidas salvo que valgan `false`) | [ux-review-ci.md](../../practices/ux-review-ci.md), [web-vitals-budgets.md](../../practices/web-vitals-budgets.md) |
+
+El mail a quien se invita usa la misma configuración de correo que los códigos de inicio de sesión
+(`EMAIL_PROVIDER`, `SMTP_*`, `MAIL_FROM`), no Keycloak: no hace falta nada nuevo.
+
+## 2. Cuentas de prueba (5 minutos)
+
+Abrir una cuenta en un sitio es un paso que siempre hace la persona, así que estas dos las creás vos. Desde el
+teléfono o la compu, en https://legion-server.tailad4a36.ts.net, **Crear cuenta**:
 
 - `manudubovis+tplan1@gmail.com`
 - `manudubovis+tplan2@gmail.com`
 
-Verificá cada una con el mail que llega a tu Gmail. Usá una contraseña que recuerdes: cuando inicie sesión, la app te
-muestra un formulario para que la escribas vos, yo no la veo. Si el sitio ofrece entrar con un código por mail, uso
-ese y no hace falta la contraseña.
+Verificá cada una con el mail que llega a tu Gmail. Cuando inicie sesión, la app te muestra un formulario para que
+escribas la contraseña vos; yo no la veo.
 
-## 4. Revisión de UX en CI (1 minuto, opcional pero recomendado)
+## 3. Lo que necesita un cambio en vivo (cuando quieras, cada uno con su runbook)
 
-Qué es: en cada pull request, GitHub saca capturas de las pantallas que el PR toca (en 4 anchos, claro y oscuro),
-revisa accesibilidad y deja un solo comentario con lo que encontró. Corre en máquinas de GitHub, no en el Legion, y en
-un repo público no cuesta nada. No bloquea el merge.
+Estas funciones están terminadas y probadas en el repo, pero quedan apagadas porque prenderlas sin el cambio en vivo
+rompería producción (por ejemplo, el borrado de cuenta pediría un nivel de inicio de sesión que Keycloak todavía no
+sabe dar). Cada runbook tiene los comandos exactos, con `--dry-run` primero.
 
-Para encenderla, después del paso 1: en GitHub, **tplan > Settings > Secrets and variables > Actions > pestaña
-Variables > New repository variable**, nombre `UX_REVIEW_ENABLED`, valor `true`, **Add variable**.
+| Qué | Cambio en vivo | Runbook |
+|---|---|---|
+| Tema de inicio de sesión v6 (menos campos al registrarse, orden de foco, mail que pasa al registro) | reconstruir la imagen de Keycloak y `terraform apply` | [keycloak-theme-flow-versioning.md](../../practices/keycloak-theme-flow-versioning.md) |
+| Step-up por nivel antes de borrar la cuenta o una passkey (ficha 03) | flujo `browser-passkey-v2` y `acr.loa.map` en Keycloak, después `STEPUP_REQUIRE_ACR` y `STEPUP_ACR` | [stepup-acr-runbook.md](../../security/stepup-acr-runbook.md) |
+| Lista completa de passkeys desde el backend (ficha 02) | `PASSKEYS_FROM_BACKEND=true` con el cliente de administración de Keycloak | [ficha 02](../roadmap/02-passkeys-signal-api.md) |
+| Token propio del agente (ficha 05) | cliente `tplan-agent-runtime` en Keycloak y su secreto | [agent-token-exchange-runbook.md](../../security/agent-token-exchange-runbook.md) |
+| MCP remoto con OAuth 2.1 (ficha 09) | clientes de Keycloak, servicio en compose y ruta en Caddy | [mcp-remoto-runbook.md](../../security/mcp-remoto-runbook.md) |
+| RLS en todas las tablas (ficha 06) | roles `travelmap_app` y `travelmap_jobs` en Postgres, después `DB_RLS_CONTEXT` y `rls.sh` tabla por tabla | [rls-runbook.md](../../security/rls-runbook.md) |
+| Postgres 18 con PostGIS (fichas 01 y 07) | volcado y restauración a un volumen nuevo | [upgrade-postgres-18-postgis.md](../../security/upgrade-postgres-18-postgis.md) |
+| Node 24 (ficha 01) | `NODE_IMAGE` en `.env` cuando el workflow "Upgrade compatibility" esté verde | [ficha 01](../roadmap/01-upgrade-hono-node-postgres.md) |
 
-## 5. Medición en el teléfono (20 minutos)
+## 4. Medición en el teléfono (20 minutos)
 
-Hacelo después de los pasos 2 y 3, con `manudubovis+tplan1`.
+Hacelo después de los pasos 1 y 2, con `manudubovis+tplan1`.
 
 1. Iniciá sesión en el teléfono y creá un viaje cualquiera (así el panel no aparece vacío).
 2. Empezá a grabar la pantalla (iPhone: Centro de control; Android: grabador de pantalla).

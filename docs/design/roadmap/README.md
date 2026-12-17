@@ -1,28 +1,31 @@
 # Roadmap: fichas
 
-Ronda 3 (2026-12-13). Una ficha corta por tema, con hipótesis, primer experimento, métrica, riesgo y lo
-implementado. Donde ya había ficha en [../innovacion/](../innovacion/README.md) o un diseño en `docs/design/`, se
-enlaza y no se repite. Todo lo implementado está detrás de un flag apagado por defecto.
+Ronda 3 (2026-12-13): una ficha corta por tema, con hipótesis, primer experimento, métrica, riesgo y lo implementado.
+Ronda 5 (2026-12-17): cada ficha está implementada completa, con tests y runbook. Desde el 2026-12-17 todo lo que no
+depende de un cambio en vivo queda **prendido por defecto**; lo que sí depende queda apagado hasta que se aplique su
+runbook, porque prenderlo antes rompería producción. Pasos del dueño:
+[../ux-ronda-4/guia-del-duenio.md](../ux-ronda-4/guia-del-duenio.md).
 
-| # | Tema | Ficha | Estado | Flag |
-|---|---|---|---|---|
-| 1 | Upgrade de hono, Node y Postgres | [01-upgrade-hono-node-postgres.md](01-upgrade-hono-node-postgres.md) | solo ficha | - |
-| 2 | Passkeys con la Signal API | [02-passkeys-signal-api.md](02-passkeys-signal-api.md) | prueba local | `VITE_PASSKEY_SIGNAL` |
-| 3 | Step-up con ACR para borrar la cuenta | [03-step-up-acr-borrado.md](03-step-up-acr-borrado.md) | prueba local | `STEPUP_REQUIRE_ACR`, `VITE_STEPUP_ACR` |
-| 4 | DPoP | [04-dpop.md](04-dpop.md) | solo ficha | - |
-| 5 | Token Exchange para el agente | [05-token-exchange-agente.md](05-token-exchange-agente.md) | solo ficha | - |
-| 6 | RLS por tabla | [06-rls-por-tabla.md](06-rls-por-tabla.md) | prueba local (una tabla, previa) | - |
-| 7 | PostGIS para lugares | [07-postgis-lugares.md](07-postgis-lugares.md) | solo ficha | - |
-| 8 | OpenAPI: fase C y cuerpos de éxito | [08-openapi-fases.md](08-openapi-fases.md) | inventario con test | - |
-| 9 | MCP con OAuth 2.1 | [09-mcp-oauth21.md](09-mcp-oauth21.md) | solo ficha | - |
-| 10 | UX/UI: producción 2026-12-17 y cómo profundizar | [10-ux-ui-profundizacion.md](10-ux-ui-profundizacion.md) | observaciones, programa y ronda 4 ejecutada | - |
+| # | Tema | Ficha | Estado | Prendido por defecto | Apagado hasta el cambio en vivo |
+|---|---|---|---|---|---|
+| 1 | Upgrade de hono, Node y Postgres | [01-upgrade-hono-node-postgres.md](01-upgrade-hono-node-postgres.md) | implementada: CI en Node 24 y Postgres 18, compose listo, runbook | - | `NODE_IMAGE`, `POSTGRES_IMAGE` (runbook); hono 5 fuera del lockfile |
+| 2 | Passkeys con la Signal API | [02-passkeys-signal-api.md](02-passkeys-signal-api.md) | implementada | `PASSKEY_SIGNAL` | `PASSKEYS_FROM_BACKEND` (lista completa) |
+| 3 | Step-up con ACR para borrar la cuenta | [03-step-up-acr-borrado.md](03-step-up-acr-borrado.md) | implementada, decisión 1 tomada | - | `STEPUP_REQUIRE_ACR`, `STEPUP_ACR` (flujo v2 en Keycloak) |
+| 4 | DPoP | [04-dpop.md](04-dpop.md) | implementada en modo registro | `FEATURE_DPOP`, `DPOP_MODE=log` | modo que exige (después de una semana de registro) |
+| 5 | Token Exchange para el agente | [05-token-exchange-agente.md](05-token-exchange-agente.md) | implementada | - | `AGENT_TOKEN_EXCHANGE` (cliente en Keycloak) |
+| 6 | RLS por tabla | [06-rls-por-tabla.md](06-rls-por-tabla.md) | implementada en 23 tablas | - | `DB_RLS_CONTEXT` (roles en Postgres) |
+| 7 | PostGIS para lugares | [07-postgis-lugares.md](07-postgis-lugares.md) | implementada, con haversine sin PostGIS | `PLACES_NEARBY_ENABLED` | imagen con PostGIS (ficha 1) |
+| 8 | OpenAPI: fase C y cuerpos de éxito | [08-openapi-fases.md](08-openapi-fases.md) | cuerpos de éxito hechos; fase C lista, plazo decidido | `API_STATUS_V2` | fase C, 30 días después |
+| 9 | MCP con OAuth 2.1 | [09-mcp-oauth21.md](09-mcp-oauth21.md) | implementada (MCP 2026-07-28) | - | `TPLAN_MCP_HTTP_ENABLED` (Keycloak, compose, Caddy) |
+| 10 | UX/UI: producción 2026-12-17 y cómo profundizar | [10-ux-ui-profundizacion.md](10-ux-ui-profundizacion.md) | rondas 4 y 5 ejecutadas | todas las de UX, CI incluido | tema de login v6 (imagen de Keycloak) |
 
-## Decisiones del dueño
-- Postgres destino y cuándo (ficha 1), junto con PostGIS (ficha 7): un solo cambio de imagen.
-- Plazo de `API_STATUS_V2` prendido antes de la fase C (ficha 8).
-- Política para cuentas sólo con contraseña antes de prender el step-up (ficha 3, decisión 1 del diseño).
-- Cuenta de prueba en producción, mapa vectorial, encender los flags de la ronda 4, aviso al invitado y revisión de UX en CI (ficha 10).
+## Decisiones tomadas (2026-12-17)
+- Postgres destino: 18 con PostGIS, en un solo cambio de imagen (fichas 1 y 7).
+- Plazo de `API_STATUS_V2` antes de la fase C: 30 días corridos prendido en producción (ficha 8).
+- Cuentas sólo con contraseña: borran con una contraseña reciente (LoA 1); con passkey piden LoA 2 (ficha 3).
+- Mapa vectorial: no por ahora, el lienzo va sobre el mapa actual ([MAP-CANVAS.md](../MAP-CANVAS.md)).
+- Aviso al invitado: mail y enlace de invitación ([INVITATIONS.md](../INVITATIONS.md)).
+- Funciones prendidas por defecto, pedido del dueño del 2026-12-17.
 
 ## Acciones manuales del dueño
-- Rol de la app sin DDL (`docs/security/db-app-role.md`), requisito de la ficha 6.
-- Realm: `acr.loa.map` y el flujo con LoA como clon `-vN`, en laboratorio primero (ficha 3).
+Ver la sección 3 de [la guía](../ux-ronda-4/guia-del-duenio.md): cada una con su runbook.

@@ -557,7 +557,7 @@ export const AgentAccepted = z.object({
 // ---------------------------------------------------------------------------
 
 export const AccountDeleted = z.object({ state: z.enum(['deleted', 'deleting']) });
-export const PasskeyRemoved = z.object({ remaining: z.number().int().min(0) });
+export const PasskeyRemoved = z.object({ remaining: z.number().int().min(0), credentialId: z.string().optional() });
 export const EmailVerified = z.object({ email_verified: z.literal(true) });
 export const CodeSentTo = z.object({ sent_to: z.string().describe('The address the code went to, partly hidden.') });
 /** A recovery that re-enrols a passkey (IDP-01): the password typed was not used, a Keycloak mail was sent instead. */
@@ -586,7 +586,10 @@ export const InviteLink = z.object({
   expires_at: Timestamp,
 });
 export const InviteLinkCreated = InviteLink.extend({ token: z.string() });
-export const InviteLinkJoined = z.object({ trip_id: Id, role: z.enum(['viewer', 'editor']), joined: z.boolean() });
+export const InviteLinkJoined = z.object({ trip_id: Id, role: z.enum(['owner', 'viewer', 'editor']), joined: z.boolean() });
+
+/** POST collaborators (202): the invitation was recorded; `notice` says whether an e-mail goes out (0040). */
+export const InviteAnswer = z.object({ success: z.literal(true), message: z.string(), data: z.object({ notice: z.enum(['email', 'none']) }) });
 /** GET /api/geocode/reverse: the name of a point, or null where there is no address. */
 export const ReverseGeocode = z.object({ name: z.string(), display_name: z.string() }).nullable();
 /** GET /api/nearby/... (roadmap 07): the places of the trip near a stop's hotel, nearest first. */

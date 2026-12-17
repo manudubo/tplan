@@ -15,6 +15,8 @@ import { withTripWriteLock } from '../db/queries/trip-write-lock';
 import { limitMaximum } from '../db/queries/collaborators';
 import { POLICIES, checkRateLimit, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted } from '../auth/collab-notice';
+import { rlsContextEnabled, systemDbFor } from '../db/rls';
+import type { Db } from '../db';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 import { parseId } from '../validation/ids';
 import { CreateInviteLinkSchema, JoinInviteLinkSchema } from '../validation/schemas';
@@ -132,10 +134,22 @@ const GONE_MESSAGE = {
  * `reason`; a trip that has no room left 409 `collaborator_limit` (`limit: 'trip_members'`). Rate limited per IP and per
  * user (routes/trips.ts mounts this with both policies).
  */
+function joinDb(c: Ctx): Db {
+  const requestDb = c.get('db');
+  if (!rlsContextEnabled(c.env)) return requestDb;
+  try {
+    return systemDbFor(c);
+  } catch {
+    return requestDb;
+  }
+}
+
 export const joinInviteLinkValidator = zValidator('json', JoinInviteLinkSchema);
 export async function joinInviteLinkHandler(c: Ctx): Promise<Response> {
   const { token } = (c.req as unknown as { valid: (t: 'json') => { token: string } }).valid('json');
-  const db = c.get('db');
+  // The token is the authorization and the caller is not a member yet, so with the RLS switch on (db/rls.ts) the join
+  // (the use count and the new membership row) runs on the system handle; trip_invite_links is excluded on purpose.
+  const db = joinDb(c);
   const out = await joinWithInviteLink(db, token, c.get('dbUserId'));
   c.header('Cache-Control', 'no-store');
   switch (out.kind) {

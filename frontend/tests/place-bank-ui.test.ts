@@ -179,13 +179,13 @@ describe('with VITE_FEATURE_PLACE_BANK on', () => {
   });
 });
 
-describe('the switch is declared like the others (default off)', () => {
+describe('the switch is declared like the others (default on)', () => {
   const read = (p: string): string => readFileSync(resolve(__dirname, '../..', p), 'utf8');
   it('in the self-host build and its docs', () => {
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_PLACE_BANK=/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_PLACE_BANK=${VITE_FEATURE_PLACE_BANK}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_PLACE_BANK=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_PLACE_BANK=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_PLACE_BANK');
   });
 });

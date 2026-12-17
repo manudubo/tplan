@@ -30,7 +30,8 @@ Ronda 5 (rama `ux5/rls`).
   `transits`, `hotels`, `days`, `activities`, `activity_authors`, `bank_places`, `trip_budgets`, `trip_expenses`,
   `trip_fx_rates`, `idempotency_keys`, `credential_leases`, `email_otp_codes`, `agent_runs`, `agent_proposals`.
   Fuera, a propósito (`RLS_EXCLUDED` en `backend/src/db/rls.ts`): `app_events`, `client_errors`, `otp_failures`,
-  `pending_recovery` (sin dueño o anteriores a la identidad).
+  `pending_recovery` (sin dueño o anteriores a la identidad) y `trip_invite_links` (unirse va por un token de 256 bits de
+  alguien que todavía no es miembro; con RLS prendido la unión corre con el rol de sistema, y el dueño se chequea en la app).
 - **Backend** (`backend/src/db/rls.ts`, `middleware/db.ts`): con `DB_RLS_CONTEXT=true` cada request toma una conexión
   propia del pool al primer query y fija los ajustes (sesión, no `SET LOCAL`: una transacción por request abortaría
   la request entera ante un error y chocaría con `idle_in_transaction_session_timeout` en las rutas largas). Al

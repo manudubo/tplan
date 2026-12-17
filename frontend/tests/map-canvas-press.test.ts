@@ -178,13 +178,13 @@ describe('the switch VITE_FEATURE_MAP_CANVAS', () => {
     expect(isMapCanvasEnabled(flag)).toBe(on);
   });
 
-  it('is declared like the others, appended at the end of each list, default off', () => {
+  it('is declared like the others, appended at the end of each list, on by default', () => {
     const read = (p: string): string => readFileSync(resolve(__dirname, '../..', p), 'utf8');
     expect(read('frontend/build/optionalEnv.ts')).toMatch(/'VITE_FEATURE_MAP_CANVAS',\n\] as const;/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_MAP_CANVAS=/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_MAP_CANVAS=${VITE_FEATURE_MAP_CANVAS}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_MAP_CANVAS: ${FEATURE_MAP_CANVAS:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_MAP_CANVAS=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_MAP_CANVAS: ${FEATURE_MAP_CANVAS:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_MAP_CANVAS=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_MAP_CANVAS');
   });
 });

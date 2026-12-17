@@ -65,13 +65,13 @@ describe('VITE_FEATURE_COVER_THEME', () => {
     expect(applyCover).toHaveBeenCalledWith(el, photo(), undefined);
   });
 
-  it('is wired like the other switches: optionalEnv, Dockerfile, compose (default false), .env.example, the self-hosting doc', () => {
+  it('is wired like the other switches: optionalEnv, Dockerfile, compose (default true), .env.example, the self-hosting doc', () => {
     const read = (p: string): string => readFileSync(resolve(__dirname, '../..', p), 'utf8');
     expect(read('frontend/build/optionalEnv.ts')).toContain("'VITE_FEATURE_COVER_THEME'");
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_COVER_THEME=/);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_COVER_THEME=${VITE_FEATURE_COVER_THEME}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_COVER_THEME=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_COVER_THEME=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_COVER_THEME');
     expect(read('docs/design/COVER-THEME.md')).toMatch(/## Garantías de contraste[\s\S]*## Qué medir[\s\S]*## Riesgos[\s\S]*## Pendiente/);
     expect(read('docs/design/DESIGN-TOKENS.md')).toContain('docs/design/COVER-THEME.md');

@@ -5,7 +5,7 @@ name: Web Vitals
 # scripts/web-vitals/web-vitals.test.mjs). Written, not yet run ("escrito, sin correr"). The bundle budget stays where it was
 # (security.yml, frontend/tests/bundle-budget.test.ts); this adds what the bytes do on a phone.
 #
-#   budgets     on a pull request that touches the frontend (only with the repository variable WEB_VITALS_ENABLED == 'true'),
+#   budgets     on a pull request that touches the frontend (on by default; the repository variable WEB_VITALS_ENABLED = 'false' turns it off),
 #               or by hand (Run workflow, modo = presupuestos). Builds the frontend with the e2e env, loads each view of
 #               tests/e2e/web-vitals.spec.ts on an emulated phone (390 px, CPU 4x, slow 4G through CDP) three times with the
 #               e2e mocks, and compares the medians with scripts/web-vitals/budgets.json. It FAILS only when a metric exceeds
@@ -50,7 +50,7 @@ concurrency:
 
 jobs:
   budgets:
-    if: (github.event_name == 'workflow_dispatch' && inputs.modo == 'presupuestos' && github.actor != 'dependabot[bot]') || (github.event_name == 'pull_request' && vars.WEB_VITALS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft)
+    if: (github.event_name == 'workflow_dispatch' && inputs.modo == 'presupuestos' && github.actor != 'dependabot[bot]') || (github.event_name == 'pull_request' && vars.WEB_VITALS_ENABLED != 'false' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

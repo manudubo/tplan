@@ -150,13 +150,35 @@ Pendiente, sin cambios respecto de lo de arriba: capturas de ui-review con los f
 Playwright en este entorno), las cinco tareas medidas en un teléfono real, Web Vitals en producción y la prueba con
 usuarios.
 
-## Decisiones del dueño
+## Ronda 5 (2026-12-17): lo que se ejecutó
 
-- Cuenta de prueba en producción para los pasos 1 y 2 (crearla es tuyo). La medición de compartir pide dos.
-- Hasta dónde llegar con el mapa vectorial (unos 445 kB).
-- Encender `FEATURE_MOTION_V2`, `FEATURE_COVER_THEME` y `FEATURE_PLACE_BANK`, después de ver capturas y medir.
-- Si TPlan avisa a quien se invita a un viaje, por mail o con un enlace de invitación.
-- Activar la revisión de UX en CI con la variable `UX_REVIEW_ENABLED`.
+Pedido del dueño: desarrollar todo el roadmap, llevarlo a `main` y dejar las funciones prendidas. Doce líneas en
+paralelo (fichas 1 a 9 aparte, en sus fichas), integradas en `claude/clever-hypatia-ntv99h` y llevadas a `main`.
 
-Acciones manuales: desplegar backend y frontend (la ruta pública de noticias y los arreglos de idioma solo se ven
-después) y correr [tareas-nucleo.md](../ux-ronda-4/tareas-nucleo.md) en un teléfono real.
+| Línea | Qué quedó | Estado |
+|---|---|---|
+| Aviso al invitado | Mail único en el idioma de quien invita, con límites por dueño, destinatario y viaje, sin revelar si la dirección tiene cuenta. Enlace de invitación con rol, vence a los 14 días, revocable, token guardado como SHA-256 (migración 0040). Nota: [INVITATIONS.md](../INVITATIONS.md). | prendido (`INVITE_EMAIL_ENABLED`, `FEATURE_INVITE_LINK`) |
+| Heurística, editor y planificador | 17 hallazgos arreglados con test: E-01, E-02, N-01 (3.3.7), N-02, C-02, E-04, FP-16, UX-17, UX-23, UX-21, E-08, UX-11, UX-16, UX-22, N-03, N-04, V-02 y V-05. | hecho |
+| Heurística, resto de las vistas | 15 hallazgos: K-01 a K-05 en el tema de login v6, C-02 a C-04, L-01, D-04, B-01, B-02, R-01, N-02 y FP-08. | hecho; el tema v6 necesita reconstruir Keycloak |
+| Mapa como lienzo | Chips de día sobre el mapa, "agregar acá" con toque largo, clic derecho o tecla de menú (nombre por `GET /api/geocode/reverse`), resultados e ideas dibujados en el mapa, con alternativas por lista. Nota: [MAP-CANVAS.md](../MAP-CANVAS.md). | prendido (`FEATURE_MAP_CANVAS`) |
+| Banco de ideas, parte 2 | Arrastrar a un día, deshacer "Repartir", editar una idea, volver un lugar a ideas en una transacción, ciudad por idea (migración 0043). | prendido (`FEATURE_PLACE_BANK`) |
+| Web Vitals | Presupuestos de laboratorio por vista en CI, medición con y sin `VITE_VT_EXPECT_MAP`, baliza de campo al 10 % sin datos personales. Nota: [web-vitals-budgets.md](../../practices/web-vitals-budgets.md). | prendido; el workflow está escrito, sin correr |
+
+Decisiones que tomé en esta ronda, además de las de cada nota: no adoptar el mapa vectorial por ahora; dejar prendido
+por defecto todo lo que no depende de un cambio en vivo, incluidos los de la ronda 4 y la revisión de UX en CI; dejar
+apagado lo que rompería producción sin ese cambio (step-up, RLS, token del agente, MCP remoto).
+
+Pendiente: capturas con las funciones prendidas (no hay navegador de Playwright en este entorno), las E2E nuevas
+(escritas, sin correr), las cinco tareas medidas en un teléfono real y la validación en producción con las cuentas de
+prueba.
+
+## Decisiones del dueño (respondidas el 2026-12-17)
+
+- Cuentas de prueba: `manudubovis+{n}@gmail.com`, las crea el dueño ([guía](../ux-ronda-4/guia-del-duenio.md), paso 2).
+- Mapa vectorial: a mi criterio; no por ahora.
+- Flags de la ronda 4: prendidos por defecto.
+- Aviso al invitado: mail y enlace de invitación.
+- Revisión de UX en CI: prendida por defecto.
+
+Acciones manuales: desplegar y correr [tareas-nucleo.md](../ux-ronda-4/tareas-nucleo.md) en un teléfono real, según
+la [guía del dueño](../ux-ronda-4/guia-del-duenio.md).

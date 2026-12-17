@@ -42,12 +42,13 @@ describe('the build switch VITE_FEATURE_DPOP', () => {
     for (const v of ['true', '1', 'on', ' YES ']) expect(isDpopEnabled(v)).toBe(true);
   });
 
-  it('is declared like the other switches, at the end of each list, and off by default in the deploy', () => {
-    expect(OPTIONAL_ENV[OPTIONAL_ENV.length - 1]).toBe('VITE_FEATURE_DPOP');
+  it('is declared like the other switches, at the end of each list, and on by default in the deploy', () => {
+    // Round 5 appended more switches after it (VITE_FEATURE_MAP_CANVAS is now the last one).
+    expect(OPTIONAL_ENV).toContain('VITE_FEATURE_DPOP');
     expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/^ARG VITE_FEATURE_DPOP=$/m);
     expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_DPOP=${VITE_FEATURE_DPOP}');
-    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_DPOP: ${FEATURE_DPOP:-false}');
-    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_DPOP=false$/m);
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_DPOP: ${FEATURE_DPOP:-true}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_DPOP=true$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_DPOP');
   });
 });

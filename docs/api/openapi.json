@@ -3538,6 +3538,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict: account_deleting, collaborator_limit, concurrent_update, conflict, email_conflict.",
             "content": {
@@ -7042,7 +7052,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
+                  "$ref": "#/components/schemas/InviteAnswer"
                 }
               }
             }
@@ -14482,6 +14492,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Too large: payload_too_large.",
             "content": {
@@ -17297,6 +17317,38 @@
           "owners"
         ]
       },
+      "InviteAnswer": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "notice": {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "notice"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "data"
+        ]
+      },
       "InviteLink": {
         "type": "object",
         "properties": {
@@ -17401,6 +17453,7 @@
           "role": {
             "type": "string",
             "enum": [
+              "owner",
               "viewer",
               "editor"
             ]
@@ -17671,6 +17724,9 @@
           "remaining": {
             "type": "integer",
             "minimum": 0
+          },
+          "credentialId": {
+            "type": "string"
           }
         },
         "required": [

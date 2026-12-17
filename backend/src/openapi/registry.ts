@@ -528,7 +528,7 @@ export const ROUTES: readonly RouteDoc[] = [
   {
     method: 'post',
     path: '/api/trips/{tripId}/collaborators',
-    response: R.MessageResponse,
+    response: R.InviteAnswer,
     summary: 'Invite someone by address.',
     tag: SHARING,
     body: InviteCollaboratorSchema,
@@ -603,7 +603,7 @@ export const ROUTES: readonly RouteDoc[] = [
     summary: 'Join a trip with an invite link token.',
     tag: SHARING,
     body: JoinInviteLinkSchema,
-    problems: { 409: ['collaborator_limit'], 410: ['invite_link_gone'] },
+    problems: { 404: ['not_found'], 409: ['collaborator_limit'], 410: ['invite_link_gone'] },
   },
 
   // Budget
@@ -817,5 +817,6 @@ export const ROUTES: readonly RouteDoc[] = [
     auth: 'none',
     body: WebVitalsSchema,
     ok: [{ status: 204, kind: 'empty', description: 'Logged (no table).' }],
+    problems: { 404: ['not_found'] },
   },
 ];

@@ -200,13 +200,14 @@ describe('self-hosted build wiring', () => {
   const root = resolve(__dirname, '../..');
   const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
   const lines = (p: string) => read(p).split('\n').map((l) => l.trim());
-  it.each([['VITE_PASSKEY_SIGNAL', 'PASSKEY_SIGNAL'], ['VITE_STEPUP_ACR', 'STEPUP_ACR']])('%s from %s', (vite, env) => {
+  // PASSKEY_SIGNAL is on by default since 2026-12-17; STEPUP_ACR stays off until the live Keycloak flow exists.
+  it.each([['VITE_PASSKEY_SIGNAL', 'PASSKEY_SIGNAL', 'true'], ['VITE_STEPUP_ACR', 'STEPUP_ACR', 'false']])('%s from %s', (vite, env, on) => {
     const docker = lines('deploy/selfhost/frontend/Dockerfile');
     expect(docker).toContain(`ARG ${vite}=`);
     // Passed on to `npm run build` in the multi-line ENV of the build stage.
     expect(docker.map((l) => l.replace(/\s*\\$/, ''))).toContain(`${vite}=` + '${' + `${vite}}`);
-    expect(lines('deploy/selfhost/docker-compose.frontend.yml')).toContain(`${vite}: ` + '${' + `${env}:-false}`);
-    expect(lines('deploy/selfhost/.env.example')).toContain(`${env}=false`);
+    expect(lines('deploy/selfhost/docker-compose.frontend.yml')).toContain(`${vite}: ` + '${' + `${env}:-${on}}`);
+    expect(lines('deploy/selfhost/.env.example')).toContain(`${env}=${on}`);
     expect(read('docs/SELF-HOSTING.md')).toContain(env);
   });
 });
