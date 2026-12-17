@@ -55,6 +55,13 @@ printf 'GZ-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.gz"
 printf 'RIFFxxxxWEBPVP8 ' > "$DIST/landing-photo-640.webp"
 printf 'xxxxftypavifxxxx' > "$DIST/landing-photo-640.avif"
 printf 'SECRET=1\n' > "$DIST/.env"
+# The earlier builds' hashed files that deploy.sh keeps (frontend_previous volume, /srv/frontend-previous in the image's
+# terms; the render below maps it to "$DIST-previous"). One file only the old build had, one both have with other bytes.
+mkdir -p "$DIST-previous/assets"
+python3 -I -c 'print(".old{color:blue}" * 400)' > "$DIST-previous/assets/todayFlag-Old11Aa.css"
+printf 'OLD-BR' > "$DIST-previous/assets/todayFlag-Old11Aa.css.br"
+printf 'STALE-COPY' > "$DIST-previous/assets/index-Ef56Gh78.css"
+printf 'SECRET=1\n' > "$DIST-previous/assets/.env"
 
 # --- fake upstreams
 for n in backend keycloak; do
@@ -163,6 +170,22 @@ expect_eq "  not compressed when not asked" "" "$(hv content-encoding)"
 get /assets/index-Ef56Gh78.css -H 'Accept-Encoding: zstd, gzip'
 expect_has "hashed css: text/css" "text/css" "$(hv content-type)"
 expect_eq "  immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+# a page opened before the deploy asks for its own build's hashed files: served from the kept copy
+get /assets/todayFlag-Old11Aa.css
+expect_eq "an earlier build's css: 200 from the kept copy" 200 "$S"
+expect_has "  text/css (not the plain-text 404 that left the page unstyled)" "text/css" "$(hv content-type)"
+expect_eq "  one year, immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+expect_eq "  nosniff" "nosniff" "$(hv x-content-type-options)"
+expect_eq "  HSTS" "max-age=31536000; includeSubDomains" "$(hv strict-transport-security)"
+expect_has "  header CSP forbids framing" "frame-ancestors 'none'" "$(hv content-security-policy)"
+get /assets/todayFlag-Old11Aa.css -H 'Accept-Encoding: br'
+expect_eq "  its br sidecar when accepted" "OLD-BR" "$B"
+get /assets/index-Ef56Gh78.css
+expect_not "the current build wins over the kept copy" "STALE-COPY" "$B"
+get /assets/.env
+expect_eq "a dotfile in the kept copy is not public" 404 "$S"
+get /assets/nowhere-Xx00.css
+expect_eq "a hashed file no build has: 404" 404 "$S"
 # pre-compressed sidecars (precompressed br zstd gzip): the one the browser accepts, as is
 get /assets/pre-Zz99Yy88.js -H 'Accept-Encoding: br, gzip'
 expect_eq "precompressed js: 200" 200 "$S"

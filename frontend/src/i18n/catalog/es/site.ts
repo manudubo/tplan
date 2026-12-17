@@ -36,6 +36,8 @@ export const es: CatalogOf<typeof en> = {
   'city.centerHotel': 'Centrar el mapa en el hotel',
   'city.goHotel': 'Ir al hotel',
   'city.legend': 'Leyenda de actividades',
+  // The way back from a demo city page to the whole sample trip (the landing's #demo section).
+  'city.backToTrip': 'Todo el viaje',
   'city.activities': 'Actividades',
   'city.tokyo.meta': 'Itinerario de Tokyo - del 22 de febrero al 1 de marzo de 2026',
   'city.nagoya.meta': 'Itinerario de Nagoya - del 2 al 3 de marzo de 2026',

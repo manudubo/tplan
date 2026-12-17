@@ -281,3 +281,40 @@ Notas:
 | (c) | 2 toques con arrastre, 4 sin arrastre | sin medir | No encontrar el asa ni "Más"; el selector flotante tapa el destino |
 | (d) | 5 o 6 toques, 1 texto | sin medir | El ícono sin texto (E-04); el select de rol; avisar a mano |
 | (e) | 2 toques, 0 textos | sin medir | La espera de la comprobación de sesión; viaje fuera de los últimos 3 |
+
+## Medición en producción, 17 de diciembre de 2026
+
+Medido por Claude en producción (`legion-server`, commit `536f77d8`), con la cuenta de prueba
+`manudubovis+tplan1@gmail.com`, en un navegador remoto de 500 px de ancho. Viaje "Kioto, diciembre de 2026".
+No es una persona real usando el teléfono: cuenta toques y textos del camino más corto, no tiempos ni vacilaciones.
+
+| Tarea | Toques | Textos | Cómo | Contra lo estimado |
+|---|---|---|---|---|
+| (a) | 4 | 1 | Abrir la hoja, elegir Kioto, "5 días", Crear viaje | Igual (4 o 5) |
+| (b) | ≈20 | 15 | Un texto y un toque por lugar, más los toques de pestaña de día | Igual; (a)+(b) ≈24 toques contra 37 antes |
+| (c) | 4 | 0 | Pestaña del día, Más, Subir, Subir | Igual al camino sin arrastre |
+| (d) | 3 | 1 | Compartir, Rol = Editor, Invitar | Mejor (5 o 6 estimado) |
+| (e) | sin medir | | El navegador remoto no tiene modo sin conexión | Pendiente en un teléfono |
+
+### Lo que encontró y qué se hizo
+
+1. **Enter no elegía la primera sugerencia** en (b): se apretaba Enter y no pasaba nada. Ahora Enter agrega la fila de
+   arriba si las sugerencias corresponden a lo escrito; si no, busca de nuevo. Una fila resaltada con las flechas gana.
+   Prueba: `frontend/tests/place-box-enter.test.ts`.
+2. **Filas iguales sin saber qué eran** (la estación y el santuario "Fushimi Inari"). El proxy de búsqueda ahora pasa
+   la categoría de OpenStreetMap y la caja muestra "Estación", "Templo o santuario", "Museo", etc. antes de la dirección.
+   Pruebas: `frontend/tests/place-kind.test.ts`, `backend/tests/adversarial/geocode.test.ts`.
+3. **El mail de invitación llegaba en inglés** aunque la interfaz estaba en español: solo el alta mandaba
+   `Content-Language`. Ahora todo pedido a la API lo manda.
+4. **Pantalla del viaje sin estilos después de un deploy** (reportado por Manu en `trip.html?tripId=15`): el service
+   worker servía una página vieja que pedía un CSS con hash que la imagen nueva ya no tiene, y el 404 venía como
+   `text/plain`. Ahora `deploy.sh` copia los assets servidos a un volumen `frontend_previous` (se borran a los 30 días) y
+   Caddy los sirve cuando el archivo no está en la versión nueva. Prueba en `deploy/selfhost/tests/frontend-static.test.sh`:
+   escrito, sin correr (no hay `caddy` en este entorno).
+5. **Las páginas de ciudad de la demo no tenían cómo volver** a la demo completa. Ahora tienen "Todo el viaje" en el
+   encabezado. Las otras vistas ya tenían cómo volver: `trip.html` ("Mis viajes"), el editor ("Mis viajes" y "Volver a
+   la ruta"), perfil y panel (navegación de abajo).
+6. **Keycloak en inglés desde el segundo paso** del alta: las cuentas de prueba quedaron con idioma `en` (el navegador
+   de Manu está en inglés). No es un cambio del repo.
+7. **Reordenar no tiene "Mover al principio"**: llevar el tercero al primero son dos "Subir". Queda anotado; con
+   arrastre es un solo gesto.

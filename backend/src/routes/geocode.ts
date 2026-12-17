@@ -24,7 +24,8 @@ import { problem } from '../http/problem';
  *  - a process-wide 1 req/s gate to the upstream; callers wait for a slot up
  *    to MAX_QUEUE_WAIT_MS, then get 429 geocoder_busy;
  *  - normalised query cache (24 h, bounded LRU) — repeated lookups cost nothing;
- *  - the upstream answer is reduced to {lat, lon, display_name};
+ *  - the upstream answer is reduced to {lat, lon, display_name} plus the OSM `category` and `type` when both are plain
+ *    tags (a-z and _ only), so the list can say what each row is ("station" next to the shrine of the same name);
  *  - optional scope, forwarded to Nominatim: `countrycodes=jp,es` (ISO alpha-2, restricts the
  *    results to those countries) and `viewbox=minLng,minLat,maxLng,maxLat` with `bounded=1`
  *    (restricts them to the box; without `bounded` the box only ranks). Both are part of the cache
@@ -58,7 +59,14 @@ export interface GeocodeResult {
   lat: string;
   lon: string;
   display_name: string;
+  /** OSM main tag key ("railway", "amenity", "tourism"), when it is a plain tag. */
+  category?: string;
+  /** OSM main tag value ("station", "place_of_worship", "museum"), when it is a plain tag. */
+  type?: string;
 }
+
+/** An OSM tag key or value as Nominatim sends it: anything else is dropped, never passed on. */
+const OSM_TAG = /^[a-z][a-z0-9_]{0,39}$/;
 
 const cache = new Map<string, { at: number; results: GeocodeResult[] }>();
 let nextSlotAt = 0;
@@ -189,12 +197,17 @@ function sanitise(data: unknown): GeocodeResult[] | null {
   const out: GeocodeResult[] = [];
   for (const item of data.slice(0, MAX_RESULTS)) {
     if (typeof item !== 'object' || item === null) continue;
-    const { lat, lon, display_name } = item as Record<string, unknown>;
+    const { lat, lon, display_name, category, type } = item as Record<string, unknown>;
     const latN = Number(lat);
     const lonN = Number(lon);
     if (typeof lat !== 'string' || typeof lon !== 'string' || typeof display_name !== 'string') continue;
     if (!Number.isFinite(latN) || !Number.isFinite(lonN) || Math.abs(latN) > 90 || Math.abs(lonN) > 180) continue;
-    out.push({ lat, lon, display_name: display_name.slice(0, 500) });
+    const row: GeocodeResult = { lat, lon, display_name: display_name.slice(0, 500) };
+    if (typeof category === 'string' && typeof type === 'string' && OSM_TAG.test(category) && OSM_TAG.test(type)) {
+      row.category = category;
+      row.type = type;
+    }
+    out.push(row);
   }
   return dedupeResults(out);
 }

@@ -8,13 +8,49 @@
 #     /404.html when the build has one, else a plain "Not found")
 #   - text files are pre-compressed at image build (Brotli, Zstandard, gzip sidecars) and served with
 #     `precompressed br zstd gzip`; `encode` stays as the fallback for anything without a sidecar
-#   - hashed bundles under /assets/ are immutable for a year; html, sw.js and manifest.json are
+#   - hashed bundles under /assets/ are immutable for a year (and served from the previous builds' copy when this
+#     build lacks them, see @carried); html, sw.js and manifest.json are
 #     revalidated on every load (ETag), so a redeploy is picked up on the next visit and the
 #     service worker updates; other static files (icons, hero images) are cached for a day
 #   - headers: the page CSP is a <meta> built per page (inline-script hashes), because a header
 #     cannot know them; the header below adds what a meta policy cannot (frame-ancestors) and
 #     never loosens it, as browsers enforce every policy they are given
 (frontend_routes) {
+	# A hashed file this build does not have but an earlier one did (kept 30 days in the frontend_previous volume by
+	# deploy.sh): a page opened before the deploy, or answered by the service worker from its cache, asks for its own
+	# build's stylesheet and chunks. Without this they were a 404 and the page showed with no styles until a reload
+	# (production, Dec 17 2026: assets/todayFlag-*.css refused as text/plain on trip.html).
+	@carried {
+		path /assets/*
+		not {
+			file {
+				root /srv/frontend
+				try_files {path}
+			}
+		}
+		file {
+			root /srv/frontend-previous
+			try_files {path}
+		}
+	}
+	handle @carried {
+		root * /srv/frontend-previous
+		encode zstd gzip
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+			Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+			X-Frame-Options DENY
+		}
+		file_server {
+			hide .*
+			precompressed br zstd gzip
+		}
+	}
+
 	handle {
 		root * /srv/frontend
 

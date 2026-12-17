@@ -490,7 +490,7 @@ export const CalendarLink = z.object({
   rotated_at: Timestamp.optional(),
 });
 
-export const GeocodeResult = z.object({ lat: z.string(), lon: z.string(), display_name: z.string() });
+export const GeocodeResult = z.object({ lat: z.string(), lon: z.string(), display_name: z.string(), category: z.string().optional(), type: z.string().optional() });
 
 export const Suggestion = z.object({
   name: z.string(),

@@ -27,6 +27,12 @@ describe.each(cities)('%s.html', (city) => {
     expect(buttons.every((b) => b.getAttribute('role') === 'tab' && b.getAttribute('aria-selected') === 'false')).toBe(true);
   });
 
+  it('offers a way back to the whole-trip demo without the browser back button', () => {
+    const back = doc.querySelector<HTMLAnchorElement>('header.header a.city-back');
+    expect(back?.getAttribute('href')).toBe('index.html?home#demo');
+    expect(back?.dataset['i18n']).toBe('city.backToTrip');
+  });
+
   it('labels the map as a group and describes it with the help text', () => {
     const map = doc.getElementById('map')!;
     expect(map.getAttribute('role')).toBe('group');

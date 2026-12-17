@@ -15,6 +15,7 @@ import { fieldErrorsFromIssues, type ServerIssue } from '@/modules/serverIssues'
 // One ordering for the editor and the viewers: modules/destinationOrder.ts.
 export { isUndatedDestination, sortDestinationsChronologically, findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
 import { findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
+import { placeKind, type PlaceKind } from '@/modules/placeKind';
 
 // ---------------------------------------------------------------------------
 // Editor entity types
@@ -190,12 +191,18 @@ export interface Place {
   lng: number;
   /** Full label as the geocoder returned it. */
   label: string;
+  /** What it is (station, temple…), when the geocoder said and it is a kind the list names. */
+  kind?: PlaceKind;
 }
 
 export interface GeocoderHit {
   lat: string;
   lon: string;
   display_name: string;
+  /** OSM main tag key: `category` from our proxy (jsonv2), `class` from Nominatim's plain json in the demo build. */
+  category?: string;
+  class?: string;
+  type?: string;
 }
 
 /**
@@ -218,7 +225,8 @@ export function hitToPlace(hit: GeocoderHit): Place | null {
   if (!coords) return null;
   const { name, country } = parsePlaceLabel(hit.display_name);
   if (!name) return null;
-  return { name, country, lat: coords[0], lng: coords[1], label: hit.display_name };
+  const kind = placeKind(hit.category ?? hit.class, hit.type);
+  return { name, country, lat: coords[0], lng: coords[1], label: hit.display_name, ...(kind ? { kind } : {}) };
 }
 
 /** Round to 6 decimals (≈ 0.1 m): what the API stores is plenty and URLs stay short. */

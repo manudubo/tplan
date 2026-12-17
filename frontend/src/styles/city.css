@@ -38,6 +38,32 @@
   scroll-snap-align: center;
 }
 
+/* The way back to the whole sample trip (the landing's #demo section): without it a city page could only be left
+   with the browser's Back (production, Dec 17 2026). Same look as the trip page's "My trips" link. */
+.city-page .city-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -8px 0 0 -4px;
+  padding: 0 4px;
+  color: var(--jp-accent-text);
+  font-size: var(--jp-text-base);
+  font-weight: 500;
+  text-decoration: none;
+}
+.city-page .city-back::before {
+  content: '\2190';
+  flex-shrink: 0;
+}
+@media (hover: hover) {
+  .city-page .city-back:hover { text-decoration: underline; }
+}
+.city-page .city-back:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
 /* ---- Phones ---- */
 @media (max-width: 600px) {
   .city-page .header {

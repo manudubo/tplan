@@ -16973,6 +16973,12 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
           }
         },
         "required": [

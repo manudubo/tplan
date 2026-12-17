@@ -39,6 +39,8 @@ export const en = {
   'city.centerHotel': 'Center map on hotel',
   'city.goHotel': 'Go to hotel',
   'city.legend': 'Activity legend',
+  // The way back from a demo city page to the whole sample trip (the landing's #demo section).
+  'city.backToTrip': 'Whole trip',
   'city.activities': 'Activities',
   'city.tokyo.meta': 'Tokyo itinerary - Feb 22 to Mar 1, 2026',
   'city.nagoya.meta': 'Nagoya itinerary - Mar 2 to Mar 3, 2026',

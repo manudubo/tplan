@@ -15,6 +15,7 @@ import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
 import { parseRetryAfter } from '@/modules/retryAfter';
 import { resolveConfigUrl } from '@/config/configUrl';
 import { isDpopEnabled } from '@/modules/dpopFlag';
+import { locale } from '@/i18n/locale';
 import type { TripDraft } from '@/types/aiDraft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
@@ -84,6 +85,10 @@ export function versionFromEtag(etag: string | null | undefined): number | null 
 async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string, contentType = 'application/json'): Promise<HeadersInit> {
   const headers: Record<string, string> = {
     'Content-Type': contentType,
+    // The language the person is reading, so a mail the server sends on this request (a trip invitation, a "joined"
+    // notice) is in it; without it the server fell back to the browser's Accept-Language, and an invitation sent from
+    // the Spanish app went out in English (production, Dec 17 2026). Same header as authFlows.ts; CORS-safelisted.
+    'Content-Language': locale(),
   };
   if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;

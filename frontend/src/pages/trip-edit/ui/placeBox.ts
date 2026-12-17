@@ -9,10 +9,32 @@
 import { plural, t as tr } from '@/i18n';
 import { PlaceSearch, type LinkInfo, type SearchState } from '../placeSearch';
 import type { Place } from '../model';
+import type { PlaceKind } from '@/modules/placeKind';
 import { h, icon, uid, clear } from './h';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { fitAboveKeyboard } from '@/modules/aboveKeyboard';
 import { warmGeocoder } from '@/modules/geocoder';
+
+/** The word each kind shows next to the address (modules/placeKind.ts): literal keys, so the catalog check sees them. */
+const KIND_KEY = {
+  station: 'editor.pb.kind.station',
+  worship: 'editor.pb.kind.worship',
+  museum: 'editor.pb.kind.museum',
+  park: 'editor.pb.kind.park',
+  castle: 'editor.pb.kind.castle',
+  attraction: 'editor.pb.kind.attraction',
+  viewpoint: 'editor.pb.kind.viewpoint',
+  market: 'editor.pb.kind.market',
+  shop: 'editor.pb.kind.shop',
+  lodging: 'editor.pb.kind.lodging',
+  food: 'editor.pb.kind.food',
+  cafe: 'editor.pb.kind.cafe',
+  town: 'editor.pb.kind.town',
+  area: 'editor.pb.kind.area',
+} as const satisfies Record<PlaceKind, string>;
+
+const sameQuery = (a: string, b: string): boolean =>
+  a.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase() === b.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 
 export interface PlaceBoxOptions {
   label: string;
@@ -152,10 +174,17 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     list.appendChild(node);
   };
 
+  /** The last state drawn, so Enter can take the top row when it answers what is typed now. */
+  let shown: SearchState = { status: 'idle' };
+  /** How many rows at the top are places (or the pasted link): the ones Enter may take without a highlight. */
+  let pickable = 0;
+
   const render = (s: SearchState): void => {
+    shown = s;
     clear(list);
     options = [];
     active = -1;
+    pickable = 0;
     let message = '';
     const text = input.value.trim();
 
@@ -163,11 +192,14 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
       const places = s.status === 'results' ? s.places : s.preview!;
       for (const place of places) {
         const { main, rest } = splitLabel(place.label);
+        const kind = place.kind ? tr(KIND_KEY[place.kind]) : '';
+        const small = [kind, rest].filter(Boolean).join(' · ');
         addOption(
-          h('li', { class: 'place-option' }, icon('pin', 16), h('span', { class: 'place-option-text' }, h('strong', { text: main }), rest ? h('small', { text: rest }) : null)),
+          h('li', { class: 'place-option' }, icon('pin', 16), h('span', { class: 'place-option-text' }, h('strong', { text: main }), small ? h('small', { text: small }) : null)),
           () => { opts.onPlace(place); finish(); },
         );
       }
+      if (s.status === 'results') pickable = places.length;
       message = s.status === 'results' ? plural('editor.pb.results', places.length) : tr('editor.pb.searching');
     } else if (s.status === 'link' && opts.onLink) {
       const { lat, lng, query, link } = s;
@@ -176,6 +208,7 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
           h('strong', { text: tr('editor.pb.useLink') }), h('small', { text: `${lat.toFixed(4)}, ${lng.toFixed(4)}` }))),
         () => { opts.onLink!({ lat, lng }, query, link); finish(); },
       );
+      pickable = 1;
       message = tr('editor.pb.linkFound');
     } else if (s.status === 'link' || s.status === 'badlink') {
       message = s.status === 'badlink'
@@ -210,6 +243,10 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     setOpen(options.length > 0);
   };
 
+  /** True when the rows on screen are the answer to exactly what is in the box now, not to an earlier, shorter text. */
+  const answersTyped = (s: SearchState): boolean =>
+    (s.status === 'results' || s.status === 'link') && sameQuery(s.query, input.value);
+
   search.subscribe(render);
 
   input.addEventListener('input', () => {
@@ -229,6 +266,7 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (active >= 0 && options[active]) options[active]!.run();
+      else if (answersTyped(shown) && pickable > 0 && options[0]) options[0]!.run(); // the keyboard's Go takes the top row
       else void search.submit(input.value);
     } else if (e.key === 'Escape') {
       if (open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }

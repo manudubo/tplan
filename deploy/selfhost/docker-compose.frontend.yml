@@ -72,3 +72,11 @@ services:
     image: ${PROXY_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local}
     environment:
       FRONTEND_MODE: selfhost
+    volumes:
+      # Hashed files (/assets/) of earlier builds, kept 30 days: a page opened before a deploy, or served by the
+      # service worker from its cache, still asks for its own build's stylesheet and chunks, which the new image no
+      # longer has. deploy.sh copies each build's /assets/ here; caddy/frontend-selfhost.caddy answers a miss from it.
+      - frontend_previous:/srv/frontend-previous
+
+volumes:
+  frontend_previous:

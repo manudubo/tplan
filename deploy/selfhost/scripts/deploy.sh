@@ -130,6 +130,14 @@ if [ "$FRONTEND_MODE" = selfhost ]; then
   else
     die "The proxy does not serve the frontend (/index.html, /trip-edit.html). Is the proxy image the one with the build? ./scripts/compose.sh ps; ./scripts/compose.sh logs --tail=50 proxy"
   fi
+  # Keep this build's hashed files after the next deploy (30 days), for pages opened before it: the proxy serves a
+  # file its own build lacks from this copy (caddy/frontend-selfhost.caddy, @carried). Best effort: a failure only
+  # means a page left open across the next deploy may need a reload, as before.
+  if run compose exec -T proxy sh -c 'mkdir -p /srv/frontend-previous/assets && cp -a /srv/frontend/assets/. /srv/frontend-previous/assets/ && find /srv/frontend-previous/assets -type f -mtime +30 -delete'; then
+    ok "This build's /assets/ kept for pages opened before the next deploy"
+  else
+    warn "Could not keep this build's /assets/ in the frontend_previous volume; pages open across the next deploy may need a reload."
+  fi
 fi
 
 if [ "$SMOKE" = 1 ]; then

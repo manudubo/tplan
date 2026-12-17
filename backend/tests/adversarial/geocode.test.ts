@@ -134,6 +134,26 @@ describe('GET /api/geocode', () => {
     expect(r.body.data.map((x: { display_name: string }) => x.display_name)).toEqual(['Lisbon, Portugal', 'Lisbon, Linn County, Iowa, United States']);
   });
 
+  it('keeps the OSM category/type of a row (so the box can say "Station" or "Temple") only when both are plain tags', async () => {
+    reply = () =>
+      new Response(
+        JSON.stringify([
+          { lat: '34.9671', lon: '135.7727', display_name: 'Fushimi Inari Taisha, Kyoto, Japan', category: 'amenity', type: 'place_of_worship' },
+          { lat: '34.9677', lon: '135.7705', display_name: 'Fushimi-Inari, Kyoto, Japan', category: 'railway', type: 'station' },
+          { lat: '34.95', lon: '135.75', display_name: 'Odd row, Kyoto, Japan', category: '<script>', type: 'station' },
+          { lat: '34.94', lon: '135.74', display_name: 'Long row, Kyoto, Japan', category: 'tourism', type: 'x'.repeat(41) },
+        ]),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    const r = await geocode('Fushimi Inari');
+    expect(r.body.data).toEqual([
+      { lat: '34.9671', lon: '135.7727', display_name: 'Fushimi Inari Taisha, Kyoto, Japan', category: 'amenity', type: 'place_of_worship' },
+      { lat: '34.9677', lon: '135.7705', display_name: 'Fushimi-Inari, Kyoto, Japan', category: 'railway', type: 'station' },
+      { lat: '34.95', lon: '135.75', display_name: 'Odd row, Kyoto, Japan' },
+      { lat: '34.94', lon: '135.74', display_name: 'Long row, Kyoto, Japan' },
+    ]);
+  });
+
   it('passes the UI language through (English only for an English reader)', async () => {
     await geocode('Kyoto', { headers: { 'Accept-Language': 'en' } });
     expect(upstream[0]!.headers.get('Accept-Language')).toBe('en');
