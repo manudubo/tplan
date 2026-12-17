@@ -59,6 +59,19 @@ interface ExistingRow extends Record<string, unknown> {
   response: unknown;
 }
 
+/**
+ * Delete up to one batch of expired keys of every user. claim() calls it on the request path; with row-level security
+ * on (migration 0041) a request only sees its own keys, so the account sweeper's pass also calls it on the system handle
+ * (node/account-sweep.ts). Returns how many rows went.
+ */
+export async function sweepExpiredIdempotencyKeys(db: Db): Promise<number> {
+  const { rows } = await db.execute(sql`
+    DELETE FROM idempotency_keys
+     WHERE ctid IN (SELECT ctid FROM idempotency_keys WHERE expires_at < now() LIMIT ${SWEEP_BATCH})
+    RETURNING 1`);
+  return rows.length;
+}
+
 async function claim(db: Db, userId: number, key: string, hash: string): Promise<ClaimResult> {
   // A live row with this key is left alone (the WHERE is false, no row comes back); an expired one is taken over.
   const claimed = await db.execute(sql`
@@ -70,9 +83,7 @@ async function claim(db: Db, userId: number, key: string, hash: string): Promise
      WHERE idempotency_keys.expires_at <= now()
     RETURNING 1 AS claimed`);
   if (claimed.rows.length > 0) {
-    await db.execute(sql`
-      DELETE FROM idempotency_keys
-       WHERE ctid IN (SELECT ctid FROM idempotency_keys WHERE expires_at < now() LIMIT ${SWEEP_BATCH})`);
+    await sweepExpiredIdempotencyKeys(db);
     return { kind: 'claimed' };
   }
   const existing = (

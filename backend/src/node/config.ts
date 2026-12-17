@@ -20,6 +20,7 @@ import { parseLogLevel, type LogLevel } from '../observability/logger';
 import { MIN_EVENTS_SECRET_LENGTH } from '../observability/app-events';
 import { userAgentProduct } from '../routes/geocode';
 import type { Env } from '../types';
+import { rlsConfigProblem } from '../db/rls';
 
 /**
  * Every variable the Node server or the app reads from the environment. All of
@@ -41,6 +42,7 @@ export const SERVER_ENV_CONTRACT = [
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
   'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN', 'OTP_TOKEN_HEADER', 'API_STATUS_V2',
   'PASSKEYS_FROM_BACKEND', 'AI_AGENT_ENABLED', 'STEPUP_REQUIRE_ACR',
+  'DB_RLS_CONTEXT', 'DATABASE_URL_JOBS',
   // Node server only
   'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS', 'PG_STATEMENT_TIMEOUT_MS', 'PG_LOCK_TIMEOUT_MS',
   'PG_IDLE_IN_TRANSACTION_TIMEOUT_MS',
@@ -153,6 +155,9 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
   } catch (err) {
     problems.push((err as Error).message);
   }
+  // Row-level security switch (migration 0041, db/rls.ts): off by default; when on it needs pg and the jobs URL.
+  const rlsProblem = rlsConfigProblem({ DB_RLS_CONTEXT: raw['DB_RLS_CONTEXT'], DB_DRIVER: dbDriver, DATABASE_URL_JOBS: raw['DATABASE_URL_JOBS'] }, 'pg');
+  if (rlsProblem) problems.push(rlsProblem);
 
   // Keycloak.
   let keycloakUrl = trimmed(raw, 'KEYCLOAK_URL').replace(/\/+$/, '');

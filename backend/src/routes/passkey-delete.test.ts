@@ -18,7 +18,7 @@ import { closeTestPool, resetDb, testPool } from '../test-utils/db';
 import { installFakeKeycloak, kcId, type FakeKeycloak } from '../test-utils/fake-keycloak';
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import { acquireCredentialLease } from '../db/queries/credential-lease';
-import { dbFromEnv } from '../middleware/db';
+import { systemDb } from '../db/rls';
 import { __settleSecurityNoticesForTests } from '../auth/security-notice';
 
 // ID-D05: DELETE /api/users/me/passkeys/:credentialId against a real Postgres and a fake Keycloak.
@@ -236,7 +236,7 @@ describe('DELETE /api/users/me/passkeys/:id: concurrency', () => {
     const u = await signUp();
     const a = kc.addCredential(u.sub, PASSKEY);
     kc.addCredential(u.sub, PASSKEY);
-    const db = dbFromEnv(kc.env)!;
+    const db = systemDb(kc.env)!; // fixture: a lease held by another request, written as the system
     expect(await acquireCredentialLease(db, u.id, 60_000)).toBe(true);
     const res = await del(u.sub, a);
     expect(res.status).toBe(409);
@@ -326,7 +326,7 @@ describe('DELETE /api/users/me/passkeys/:id: the "passkey removed" notice', () =
     kc.fail('credential_delete', '500');
     expect((await del(u.sub, only)).status).toBe(503);
     kc.heal();
-    const db = dbFromEnv(kc.env)!;
+    const db = systemDb(kc.env)!; // fixture: a lease held by another request, written as the system
     expect(await acquireCredentialLease(db, u.id, 60_000)).toBe(true);
     expect((await del(u.sub, only)).status).toBe(409);
     expect(await sentTo()).toHaveLength(0);

@@ -10,6 +10,7 @@ import { isSafeAddress } from '../email/smtp';
 import { claimAcceptedNotice, claimInviteNotice } from '../db/queries/collab-notices';
 import { deliverEmail, resolveEmailConfig } from './otp-email';
 import { log } from '../observability/logger';
+import { rlsContextEnabled, systemDbFor } from '../db/rls';
 
 /**
  * COLLAB-02: the optional e-mails about invitations (docs/design/COLLABORATION.md section 13.5).
@@ -50,9 +51,20 @@ function runInBackground(c: Ctx, task: Promise<void>): void {
   }
 }
 
+function backgroundDb(c: Ctx, requestDb: Db): Db {
+  if (!rlsContextEnabled(c.env)) return requestDb;
+  try {
+    return systemDbFor(c);
+  } catch {
+    return requestDb;
+  }
+}
+
 /** The invitation to collaborator row `collaboratorId` was created or renewed by `ownerId`: e-mail the invitee if allowed. */
-export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ownerId: number }): void {
+export function notifyInvited(c: Ctx, requestDb: Db, args: { collaboratorId: number; ownerId: number }): void {
   const env = c.env;
+  // Runs after the response, and its caps count rows of other people: the system handle when RLS is on (db/rls.ts).
+  const db = backgroundDb(c, requestDb);
   const requestId = c.get('requestId');
   const lang = requestEmailLang(c);
   runInBackground(c, (async () => {
@@ -72,8 +84,9 @@ export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ow
 }
 
 /** Invitation row `collaboratorId` was just accepted: e-mail the trip's owner, once, if allowed. */
-export function notifyAccepted(c: Ctx, db: Db, args: { collaboratorId: number }): void {
+export function notifyAccepted(c: Ctx, requestDb: Db, args: { collaboratorId: number }): void {
   const env = c.env;
+  const db = backgroundDb(c, requestDb);
   const requestId = c.get('requestId');
   const lang = requestEmailLang(c);
   runInBackground(c, (async () => {

@@ -20,6 +20,7 @@ import {
 import type { EmailLang } from '../email/layout';
 import { otpEmailTransport, sendOtpEmail } from './otp-email';
 import { log } from '../observability/logger';
+import { rlsContextEnabled, systemDb } from '../db/rls';
 
 /**
  * Shared OTP primitives for every flow that mails a 6-digit code: the login
@@ -175,7 +176,9 @@ export async function issueAndSendOtp(
 ): Promise<OtpIssue> {
   otpEmailTransport(env);
 
-  await deleteStaleOtps(db).catch((err: unknown) => {
+  // The purge spans every user's codes: with the RLS switch on it runs on the system handle (ficha 06).
+  const sweepDb = rlsContextEnabled(env) ? (systemDb(env) ?? db) : db;
+  await deleteStaleOtps(sweepDb).catch((err: unknown) => {
     log.error('otp.cleanup_failed', { request_id: args.requestId, error: err });
   });
 

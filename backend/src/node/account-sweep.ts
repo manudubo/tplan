@@ -1,6 +1,7 @@
 import { setDeletionLedger } from '../account/deletion';
 import { resumeDeletions, sweepOrphans, DEFAULT_MAX_ACCOUNTS } from '../account/sweeper';
-import { dbFromEnv } from '../middleware/db';
+import { systemDb } from '../db/rls';
+import { sweepExpiredIdempotencyKeys } from '../db/queries/idempotency';
 import { log } from '../observability/logger';
 import type { Env } from '../types';
 import { loadServerConfig, ServerConfigError, type RawEnv, type ServerConfig } from './config';
@@ -38,8 +39,13 @@ export function startAccountSweeper(
 
   const pass = async () => {
     try {
-      const db = dbFromEnv(config.bindings);
-      if (db) await resumeDeletions(config.bindings, db);
+      // The system handle (DATABASE_URL_JOBS, BYPASSRLS) when row-level security is on: the pass crosses users.
+      const db = systemDb(config.bindings);
+      if (db) {
+        await resumeDeletions(config.bindings, db);
+        // Requests sweep expired keys only as far as they can see them (their own, under RLS): finish the job here.
+        await sweepExpiredIdempotencyKeys(db);
+      }
     } catch (err) {
       log.error('account_deletion.sweep_failed', { error: err });
     }
@@ -91,7 +97,7 @@ export async function runSweepAccounts(argv: readonly string[], raw: RawEnv, io:
   }
   installDeletionLedger(config);
   const env: Env = config.bindings;
-  const db = dbFromEnv(env);
+  const db = systemDb(env);
   if (!db) {
     io.err('the database is not configured');
     return 1;

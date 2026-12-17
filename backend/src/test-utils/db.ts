@@ -11,6 +11,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
 import { withDatabase, workerDatabaseName } from './global-setup';
+import { asRlsTestRole } from './rls-mode';
 
 export function testDatabaseUrl(): string {
   const poolId = Number(process.env['VITEST_POOL_ID'] ?? 1);
@@ -22,8 +23,12 @@ export function testDatabaseUrl(): string {
 
 /** Worker env bound to the test database; `overrides` win. */
 export function testEnv(overrides: Partial<Env> = {}): Env {
+  // TEST_DB_RLS=1: the routes run as the non-owner role with the RLS switch on; jobs keep the superuser (BYPASSRLS).
+  const rls = inject('rlsMode')
+    ? { DATABASE_URL: asRlsTestRole(testDatabaseUrl()), DB_RLS_CONTEXT: 'true', DATABASE_URL_JOBS: testDatabaseUrl() }
+    : { DATABASE_URL: testDatabaseUrl() };
   return {
-    DATABASE_URL: testDatabaseUrl(),
+    ...rls,
     DB_DRIVER: 'pg',
     // Local-dev semantics (Mailpit OTP fallback, localhost CORS) — Phase 26 SEC-08/23.
     ENVIRONMENT: 'development',
@@ -34,6 +39,10 @@ export function testEnv(overrides: Partial<Env> = {}): Env {
     KC_ADMIN_CLIENT_SECRET: 'test-secret',
     OTP_SECRET: 'a3f8c2d1e4b7f0a9d6c3e8b1f4a7d0c2e5b8f3a6d9c0e3b6f1a4d7c0e3b6f1',
     ...overrides,
+    // A test that points DATABASE_URL at another database (a scratch one) points the jobs handle there too.
+    ...(inject('rlsMode') && overrides.DATABASE_URL && overrides.DATABASE_URL_JOBS === undefined
+      ? { DATABASE_URL_JOBS: overrides.DATABASE_URL }
+      : {}),
   };
 }
 

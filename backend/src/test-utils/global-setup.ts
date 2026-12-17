@@ -20,6 +20,7 @@ import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { GlobalSetupContext } from 'vitest/node';
+import { prepareRlsTemplate, rlsTestMode } from './rls-mode';
 
 export const DEFAULT_TEST_DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/postgres';
 
@@ -114,6 +115,10 @@ export default async function setup({ provide }: GlobalSetupContext) {
     await pool.end();
   }
 
+  // TEST_DB_RLS=1 (rls-mode.ts): the clones carry the app role and RLS enabled, as the server would after the runbook.
+  const rlsMode = rlsTestMode();
+  if (rlsMode) await prepareRlsTemplate(templateUrl);
+
   const workers = testWorkerCount();
   const clones: string[] = [];
   for (let id = 1; id <= workers; id++) {
@@ -126,6 +131,7 @@ export default async function setup({ provide }: GlobalSetupContext) {
   provide('databasePrefix', name);
   provide('databaseWorkers', workers);
   provide('serverDatabaseUrl', serverUrl);
+  provide('rlsMode', rlsMode);
 
   return async () => {
     for (const clone of clones) await dropDatabase(serverUrl, clone);
@@ -143,5 +149,7 @@ declare module 'vitest' {
     databaseWorkers: number;
     /** Server-level URL, for tests that need their own scratch database. */
     serverDatabaseUrl: string;
+    /** TEST_DB_RLS=1: routes connect as a non-owner role with row-level security enabled (rls-mode.ts). */
+    rlsMode: boolean;
   }
 }

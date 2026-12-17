@@ -6,6 +6,7 @@ import { dbMiddleware } from '../middleware/db';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import type { ContextVariables, Env } from '../types';
 import { problem } from '../http/problem';
+import { setRlsContext } from '../db/rls';
 
 /**
  * GET | HEAD /api/calendar/<token>.ics (EXPORT-02): the private calendar subscription feed of one trip.
@@ -54,6 +55,8 @@ calendarRoute.get('/:file', rateLimit(POLICIES.calendarFeedPerIp, POLICIES.calen
   if (!match) return uniformNotFound(c);
 
   const db = c.get('db');
+  // RLS (db/rls.ts): the token is the only credential, and the policies open exactly its trip's plan.
+  await setRlsContext(c, 'feedToken', match[1]!);
   const feed = await findCalendarFeedByToken(db, match[1]!);
   if (!feed) return uniformNotFound(c);
   const trip = await getTripForFeed(db, feed.trip_id);

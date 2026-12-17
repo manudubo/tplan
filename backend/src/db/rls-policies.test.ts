@@ -9,7 +9,7 @@
  * from O, P pending invitee, S a stranger who owns trip T2, the public share page of T, T's calendar feed, and no
  * setting at all.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import type pg from 'pg';
 import { resetDb, testPool } from '../test-utils/db';
 import { RLS_EXCLUDED, RLS_TABLES } from './rls';
@@ -184,12 +184,17 @@ afterAll(async () => {
   await resetDb();
 });
 
+// TEST_DB_RLS=1 (test-utils/rls-mode.ts) enables RLS on the template, as the runbook would: the two checks of the
+// migration's own state then read the enabled state (migrations.test.ts checks 0041 on a fresh database either way).
+const rlsMode = inject('rlsMode');
+
 describe('migration 0041 ships the policies switched off', () => {
-  it('no table has row-level security enabled or forced', async () => {
-    const { rows } = await testPool().query<{ relname: string }>(
-      `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND (relrowsecurity OR relforcerowsecurity)`,
+  it('no table has row-level security enabled, and none is ever forced', async () => {
+    const { rows } = await testPool().query<{ relname: string; forced: boolean }>(
+      `SELECT relname, relforcerowsecurity AS forced FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND (relrowsecurity OR relforcerowsecurity) ORDER BY 1`,
     );
-    expect(rows).toEqual([]);
+    expect(rows).toEqual(rlsMode ? [...RLS_TABLES].sort().map((relname) => ({ relname, forced: false })) : []);
   });
 
   it('so the non-owner role still reads every row, with no setting at all (nothing changes until the runbook)', async () => {
@@ -198,7 +203,7 @@ describe('migration 0041 ships the policies switched off', () => {
       await client.query('BEGIN');
       await client.query(`SET LOCAL ROLE ${ROLE}`);
       const { rows } = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM trips');
-      expect(rows[0]!.n).toBe(2);
+      expect(rows[0]!.n).toBe(rlsMode ? 0 : 2);
     } finally {
       await client.query('ROLLBACK');
       client.release();
