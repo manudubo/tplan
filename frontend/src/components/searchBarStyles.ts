@@ -85,7 +85,7 @@ export const SEARCH_BAR_CSS = `
      the hover edge is an inset shadow instead. */
   border: 0;
   overflow: hidden;
-  transition: box-shadow 0.15s ease;
+  transition: box-shadow var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -152,7 +152,7 @@ export const SEARCH_BAR_CSS = `
   align-items: center;
   justify-content: center;
   color: var(--jp-text-secondary);
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {

@@ -15,6 +15,7 @@ import { setStyle, setText } from './dom';
 import { paintMarker } from './markerColors';
 import { announceToScreenReader, createDirectionsUrl } from './utils';
 import { selectDayAndFocusActivity } from './activityFocus';
+import { prefersReducedMotion } from './motion';
 import './itineraryStyles';
 
 const PIN_ICON =
@@ -245,7 +246,7 @@ function createShell(city: string, data: CityData, daySelector: HTMLElement | nu
     const activeBtn = daySelector?.querySelector<HTMLElement>('.day-btn.active');
     if (daySelector && activeBtn && typeof daySelector.scrollTo === 'function') {
       // Centre the chosen day in the sideways bar without moving the page.
-      daySelector.scrollTo({ left: activeBtn.offsetLeft - (daySelector.clientWidth - activeBtn.offsetWidth) / 2, behavior: 'smooth' });
+      daySelector.scrollTo({ left: activeBtn.offsetLeft - (daySelector.clientWidth - activeBtn.offsetWidth) / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
     document.querySelectorAll<HTMLElement>('.day-group').forEach((g) => {
       g.style.display = dayKey === null || g.dataset['day'] === dayKey ? 'block' : 'none';

@@ -158,11 +158,11 @@ dialog.jp-sheet::backdrop {
 /* Motion only for people who did not ask for less; reduced motion gets no transition or animation at all. */
 @media (prefers-reduced-motion: no-preference) {
   dialog.jp-sheet[open] .jp-sheet__panel {
-    animation: jp-sheet-in var(--jp-dur, 200ms) var(--jp-ease, ease-out);
+    animation: jp-sheet-in var(--jp-dur-enter) var(--jp-ease-out);
   }
 
   dialog.jp-sheet[open]::backdrop {
-    animation: jp-sheet-fade var(--jp-dur, 200ms) var(--jp-ease, ease-out);
+    animation: jp-sheet-fade var(--jp-dur-enter) var(--jp-ease-out);
   }
 }
 

@@ -157,7 +157,7 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
 .te-act.is-drop-after, .te-dest.is-drop-after { box-shadow: 0 2px 0 0 var(--jp-accent); }
 .te-act.is-new { background: var(--jp-accent-subtle); }
 @media (prefers-reduced-motion: no-preference) {
-  .te-act { transition: background-color 0.6s ease; }
+  .te-act { transition: background-color calc(2 * var(--jp-dur-context)) var(--jp-ease); }
 }
 
 /* ---- City view -------------------------------------------------------------------------------------- */

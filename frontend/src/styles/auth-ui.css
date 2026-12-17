@@ -238,7 +238,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .onboarding-overlay {
-    animation: onboarding-fade 0.18s ease-out;
+    animation: onboarding-fade var(--jp-dur-enter) var(--jp-ease-out);
   }
 
   @keyframes onboarding-fade {

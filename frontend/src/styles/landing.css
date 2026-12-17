@@ -28,7 +28,7 @@
   border: 1px solid var(--jp-border);
   text-decoration: none;
   color: inherit;
-  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), box-shadow var(--jp-dur-feedback) var(--jp-ease), transform var(--jp-dur-feedback) var(--jp-ease);
   position: relative;
   overflow: hidden;
 }

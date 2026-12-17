@@ -37,7 +37,7 @@
   width: 40%;
   height: 100%;
   background: var(--jp-accent);
-  animation: loading-bar 0.9s ease-in-out infinite;
+  animation: loading-bar var(--jp-dur-loop) var(--jp-ease-inout) infinite;
 }
 
 @keyframes loading-bar {

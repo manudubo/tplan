@@ -15,7 +15,7 @@ export const SEARCH_PANEL_CSS = `
   min-height: var(--jp-target, 44px);
   padding: 12px 16px;
   cursor: pointer;
-  transition: background 0.1s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease);
   text-decoration: none;
   color: inherit;
   border-bottom: 1px solid var(--jp-border);
@@ -256,7 +256,7 @@ export const SEARCH_PANEL_CSS = `
   border: 2px solid var(--jp-border-strong);
   border-top-color: var(--jp-accent);
   border-radius: 0;
-  animation: search-spin 0.8s linear infinite;
+  animation: search-spin var(--jp-dur-loop) linear infinite;
 }
 
 @keyframes search-spin {

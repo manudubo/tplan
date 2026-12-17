@@ -132,10 +132,20 @@
   /* One control height for the top bar, the footer, buttons and selects (docs/practices/controls.md): 44 px for mouse and touch
      alike, the repo's target-size rule (a search button under 44 px fails qa-followup). */
   --jp-control-h: 44px;
-  --jp-dur-press: 80ms;
-  --jp-dur-fast: 120ms;
-  --jp-dur: 200ms;
-  --jp-ease: cubic-bezier(.2, 0, 0, 1);
+  /* Motion tokens (docs/design/MOTION-SYSTEM.md; guarded by tests/motion-tokens.test.ts). Feedback 150-250 ms, a change of
+     context 300-400 ms. Every transition and animation names one of these; prefers-reduced-motion sets them near zero below. */
+  --jp-dur-press: 80ms; /* the one exception under 150 ms: the press scale must land before the finger lifts */
+  --jp-dur-feedback: 160ms; /* hover, colour, focus, a small fade */
+  --jp-dur-enter: 200ms; /* something appears or leaves: toast, snackbar, overlay, sheet, a new row */
+  --jp-dur-context: 320ms; /* the view changes: a day tab, a stop moved, a sheet closing (motion v2), the theme */
+  --jp-dur-loop: 900ms; /* one turn of a loading indicator that repeats */
+  --jp-dur-fast: var(--jp-dur-feedback); /* older name, kept for the call sites that use it */
+  --jp-dur: var(--jp-dur-enter); /* older name, kept for the call sites that use it */
+  --jp-ease: cubic-bezier(.2, 0, 0, 1); /* standard: most moves */
+  --jp-ease-out: cubic-bezier(0, 0, 0, 1); /* entering: starts fast, settles */
+  --jp-ease-in: cubic-bezier(.3, 0, 1, 1); /* leaving: gathers speed and goes */
+  --jp-ease-inout: cubic-bezier(.4, 0, .2, 1); /* a loop that goes and comes back */
+  --jp-motion-shift: 8px; /* the most an element travels as it enters or leaves; 0 with reduced motion */
   --jp-space-1: 4px;
   --jp-space-2: 8px;
   --jp-space-3: 12px;
@@ -346,7 +356,7 @@ body {
   flex-direction: column;
   /* room for the bottom bar (0px until BottomNav sets it) */
   padding-bottom: var(--jp-bottomnav-h, 0px);
-  transition: background-color 0.4s ease, color 0.4s ease;
+  transition: background-color var(--jp-dur-context) var(--jp-ease), color var(--jp-dur-context) var(--jp-ease);
 }
 
 [hidden] {
@@ -497,7 +507,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease);
   white-space: nowrap;
 }
 
@@ -604,7 +614,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
   background: var(--jp-surface);
   color: var(--jp-text);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 .form-group input:focus,
@@ -854,7 +864,7 @@ select:not([multiple]):not([size]):disabled {
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), box-shadow var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -923,7 +933,7 @@ select:not([multiple]):not([size]):disabled {
   font-weight: 700;
   font-size: var(--jp-text-md);
   font-family: inherit;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), box-shadow var(--jp-dur-feedback) var(--jp-ease), transform var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -1006,7 +1016,7 @@ select:not([multiple]):not([size]):disabled {
   gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--jp-border);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), box-shadow var(--jp-dur-feedback) var(--jp-ease);
   position: relative;
 }
 
@@ -1101,7 +1111,7 @@ select:not([multiple]):not([size]):disabled {
   border: 1px solid var(--jp-border);
   color: var(--jp-accent);
   text-decoration: none;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), transform var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -1327,7 +1337,7 @@ select:not([multiple]):not([size]):disabled {
   text-decoration: none;
   color: var(--jp-text);
   display: block;
-  transition: color 0.2s;
+  transition: color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -1371,7 +1381,7 @@ select:not([multiple]):not([size]):disabled {
   border: 1px solid var(--jp-border);
   color: var(--jp-accent);
   flex-shrink: 0;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), transform var(--jp-dur-feedback) var(--jp-ease);
   text-decoration: none;
 }
 
@@ -1404,7 +1414,7 @@ select:not([multiple]):not([size]):disabled {
   width: 40%;
   height: 100%;
   background: var(--jp-accent);
-  animation: spin 0.9s ease-in-out infinite;
+  animation: spin var(--jp-dur-loop) var(--jp-ease-inout) infinite;
 }
 
 @keyframes spin {
@@ -1492,7 +1502,7 @@ select:not([multiple]):not([size]):disabled {
   font-size: var(--jp-text-xs);
   font-weight: 500;
   text-decoration: none;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease);
   white-space: nowrap;
 }
 
@@ -1849,11 +1859,11 @@ html[data-theme="dark"] .leaflet-tile-pane {
    ============================================ */
 @media (prefers-reduced-motion: no-preference) {
   .page-card {
-    animation: fadeIn 0.4s ease;
+    animation: fadeIn var(--jp-dur-context) var(--jp-ease-out);
   }
 
   .widgets-section {
-    animation: fadeIn 0.6s ease 0.4s backwards;
+    animation: fadeIn var(--jp-dur-context) var(--jp-ease-out) var(--jp-dur-context) backwards;
   }
 }
 
@@ -1888,9 +1898,10 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 .skip-link {
   position: absolute;
-  top: -100%;
+  top: 0;
   left: 50%;
-  transform: translateX(-50%);
+  /* Hidden just above the page and slid in on focus: a transform, not `top`, so the move never asks for layout. */
+  transform: translate(-50%, -100%);
   padding: 12px 24px;
   /* --jp-accent is #0a84ff in dark: white on it is 3.65:1. The solid accent is the pair made for white text (>= 4.5:1). */
   background: var(--jp-accent-solid);
@@ -1898,11 +1909,11 @@ input.sr-only { font-size: var(--jp-text-md); }
   text-decoration: none;
   font-weight: 600;
   z-index: var(--jp-z-skip);
-  transition: top 0.2s ease;
+  transition: transform var(--jp-dur-enter) var(--jp-ease-out);
 }
 
 .skip-link:focus {
-  top: 0;
+  transform: translate(-50%, 0);
 }
 
 @media (prefers-contrast: high) {
@@ -1921,6 +1932,16 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The motion tokens near zero and no travel: whatever still runs is an instant change, at most of opacity. Kept in step
+     with the token list above by tests/motion-tokens.test.ts. */
+  :root {
+    --jp-dur-press: 0.01ms;
+    --jp-dur-feedback: 0.01ms;
+    --jp-dur-enter: 0.01ms;
+    --jp-dur-context: 0.01ms;
+    --jp-dur-loop: 0.01ms;
+    --jp-motion-shift: 0px;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -2049,7 +2070,7 @@ input.sr-only { font-size: var(--jp-text-md); }
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: color 0.15s ease;
+  transition: color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -2060,7 +2081,7 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 .toast--exiting {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--jp-dur-enter) var(--jp-ease-in);
 }
 
 /* Motion (CSS only, transform and opacity): dialogs and toasts fade in with a short slide, and pages
@@ -2076,7 +2097,7 @@ input.sr-only { font-size: var(--jp-text-md); }
   html:not(.ai-vt) travel-nav { view-transition-name: site-nav; z-index: var(--jp-z-nav); }
   html:not(.ai-vt) #map { view-transition-name: site-map; }
   ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
-  .btn, .place-option { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, scale var(--jp-dur-press) var(--jp-ease); }
+  .btn, .place-option { transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), scale var(--jp-dur-press) var(--jp-ease); }
   .btn:active:not(:disabled):not([aria-disabled="true"]), .place-option:active { scale: 0.97; }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
   @starting-style {
@@ -2245,7 +2266,7 @@ travel-nav:not(:defined) {
 
 @media (prefers-reduced-motion: no-preference) {
   .map-gesture-hint {
-    animation: map-gesture-hint-in 0.15s ease-out;
+    animation: map-gesture-hint-in var(--jp-dur-feedback) var(--jp-ease-out);
   }
 
   @keyframes map-gesture-hint-in {

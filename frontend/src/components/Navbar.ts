@@ -180,7 +180,7 @@ class TravelNav extends HTMLElement {
           flex-shrink: 0;
           min-height: var(--jp-control-h);
           padding: 0 12px;
-          transition: color 0.15s ease;
+          transition: color var(--jp-dur-feedback) var(--jp-ease);
         }
 
         .nav-brand:hover {
@@ -270,7 +270,7 @@ class TravelNav extends HTMLElement {
           white-space: nowrap;
           flex-shrink: 0;
           cursor: pointer;
-          transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+          transition: color var(--jp-dur-feedback) var(--jp-ease), background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease);
         }
 
         .nav-link:hover,

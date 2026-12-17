@@ -39,7 +39,7 @@ import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { getAuthStatus, getUserInfo, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
 import { slideRows } from './ui/slideRows';
-import { markEntering } from '../../modules/motion';
+import { markEntering, prefersReducedMotion } from '../../modules/motion';
 import { mountPrintDoc } from '../../modules/printDoc';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
@@ -380,7 +380,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     onSelectItem: (key) => {
       sheet?.atLeastHalf();
       const row = byKey($('te-view').querySelector<HTMLElement>('.te-acts') ?? planHost, key);
-      row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      row?.scrollIntoView?.({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
       row?.classList.add('is-new');
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     },

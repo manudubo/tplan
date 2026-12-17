@@ -40,7 +40,7 @@ const LOADING_TEMPLATE = `
       width: 40%;
       height: 100%;
       background: var(--jp-accent, #0071e3);
-      animation: auth-guard-load 0.9s ease-in-out infinite;
+      animation: auth-guard-load var(--jp-dur-loop) var(--jp-ease-inout) infinite;
     }
     @keyframes auth-guard-load {
       0% { transform: translateX(-100%); }

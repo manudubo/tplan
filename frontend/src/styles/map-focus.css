@@ -24,7 +24,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .leaflet-marker-icon.is-dimmed,
   .leaflet-marker-icon.is-day-focus {
-    transition: opacity 0.15s;
+    transition: opacity var(--jp-dur-feedback) var(--jp-ease);
   }
 }
 
