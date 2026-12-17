@@ -8,6 +8,9 @@ import { requestEmailLang } from '../email/layout';
 import { buildCollabMessage } from '../email/collab-notice';
 import { isSafeAddress } from '../email/smtp';
 import { claimAcceptedNotice, claimInviteNotice } from '../db/queries/collab-notices';
+import { claimEmailInvitationNotice } from '../db/queries/email-invitations';
+import { INVITATION_TTL_DAYS } from '../db/queries/collaborators';
+import { buildAddressInviteMessage } from '../email/invite-address';
 import { deliverEmail, resolveEmailConfig } from './otp-email';
 import { log } from '../observability/logger';
 
@@ -51,13 +54,15 @@ function runInBackground(c: Ctx, task: Promise<void>): void {
 }
 
 /** The invitation to collaborator row `collaboratorId` was created or renewed by `ownerId`: e-mail the invitee if allowed. */
-export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ownerId: number }): void {
+export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ownerId: number; resendGapHours?: number }): void {
   const env = c.env;
   const requestId = c.get('requestId');
   const lang = requestEmailLang(c);
   runInBackground(c, (async () => {
     try {
-      const claim = await claimInviteNotice(db, args.collaboratorId, args.ownerId);
+      const claim = await claimInviteNotice(
+        db, args.collaboratorId, args.ownerId, args.resendGapHours === undefined ? {} : { resendGapHours: args.resendGapHours },
+      );
       if (!claim) return;
       if (!isSafeAddress(claim.to)) throw new Error('refusing to send notice: recipient is not a plain email address');
       const { subject, text, html } = buildCollabMessage({
@@ -67,6 +72,31 @@ export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ow
       log.info('collab.notice_sent', { request_id: requestId, kind: 'invited', collaborator_id: args.collaboratorId });
     } catch (err) {
       log.error('collab.notice_failed', { request_id: requestId, kind: 'invited', collaborator_id: args.collaboratorId, error: err });
+    }
+  })());
+}
+
+/**
+ * 0040, INVITE_EMAIL_ENABLED: the stored invitation `invitationId` (an address with no verified account) was created or
+ * renewed by `ownerId`: e-mail that address, if the claim allows it (claimEmailInvitationNotice: 24-hour gap, caps). Same
+ * contract as notifyInvited: background, after the answer, never retried, failures logged without the address.
+ */
+export function notifyAddressInvited(c: Ctx, db: Db, args: { invitationId: number; ownerId: number }): void {
+  const env = c.env;
+  const requestId = c.get('requestId');
+  const lang = requestEmailLang(c);
+  runInBackground(c, (async () => {
+    try {
+      const claim = await claimEmailInvitationNotice(db, args.invitationId, args.ownerId);
+      if (!claim) return;
+      if (!isSafeAddress(claim.to)) throw new Error('refusing to send invitation: recipient is not a plain email address');
+      const { subject, text, html } = buildAddressInviteMessage({
+        lang, person: claim.owner_name, trip: claim.trip_name, role: claim.role, days: INVITATION_TTL_DAYS, appUrl: dashboardPageUrl(env),
+      });
+      await deliverEmail(resolveEmailConfig(env), claim.to, subject, text, html);
+      log.info('collab.notice_sent', { request_id: requestId, kind: 'invited_address', invitation_id: args.invitationId });
+    } catch (err) {
+      log.error('collab.notice_failed', { request_id: requestId, kind: 'invited_address', invitation_id: args.invitationId, error: err });
     }
   })());
 }

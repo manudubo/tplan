@@ -104,8 +104,11 @@ import {
 import { parseId } from '../validation/ids';
 import { apiIssue, type IssueParams, type RuleCode } from '../validation/issues';
 import { ImportTripSchema } from '../validation/import';
-import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
+import { POLICIES, checkRateLimit, rateLimit } from '../middleware/rate-limit';
+import { notifyAccepted, notifyAddressInvited, notifyInvited } from '../auth/collab-notice';
+import { INVITE_RESEND_GAP_HOURS, inviteEmailEnabled } from '../config/invite-email';
+import type { InviteOutcome } from '../db/queries/collaborators';
+import type { Db } from '../db';
 import { checkPrecondition, optionalIfMatch, setEtag, staleOrGone, staleTripResponse } from './preconditions';
 import { apiStatusV2 } from '../http/status-v2';
 import { createdKey, readPage, sendPage, slicePage, sortForPages } from '../http/pagination';
@@ -1517,6 +1520,24 @@ tripsRoute.delete('/:tripId/transits/:transitId', async (c) => {
 export const INVITATION_ACCEPTED_MESSAGE = 'If that person has an account, they will see the invitation.';
 
 /**
+ * The data of that 202: `notice` says whether this server e-mails invited addresses (INVITE_EMAIL_ENABLED), so the app can
+ * tell the owner "we e-mailed them" or "let them know yourself". It depends on the server's switch only, never on the
+ * address, so it tells nothing about accounts.
+ */
+export interface InviteAnswer {
+  notice: 'email' | 'none';
+}
+
+/** Start the e-mail an invitation outcome may produce (background; see inviteByEmail and the switch). */
+function notifyInvitation(c: Context<{ Bindings: Env; Variables: ContextVariables }>, db: Db, outcome: InviteOutcome, ownerId: number, emailOn: boolean): void {
+  const gap = emailOn ? { resendGapHours: INVITE_RESEND_GAP_HOURS } : {};
+  if (outcome.kind === 'member') notifyInvited(c, db, { collaboratorId: outcome.id, ownerId, ...gap });
+  else if (!emailOn) return;
+  else if (outcome.kind === 'pending_member') notifyInvited(c, db, { collaboratorId: outcome.id, ownerId, ...gap });
+  else if (outcome.kind === 'address') notifyAddressInvited(c, db, { invitationId: outcome.id, ownerId });
+}
+
+/**
  * GET /api/trips/:tripId/collaborators
  * The owner sees everyone invited (pending included) with e-mail addresses. A member sees the owner's and
  * the other accepted members' display names and roles only (the owner invited them; no e-mails, no ids,
@@ -1582,11 +1603,17 @@ tripsRoute.post(
 
     const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
     if ('error' in access) return denied(c, access, 'Trip not found');
+    // Per trip, with INVITE_EMAIL_ENABLED (docs/design/INVITATIONS.md: every invitation may then mail somebody): counted
+    // only once the caller is known to own the trip, so nobody else can spend the owner's quota. Counts attempts, whatever
+    // the address, like the per-user and per-IP buckets. Off, nothing changes.
+    const emailOn = inviteEmailEnabled(c.env);
+    const limited = emailOn ? await checkRateLimit(c, POLICIES.collabInvitePerTrip) : null;
+    if (limited) return limited;
 
     // SV-03: the ceilings are counted and the invitation written under the trip's write lock, so two invitations sent at
     // once cannot both pass the last free place of the trip; invitationLimitReached also takes the owner's invitation
     // lock, so two invitations on two different trips cannot both take the owner's last place.
-    const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | { id: number } | undefined> => {
+    const out = await withTripWriteLock(db, tripId, userId, 'owner', async (t): Promise<Response | InviteOutcome> => {
       const limit = await invitationLimitReached(t, tripId, userId);
       if (limit) return limitProblem(c, limit);
       // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
@@ -1597,11 +1624,12 @@ tripsRoute.post(
     });
     if (out.kind !== 'ok') return problem(c, 404, 'not_found', { error: 'Trip not found' });
     if (out.value instanceof Response) return out.value;
-    const created = out.value;
-    // An optional e-mail to the invitee, only for a row that was really created or renewed, after the answer is
-    // decided (background): the owner's 202 is the same whatever happens here.
-    if (created) notifyInvited(c, db, { collaboratorId: created.id, ownerId: userId });
-    const response: ApiResponse<never> = { success: true, message: INVITATION_ACCEPTED_MESSAGE };
+    // The e-mail to the invitee is decided after the answer (background): the owner's 202 is the same whatever happens
+    // here, and whether the address has an account never changes its content or its timing. Off (default), only a row
+    // that was really created or renewed gets the COLLAB-02 notice; on, also a re-invite (24-hour gap) and an address
+    // with no verified account (0040).
+    notifyInvitation(c, db, out.value, userId, emailOn);
+    const response: ApiResponse<InviteAnswer> = { success: true, message: INVITATION_ACCEPTED_MESSAGE, data: { notice: emailOn ? 'email' : 'none' } };
     return c.json(response, 202);
   },
 );
@@ -1666,7 +1694,11 @@ tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLIC
   if (!renewed) {
     return problem(c, 404, 'not_found', { error: 'Collaborator not found' });
   }
-  notifyInvited(c, db, { collaboratorId: renewed.id, ownerId: userId });
+  notifyInvited(c, db, {
+    collaboratorId: renewed.id,
+    ownerId: userId,
+    ...(inviteEmailEnabled(c.env) ? { resendGapHours: INVITE_RESEND_GAP_HOURS } : {}),
+  });
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: renewed.expires_at } };
   return c.json(response);
 });
