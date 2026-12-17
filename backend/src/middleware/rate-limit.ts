@@ -292,6 +292,8 @@ export const POLICIES = {
   clientErrorsGlobal: { name: 'client-errors-global', limit: 120, windowMs: HOUR, key: globalBucket },
   cityFeedPerIp: { name: 'city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
   cityFeedPerUser: { name: 'city-feed-user', limit: 20, windowMs: MIN, key: byUser },
+  // The demo city pages' News and Events cards (anonymous, fixed cities, cached): two calls per page view.
+  demoCityFeedPerIp: { name: 'demo-city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
   // Planner agent (routes/agent.ts, off unless AI_AGENT_ENABLED): a run makes up to 8 model calls on the person's own key
   // and holds a request open for up to two minutes, so few per person; agent/records.ts adds a 24-hour cap from the audit table.
   agentRunPerIp: { name: 'agent-run-ip', limit: 30, windowMs: HOUR, key: byIp },

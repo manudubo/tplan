@@ -11,6 +11,13 @@ import '@/styles/map-focus.css';
  * (`is-dimmed` in map.css: faded, no pointer events, still in the tab order and still announced by their `alt`),
  * the picked day's markers come to the front (`is-day-focus`), its route is drawn, and the map fits its markers.
  * A visible "All days" button on the map goes back; it acts through the day chip, which stays the one source of truth.
+ *
+ * P-04 (production, 2026-12-17): with no day picked, every day's "1", "2", "3" showed at once and overlapped in dense
+ * areas. A number only means something inside one day, so it is shown only there: with several days and none picked
+ * the container carries `map-all-days` and the markers are small squares in their day's colour (the overview most map
+ * apps show for a saved list); the dimmed days are small squares too. Picking a day brings its numbered squares back
+ * at full size. A marker under the finger, the list's highlight or the keyboard focus always shows its number, and
+ * the Leaflet icon box (the target) never shrinks. A one-day map keeps its numbers: nothing repeats there.
  */
 
 type Marker = Leaflet.Marker;
@@ -29,6 +36,9 @@ export interface DayFocus {
   focus(dayKey: string | null): void;
   destroy(): void;
 }
+
+/** On the map container while several days show and none is picked: markers drawn as small unnumbered squares. */
+export const ALL_DAYS_CLASS = 'map-all-days';
 
 const CLOSE_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -55,6 +65,10 @@ export function createDayFocus(
   ['dblclick', 'mousedown', 'touchstart'].forEach((type) => button.addEventListener(type, (e) => e.stopPropagation()));
   map.getContainer().appendChild(button);
 
+  const container = map.getContainer();
+  const multiDay = Object.values(markersByDay).filter((list) => list.length > 0).length > 1;
+  container.classList.toggle(ALL_DAYS_CLASS, multiDay);
+
   const clearRoute = (): void => {
     if (route) map.removeLayer(route);
     route = null;
@@ -71,6 +85,7 @@ export function createDayFocus(
       });
     });
     button.hidden = dayKey === null;
+    container.classList.toggle(ALL_DAYS_CLASS, dayKey === null && multiDay);
     const animate = !prefersReducedMotion();
     if (dayKey === null) {
       map.setView(opts.center, opts.zoom, { animate });
@@ -88,6 +103,7 @@ export function createDayFocus(
     destroy: () => {
       clearRoute();
       button.remove();
+      container.classList.remove(ALL_DAYS_CLASS);
     },
   };
 }

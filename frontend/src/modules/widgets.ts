@@ -5,6 +5,8 @@ import { formatIsoDate } from './dates';
 import { fetchBounded } from './boundedFetch';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
 import { dateLocale, t } from '@/i18n';
+import { locale } from '@/i18n/locale';
+import { resolveConfigUrl } from '@/config/configUrl';
 import { foldOnPhone } from './widgetFold';
 import { loadWidgetStyles } from './itineraryStyles';
 
@@ -26,7 +28,7 @@ export function initWidgets(cityKey: string): void {
     (entries) => {
       entries.forEach(entry => {
         if (entry.isIntersecting) {
-          loadWidgets(cityData.center, cityData.name);
+          loadWidgets(cityKey, cityData.center, cityData.name);
           observer.disconnect();
         }
       });
@@ -62,12 +64,52 @@ function createWidgetsSection(cityName: string): HTMLElement {
   return section;
 }
 
-async function loadWidgets(center: [number, number], cityName: string): Promise<void> {
+async function loadWidgets(cityKey: string, center: [number, number], cityName: string): Promise<void> {
+  const page = { key: cityKey, name: cityName };
   await Promise.all([
     fetchWeather(center[0], center[1]),
-    loadDynamicData(cityName, 'news'),
-    loadDynamicData(cityName, 'events')
+    loadDynamicData(page, 'news'),
+    loadDynamicData(page, 'events')
   ]);
+}
+
+/**
+ * Where the News and Events cards read Google News from (P-03). With a backend (VITE_API_URL set, absolute or a
+ * same-origin path): our own GET /api/public/city-feed, which needs no account and only knows the demo pages. Only a
+ * demo-only build (no backend) still goes through the public CORS proxies; corsproxy.io answers only localhost there.
+ * Same rule as geocoderMode (modules/geocoder.ts), and the CSP follows it (build/cspPlugin.ts).
+ */
+export function feedSource(raw: unknown = import.meta.env.VITE_API_URL): 'api' | 'proxy' {
+  return typeof raw === 'string' && raw.trim() !== '' ? 'api' : 'proxy';
+}
+
+/** Languages the feed endpoint has an edition for that the app speaks; anything else asks for English. */
+function feedLang(): 'en' | 'es' {
+  return locale() === 'es' ? 'es' : 'en';
+}
+
+/** Shape of one item of GET /api/public/city-feed (backend/src/routes/city-feed.ts FeedItem); untrusted. */
+export function itemsFromApi(payload: unknown): NewsItem[] {
+  const data = (payload as { data?: { items?: unknown } } | null)?.data;
+  if (!data || !Array.isArray(data.items)) throw new Error('Unexpected feed payload');
+  const out: NewsItem[] = [];
+  for (const raw of data.items.slice(0, 50)) {
+    const r = raw as { title?: unknown; url?: unknown; source?: unknown; publishedAt?: unknown } | null;
+    if (!r || typeof r.title !== 'string' || typeof r.url !== 'string') continue;
+    out.push({
+      title: r.title,
+      link: r.url,
+      pubDate: typeof r.publishedAt === 'string' ? r.publishedAt : '',
+      source: typeof r.source === 'string' && r.source ? r.source : 'Web',
+    });
+  }
+  return out;
+}
+
+async function fetchFromApi(page: DemoPage, type: 'news' | 'events'): Promise<NewsItem[]> {
+  const base = resolveConfigUrl(String(import.meta.env.VITE_API_URL));
+  const qs = new URLSearchParams({ kind: type, city: page.key, lang: feedLang() });
+  return fetchBounded(`${base}/public/city-feed?${qs}`, async r => itemsFromApi(await r.json()), WIDGET_TIMEOUT_MS);
 }
 
 /** Per-request time budget for the weather API and each news proxy (headers + body). */
@@ -154,34 +196,48 @@ function renderWeather(container: HTMLElement, data: WeatherData): void {
 
 const PROXIES = ['allorigins', 'corsproxy'] as const;
 
-async function loadDynamicData(city: string, type: 'news' | 'events', userRetry = false): Promise<void> {
+interface DemoPage { key: string; name: string }
+
+async function loadDynamicData(page: DemoPage, type: 'news' | 'events', userRetry = false): Promise<void> {
   const container = document.querySelector(`#widget-${type} .widget-content`) as HTMLElement;
   if (!container) return;
+  const city = page.name;
+  const source = feedSource();
 
-  const cacheKey = `${type}_v5_${city}`;
+  // v6: the backend answer is in the app's language, so the language is part of the key.
+  const cacheKey = source === 'api' ? `${type}_v6_${page.key}_${feedLang()}` : `${type}_v5_${city}`;
   const cached = getCache<NewsItem[]>(cacheKey);
   if (cached?.length) { renderList(container, cached, type, city); return; }
 
-  const query = type === 'news' ? `"${city}" Japan tourism` : `${city} Japan festival event`;
-  // A proxy that answered with no items is an answer ("nothing found"); one that failed is not. Only when every
-  // proxy failed is it a failure, and the card says so with the shared piece instead of "no results" (D-09).
+  // A source that answered with no items is an answer ("nothing found"); one that failed is not. Only when every
+  // source failed is it a failure, and the card says so with the shared piece instead of "no results" (D-09).
   let items: NewsItem[] = [];
   let answered = false;
   let failure: unknown;
-  for (const proxy of PROXIES) {
+  if (source === 'api') {
     try {
-      items = await fetchWithProxy(query, proxy);
+      items = await fetchFromApi(page, type);
       answered = true;
-      if (items.length) break;
     } catch (err) {
-      // Keep the error that carries an HTTP status (429, 5xx) over a bare network one: it says more.
-      if (failure === undefined || (err as { status?: unknown }).status !== undefined) failure = err;
+      failure = err;
+    }
+  } else {
+    const query = type === 'news' ? `"${city}" Japan tourism` : `${city} Japan festival event`;
+    for (const proxy of PROXIES) {
+      try {
+        items = await fetchWithProxy(query, proxy);
+        answered = true;
+        if (items.length) break;
+      } catch (err) {
+        // Keep the error that carries an HTTP status (429, 5xx) over a bare network one: it says more.
+        if (failure === undefined || (err as { status?: unknown }).status !== undefined) failure = err;
+      }
     }
   }
   if (!answered) {
     await renderFeedFailure(container, type, failure, userRetry, () => {
       renderLoading(container, type);
-      void loadDynamicData(city, type, true);
+      void loadDynamicData(page, type, true);
     });
     return;
   }
@@ -203,9 +259,13 @@ function renderLoading(container: HTMLElement, type: 'news' | 'events'): void {
 
 /**
  * The failure piece of a card (modules/failure.ts, loaded only when a card fails so the page does not carry it):
- * what could not load, the shared sentence for the kind (no connection, server problem, rate limit with its wait)
- * and Try again, which reloads this card only. After a retry the person asked for, the focus goes back to the new
- * button (the old one went with the loader).
+ * what could not load and Try again, which reloads this card only. After a retry the person asked for, the focus goes
+ * back to the new button (the old one went with the loader).
+ *
+ * P-03: a reason is shown only when the person can act on it. A rate limit says how long to wait (and holds the
+ * button). Anything else is just "unavailable right now": the shared sentences named "the server" and "your
+ * connection" for a third-party feed that failed while the rest of the page (map tiles included) loaded fine, which
+ * sent people to check a connection that worked. Being offline is already said once, by the page's offline banner.
  */
 async function renderFeedFailure(
   container: HTMLElement,
@@ -216,8 +276,11 @@ async function renderFeedFailure(
 ): Promise<void> {
   const { renderFailure, classifyFailure, focusFailure } = await import('./failure');
   container.setAttribute('aria-busy', 'false');
+  const failure = classifyFailure(err);
+  const actionable = failure.kind === 'rate';
   const piece = renderFailure({
-    failure: classifyFailure(err),
+    failure: actionable ? failure : { kind: 'upstream', retryAfterSec: null },
+    headingOnly: !actionable,
     heading: type === 'news' ? t('widgets.newsUnavailable') : t('widgets.eventsUnavailable'),
     headingTag: 'p',
     onRetry,

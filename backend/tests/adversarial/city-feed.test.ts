@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../../src/index';
-import { __cityFeedCacheSizeForTests, __resetCityFeedForTests, parseFeed, plainText, safeLink } from '../../src/routes/city-feed';
+import { DEMO_FEED_CITIES, __cityFeedCacheSizeForTests, __resetCityFeedForTests, parseFeed, plainText, safeLink } from '../../src/routes/city-feed';
 import { POLICIES, __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../../src/middleware/rate-limit';
 import { createSigner, createTestDatabase, installFakeNetwork, makeEnv, makeUser, type Signer } from './harness';
 import type { Env } from '../../src/types';
@@ -458,5 +458,67 @@ describe('helpers', () => {
     expect(parseFeed('hello')).toBeNull();
     expect(parseFeed('<!DOCTYPE x><rss></rss>')).toBeNull();
     expect(parseFeed('<rss></rss>')).toEqual([]);
+  });
+});
+
+// P-03: the demo city pages are read without an account. They used to read Google News through public CORS proxies
+// from the browser (corsproxy.io refuses non-localhost origins, allorigins.win has no guarantee), so their News and
+// Events cards failed in production whenever the one live proxy did.
+describe('GET /api/public/city-feed (demo city pages, anonymous)', () => {
+  const demo = (q: string) => call(`/api/public/city-feed?${q}`, null);
+
+  it('answers without a token, from the same parser and cache as the trip route', async () => {
+    const r = await demo('kind=news&city=kyoto');
+    expect(r.status).toBe(200);
+    expect(r.body.data.kind).toBe('news');
+    expect(r.body.data.items[0]).toMatchObject({ title: 'Kyoto turns on the lights', source: 'Example Times' });
+    expect(r.headers.get('cache-control')).toBe('public, max-age=900');
+    expect(upstream).toHaveLength(1);
+    expect(upstream[0]!.url.host).toBe('news.google.com');
+    expect(upstream[0]!.url.searchParams.get('q')).toBe('Kyoto Japan');
+    await demo('kind=news&city=kyoto');
+    expect(upstream).toHaveLength(1);
+  });
+
+  it('the caller picks a demo page, never the search text: any other city is a 400 with no upstream call', async () => {
+    for (const city of ['Kyoto', 'paris', 'kyoto Japan', 'news.google.com', '__proto__', 'constructor', '']) {
+      const r = await demo(`kind=news&city=${encodeURIComponent(city)}`);
+      expect(r.status, city).toBe(400);
+      expect(r.body.code).toBe('invalid_city');
+    }
+    expect((await demo('kind=weather&city=kyoto')).body.code).toBe('invalid_kind');
+    expect((await demo('kind=news&city=kyoto&lang=xx')).body.code).toBe('invalid_lang');
+    expect(upstream).toHaveLength(0);
+  });
+
+  it('events search the city name; the language picks the canonical edition', async () => {
+    await demo('kind=events&city=tokyo2&lang=es');
+    expect(upstream[0]!.url.searchParams.get('q')).toBe('Tokyo events OR festival OR concert');
+    expect(upstream[0]!.url.searchParams.get('hl')).toBe('es-419');
+  });
+
+  it('a failing upstream is a 502 problem that is not cached', async () => {
+    reply = () => xmlResponse('nope', 503);
+    const r = await demo('kind=news&city=osaka');
+    expect(r.status).toBe(502);
+    expect(r.body.code).toBe('upstream_unavailable');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect(__cityFeedCacheSizeForTests()).toBe(0);
+  });
+
+  it('is rate limited per IP', async () => {
+    __setRateLimitingEnabledForTests(true);
+    __resetRateLimitsForTests();
+    let last = 0;
+    for (let i = 0; i <= POLICIES.demoCityFeedPerIp.limit; i++) last = (await demo('kind=news&city=kyoto')).status;
+    expect(last).toBe(429);
+  });
+
+  it('the authenticated trip route still needs a token', async () => {
+    expect((await call('/api/city-feed?kind=news&city=Kyoto', null)).status).toBe(401);
+  });
+
+  it('knows every demo page key and nothing else', () => {
+    expect(Object.keys(DEMO_FEED_CITIES).sort()).toEqual(['hakone', 'kyoto', 'nagoya', 'naoshima', 'osaka', 'takayama', 'tokyo', 'tokyo2']);
   });
 });

@@ -98,7 +98,9 @@ describe('widgets time budget (IR-05)', () => {
     // D-09: two proxies that did not answer is a failure the card says so, not "no recent news".
     await vi.dynamicImportSettled();
     expect(text('#widget-news .widget-content')).toContain('News unavailable right now.');
-    expect(text('#widget-news .widget-content')).toContain("Couldn't reach the server. Check your connection and try again.");
+    // P-03: no "check your connection" for a third party that did not answer; Try again stays.
+    expect(text('#widget-news .widget-content')).not.toContain('connection');
+    expect(document.querySelector('#widget-news-retry')).not.toBeNull();
     expect(text('#widget-news .widget-content')).not.toContain('No recent news');
     expect(document.querySelector('#widget-news .widget-content')?.getAttribute('aria-busy')).toBe('false');
   });

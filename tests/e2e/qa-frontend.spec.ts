@@ -213,6 +213,15 @@ test.describe('@qa-noauth widgets', () => {
     </channel></rss>`;
     await page.route(/allorigins/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ contents: rss }) }));
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1|api\.allorigins)/, (r) => r.abort());
+    // P-03: a build with an API reads the backend's demo feed instead; the same hostile items, as the backend's JSON.
+    await page.route('**/api/public/city-feed?**', (r) => r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { kind: 'news', items: [
+        { title: '<img src=x onerror=window.__pwned=1> Hello', url: 'javascript:window.__pwned=1', source: 'S', publishedAt: null },
+        { title: 'Fine article', url: 'https://example.com/ok', source: 'S', publishedAt: null },
+      ] } }),
+    }));
     await loadOsakaWidgets(page);
     await expect(page.locator('#widget-news .widget-link')).toHaveCount(1);
     await expect(page.locator('#widget-news .widget-link')).toHaveAttribute('href', 'https://example.com/ok');

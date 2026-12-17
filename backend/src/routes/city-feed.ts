@@ -321,6 +321,22 @@ async function fetchItems(p: FeedParams, env: Env): Promise<FeedItem[] | null> {
 // Route
 // ---------------------------------------------------------------------------
 
+/** The cached answer, or one fresh from upstream (null when the upstream failed; failures are not cached). */
+async function feedFor(params: FeedParams, env: Env): Promise<FeedItem[] | null> {
+  const key = [params.city, params.country, params.kind, params.lang].map((s) => s.toLowerCase()).join('|');
+  const hit = cache.get(key);
+  if (hit && clock() - hit.at < CACHE_TTL_MS) {
+    cache.delete(key); // refresh LRU position
+    cache.set(key, hit);
+    return hit.items;
+  }
+  const items = await fetchItems(params, env);
+  if (!items) return null;
+  cache.set(key, { at: clock(), items });
+  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  return items;
+}
+
 const cityFeed = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
 cityFeed.use('*', rateLimit(POLICIES.cityFeedPerIp), authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail, rateLimit(POLICIES.cityFeedPerUser));
@@ -329,25 +345,69 @@ cityFeed.get('/', async (c) => {
   const params = parseParams({ kind: c.req.query('kind'), city: c.req.query('city'), country: c.req.query('country'), lang: c.req.query('lang') });
   if ('error' in params) return problem(c, 400, params.error);
 
-  const key = [params.city, params.country, params.kind, params.lang].map((s) => s.toLowerCase()).join('|');
-  const hit = cache.get(key);
-  if (hit && clock() - hit.at < CACHE_TTL_MS) {
-    cache.delete(key); // refresh LRU position
-    cache.set(key, hit);
-    c.header('Cache-Control', 'private, max-age=900');
-    return c.json({ success: true, data: { kind: params.kind, items: hit.items } });
-  }
-
-  const items = await fetchItems(params, c.env);
+  const items = await feedFor(params, c.env);
   if (!items) {
     c.header('Cache-Control', 'no-store');
     return problem(c, 502, UPSTREAM_UNAVAILABLE, { error: 'feed_unavailable' });
   }
-
-  cache.set(key, { at: clock(), items });
-  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
   c.header('Cache-Control', 'private, max-age=900');
   return c.json({ success: true, data: { kind: params.kind, items } });
 });
 
 export default cityFeed;
+
+// ---------------------------------------------------------------------------
+// Demo city pages (anonymous): GET /api/public/city-feed?kind=news|events&city=<page key>&lang=…
+// ---------------------------------------------------------------------------
+
+/**
+ * P-03 (2026-12-17): the demo city pages (kyoto.html and the rest) are read without an account, so they could not use
+ * the route above and read Google News through two public CORS proxies from the browser. corsproxy.io refuses
+ * non-localhost origins on its free tier, so in production only api.allorigins.win was left, a free relay with no
+ * guarantee: the News and Events cards failed whenever it did. This route serves those pages from our own origin.
+ *
+ * It is not an open search proxy: `city` is one of the demo pages' keys (frontend/src/data/itinerary.ts) and the
+ * server maps it to the search text, so an anonymous caller cannot choose what is searched. The whole upstream load is
+ * bounded by the cache: at most (cities x kinds x languages) searches per 30 minutes, whatever the traffic.
+ */
+export const DEMO_FEED_CITIES: Readonly<Record<string, string>> = {
+  tokyo: 'Tokyo',
+  tokyo2: 'Tokyo',
+  kyoto: 'Kyoto',
+  osaka: 'Osaka',
+  nagoya: 'Nagoya',
+  takayama: 'Takayama',
+  naoshima: 'Naoshima',
+  hakone: 'Hakone',
+};
+const DEMO_COUNTRY = 'Japan';
+
+/** Validated demo parameters, or the name of the first one that is not acceptable. */
+export function parseDemoParams(q: { kind?: string; city?: string; lang?: string }): FeedParams | { error: string } {
+  if (q.kind !== 'news' && q.kind !== 'events') return { error: 'invalid_kind' };
+  const city = typeof q.city === 'string' && Object.prototype.hasOwnProperty.call(DEMO_FEED_CITIES, q.city) ? DEMO_FEED_CITIES[q.city] : undefined;
+  if (!city) return { error: 'invalid_city' };
+  const lang = q.lang === undefined || q.lang === '' ? 'en' : q.lang;
+  if (!Object.prototype.hasOwnProperty.call(EDITIONS, lang)) return { error: 'invalid_lang' };
+  return { kind: q.kind, city, country: DEMO_COUNTRY, lang: lang as FeedLang };
+}
+
+export const demoCityFeed = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
+
+// Per IP only: no account, no database. Mounted before /public (routes/index.ts), whose middleware would add a database
+// connection this route does not need.
+demoCityFeed.use('*', rateLimit(POLICIES.demoCityFeedPerIp));
+
+demoCityFeed.get('/', async (c) => {
+  const params = parseDemoParams({ kind: c.req.query('kind'), city: c.req.query('city'), lang: c.req.query('lang') });
+  if ('error' in params) return problem(c, 400, params.error);
+
+  const items = await feedFor(params, c.env);
+  if (!items) {
+    c.header('Cache-Control', 'no-store');
+    return problem(c, 502, UPSTREAM_UNAVAILABLE, { error: 'feed_unavailable' });
+  }
+  // The same answer for everyone who opens the page: the browser may keep it for the cache's lifetime.
+  c.header('Cache-Control', 'public, max-age=900');
+  return c.json({ success: true, data: { kind: params.kind, items } });
+});

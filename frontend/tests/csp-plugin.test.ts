@@ -15,10 +15,10 @@ import {
   type CspTarget,
 } from '../build/cspPlugin';
 
-const STATIC_CONNECT =
-  'https://api.allorigins.win https://corsproxy.io https://api.open-meteo.com';
-/** Demo-only builds (no API) still geocode straight from the browser. */
-const STATIC_CONNECT_DEMO = `${STATIC_CONNECT} https://nominatim.openstreetmap.org`;
+// P-03: with an API the news cards read /api/public/city-feed, so the public RSS proxies are gone from the policy.
+const STATIC_CONNECT = 'https://api.open-meteo.com';
+/** Demo-only builds (no API) still read news through the RSS proxies and geocode straight from the browser. */
+const STATIC_CONNECT_DEMO = `${STATIC_CONNECT} https://api.allorigins.win https://corsproxy.io https://nominatim.openstreetmap.org`;
 
 function directives(csp: string): Record<string, string> {
   return Object.fromEntries(
@@ -45,6 +45,14 @@ describe('buildCsp', () => {
     expect(withApi['connect-src']).not.toContain('nominatim');
     const demo = directives(buildCsp({ apiUrl: '  ', keycloakUrl: '', target: 'build' }));
     expect(demo['connect-src']).toContain('https://nominatim.openstreetmap.org');
+  });
+
+  it('P-03: the public RSS proxies are only in a demo-only build; with an API the news go through /api', () => {
+    const withApi = directives(buildCsp({ apiUrl: '/api', keycloakUrl: '/auth', target: 'build' }));
+    expect(withApi['connect-src']).not.toMatch(/allorigins|corsproxy/);
+    const demo = directives(buildCsp({ apiUrl: undefined, keycloakUrl: undefined, target: 'build' }));
+    expect(demo['connect-src']).toContain('https://api.allorigins.win');
+    expect(demo['connect-src']).toContain('https://corsproxy.io');
   });
 
   it('single-host mode: API and Keycloak paths on one origin reduce to that origin once', () => {

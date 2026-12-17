@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as L from 'leaflet';
-import { createDayFocus } from '../src/modules/dayFocus';
+import { ALL_DAYS_CLASS, createDayFocus } from '../src/modules/dayFocus';
 
 // Its own file, imported by dayFocus.ts, so the editor's preview map (which loads map.css) does not pay for it.
 const css = readFileSync(resolve(__dirname, '../src/styles/map-focus.css'), 'utf8');
@@ -131,6 +131,38 @@ describe('day focus on the map', () => {
     focus.destroy();
     expect(el.querySelector('.map-focus-reset')).toBeNull();
     expect(el.querySelectorAll('path.day-focus-route')).toHaveLength(0);
+  });
+});
+
+// P-04: with every day showing, the repeated "1", "2", "3" of each day overlapped; numbers now show only inside a day.
+describe('all days at once (P-04)', () => {
+  it('several days and none picked: the map shows the unnumbered overview; picking a day leaves it; reset returns', () => {
+    const focus = mount();
+    expect(el.classList.contains(ALL_DAYS_CLASS)).toBe(true);
+    focus.focus('d2');
+    expect(el.classList.contains(ALL_DAYS_CLASS)).toBe(false);
+    focus.focus(null);
+    expect(el.classList.contains(ALL_DAYS_CLASS)).toBe(true);
+    focus.destroy();
+    expect(el.classList.contains(ALL_DAYS_CLASS)).toBe(false);
+  });
+
+  it('a map with one day keeps its numbers (nothing repeats there)', () => {
+    markersByDay = { d1: markersByDay['d1']!, d2: [] };
+    mount();
+    expect(el.classList.contains(ALL_DAYS_CLASS)).toBe(false);
+  });
+
+  it('CSS: overview and dimmed markers are 16px squares centred in the unchanged 28px box, number hidden, not on focus', () => {
+    const rule = /\.leaflet-container\.map-all-days \.leaflet-marker-icon:not\(\.is-highlighted\):not\(:focus-visible\) \.numbered-marker,\s*\.leaflet-marker-icon\.is-dimmed:not\(\.is-highlighted\):not\(:focus-visible\) \.numbered-marker\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    const body = rule![1]!;
+    expect(body).toMatch(/width: 16px;/);
+    expect(body).toMatch(/height: 16px;/);
+    expect(body).toMatch(/margin: 6px;/); // (28 - 16) / 2: same centre, so the anchor and the leader lines stay right
+    expect(body).toMatch(/color: transparent !important;/); // the fg colour is inline (markerColors.ts)
+    expect(body).toMatch(/transform: none;/);
+    expect(body).not.toMatch(/transition|animation/); // nothing moves: reduced motion needs no extra rule
   });
 });
 

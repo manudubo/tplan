@@ -13,6 +13,8 @@ export const en = {
 
   // Map and weather helpers shared with the demo pages
   'map.imageryFailed': 'Map imagery could not load. Markers and links still work.',
+  // Tile credit around the OpenStreetMap link (modules/baseMap.ts tileAttribution); {osm} is the link.
+  'map.osmCredit': '{osm} contributors',
   'map.viewItinerary': 'View itinerary',
   'map.markerLabel': '{number}. {label} – show details',
   'map.markerLabelDates': '{number}. {label}, {dates} – show details',

@@ -278,18 +278,28 @@ test.describe('create trip', () => {
 test.describe('news and events', () => {
   const RSS = '<rss><channel><item><title>Headline - Source</title><link>https://example.com/n/1</link><pubDate>Mon, 01 Jan 2026 00:00:00 GMT</pubDate><source>Source</source></item></channel></rss>';
 
-  /** Both RSS proxies answer the same way; `answer` can be swapped while the page is open. */
+  /**
+   * Both RSS proxies and the backend's demo feed (P-03: a build with an API reads /api/public/city-feed) answer the
+   * same way; `answer` can be swapped while the page is open. A 200 answer is RSS for a proxy and JSON for the API.
+   */
   async function openCity(page: Page, first: (route: Route) => Promise<void>) {
     let answer = first;
     await mockKeycloakLoggedOut(page);
     await stubMapThirdParty(page);
     await mockOpenMeteo(page, 'ok');
-    await page.route(/api\.allorigins\.win|corsproxy\.io/, (route) => answer(route));
+    await page.route(/api\.allorigins\.win|corsproxy\.io|\/api\/public\/city-feed/, (route) => answer(route));
     await page.goto('tokyo.html');
     await page.locator('.widgets-section').scrollIntoViewIfNeeded();
     await unfoldWidgets(page); // news and events start closed on a phone
     return { setAnswer: (next: (route: Route) => Promise<void>) => { answer = next; } };
   }
+
+  /** A good answer in the shape of whoever was asked: RSS for a proxy, the backend's JSON for /api/public/city-feed. */
+  const feedOk = (route: Route, rss: string): Promise<void> => {
+    if (!route.request().url().includes('/api/public/city-feed')) return route.fulfill({ status: 200, headers: CORS, contentType: 'application/xml', body: rss });
+    const items = [...rss.matchAll(/<item><title>(.*?)<\/title><link>(.*?)<\/link>/g)].map((m) => ({ title: m[1], url: m[2], source: 'Source', publishedAt: null }));
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ success: true, data: { kind: 'news', items } }) });
+  };
 
   const proxyFail = (kind: Kind) => (route: Route): Promise<void> => {
     if (kind === 'network') return route.abort('connectionrefused');
@@ -305,7 +315,9 @@ test.describe('news and events', () => {
         await expect(card.locator('.failure')).toBeVisible();
         await expect(card.locator('.failure')).toHaveAttribute('role', 'alert');
         await expect(card.locator('.failure-title')).toHaveText(title);
-        await expect(card.locator('.failure-body')).toHaveText(SENTENCE[kind]);
+        // P-03: a reason only when the person can act on it (a rate limit's wait); offline is the banner's to say.
+        if (kind === 'rate') await expect(card.locator('.failure-body')).toHaveText(SENTENCE[kind]);
+        else await expect(card.locator('.failure-body')).toHaveCount(0);
         await expect(card).toHaveAttribute('aria-busy', 'false');
         await expect(card).not.toContainText(/No recent/);
         const retry = card.locator(`#widget-${id}-retry`);
@@ -325,7 +337,7 @@ test.describe('news and events', () => {
     await expect(page.locator('#widget-news-retry')).toBeFocused();
     await expect(page.locator('#widget-events .failure')).toBeVisible(); // the other card was left alone
 
-    setAnswer((route) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/xml', body: RSS }));
+    setAnswer((route) => feedOk(route, RSS));
     await page.locator('#widget-news-retry').tap();
     await expect(page.locator('#widget-news li.widget-list-item')).toHaveCount(1);
     await expect(page.locator('#widget-news .failure')).toHaveCount(0);
@@ -342,7 +354,7 @@ test.describe('news and events', () => {
   });
 
   test('nothing found is still "nothing found": a proxy that answered with no items is not a failure', async ({ page }) => {
-    await openCity(page, (route) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/xml', body: '<rss><channel></channel></rss>' }));
+    await openCity(page, (route) => feedOk(route, '<rss><channel></channel></rss>'));
     const card = page.locator('#widget-news .widget-content');
     await expect(card.locator('.widget-empty[role="status"]')).toHaveText('No recent news found.');
     await expect(card.locator('.failure')).toHaveCount(0);

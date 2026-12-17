@@ -26,9 +26,14 @@ export interface TileProvider {
   hosts: readonly string[];
 }
 
+/** The link the OSM licence asks for; the words around it are localised by modules/baseMap.ts (P-05). */
+export const OSM_COPYRIGHT_LINK = '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+/** English credit: the CSP plugin and any caller without i18n. */
+export const OSM_ATTRIBUTION = `&copy; ${OSM_COPYRIGHT_LINK} contributors`;
+
 const OSM_PROVIDER: TileProvider = {
   url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  attribution: OSM_ATTRIBUTION,
   maxZoom: 19,
   hosts: ['tile.openstreetmap.org'],
 };

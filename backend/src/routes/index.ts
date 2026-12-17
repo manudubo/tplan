@@ -9,7 +9,7 @@ import recoveryRoute from './recovery';
 import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
-import cityFeedRoute from './city-feed';
+import cityFeedRoute, { demoCityFeed } from './city-feed';
 import clientErrorsRoute from './client-errors';
 import calendarRoute from './calendar';
 import agentRoute from './agent';
@@ -24,6 +24,10 @@ const routes = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 routes.route('/health', health);
 routes.route('/users', usersRoute);
 routes.route('/trips', tripsRoute);
+
+// News and events of the demo city pages (P-03): anonymous, fixed cities. Mounted BEFORE publicRoute, whose
+// middleware (use '*': rate limit and a database connection) would otherwise run for this path too.
+routes.route('/public/city-feed', demoCityFeed);
 
 // Public routes — no authentication middleware applied here.
 // Individual route handlers are responsible for not requiring auth.
