@@ -195,4 +195,18 @@ describe('upgrade-compat.yml: Postgres 18 with PostGIS (fichas 01 and 07)', () =
     expect(runs).toContain('npm run test --workspace=backend');
     expect(runs.join('\n')).not.toMatch(/vitest run \S/);
   });
+
+  it('.env.example switches production to exactly the image this job tests, on its own volume', () => {
+    const env = text('deploy/selfhost/.env.example').split('\n');
+    expect(env.find((l) => /^# POSTGRES_IMAGE=/.test(l))).toBe(`# POSTGRES_IMAGE=${image}`);
+    expect(env).toContain('# POSTGRES_VOLUME=pgdata18');
+    const compose = parse(text('deploy/selfhost/docker-compose.prod.yml')) as {
+      volumes: Record<string, unknown>;
+      services: Record<string, { volumes?: string[]; environment?: Record<string, string> }>;
+    };
+    expect(Object.keys(compose.volumes)).toEqual(expect.arrayContaining(['pgdata', 'pgdata18']));
+    const pg = compose.services['postgres']!;
+    expect(pg.volumes).toContain('${POSTGRES_VOLUME:-pgdata}:/var/lib/postgresql/data');
+    expect(pg.environment?.['PGDATA']).toBe('/var/lib/postgresql/data');
+  });
 });

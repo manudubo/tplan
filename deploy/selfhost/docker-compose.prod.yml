@@ -68,6 +68,9 @@ services:
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env}
       KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set in .env}
+      # The data directory, written out: the default of the 16 image, and what the 18+ images need to keep using
+      # this mount point (they moved PGDATA to /var/lib/postgresql/18/docker; docker-library/postgres#1259).
+      PGDATA: /var/lib/postgresql/data
     command:
       - postgres
       - -c
@@ -79,7 +82,9 @@ services:
       - -c
       - log_min_duration_statement=2000
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # POSTGRES_VOLUME (ficha 01): a new major starts on an empty volume, restored from backup.sh; the old one stays
+      # untouched for the rollback (docs/security/upgrade-postgres-18-postgis.md). Only a volume declared below works.
+      - ${POSTGRES_VOLUME:-pgdata}:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [db]
     shm_size: 128m
@@ -316,6 +321,8 @@ networks:
 
 volumes:
   pgdata:
+  # Postgres 18 with PostGIS (POSTGRES_VOLUME=pgdata18): empty until the upgrade runbook restores into it.
+  pgdata18:
   # Deletion ledger (ACC-01): one line per deleted account, never rotated. This volume is the live copy; backup.sh
   # puts a copy in every backup (encrypted with BACKUP_AGE_RECIPIENTS_FILE; backups run on the host, no mount here).
   ledger:

@@ -1161,6 +1161,31 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
     "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
   expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
     "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
+  # Ficha 01: the Postgres data volume follows POSTGRES_VOLUME (only a declared one), PGDATA stays on the mount point.
+  pg_json() { # KEY=VAL... -> "<volume source>:<target>|<PGDATA>|<image>"
+    (
+      for kv in "$@"; do export "${kv?}"; done
+      # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+      . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+      compose config --format json 2>&1 | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    p = json.loads(raw)["services"]["postgres"]
+except Exception:
+    print("error"); sys.exit(0)
+v = [x for x in p.get("volumes", []) if x.get("target") == "/var/lib/postgresql/data"]
+print("|".join([",".join("%s:%s" % (x.get("source"), x["target"]) for x in v), (p.get("environment") or {}).get("PGDATA", "-"), p["image"]]))'
+    )
+  }
+  # shellcheck disable=SC2016  # the literal ${POSTGRES_IMAGE:-...} text of the compose file
+  pg_default="$(sed -n 's/^    image: \${POSTGRES_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
+  expect_eq "compose: Postgres keeps volume pgdata and its image by default, PGDATA written out" \
+    "pgdata:/var/lib/postgresql/data|/var/lib/postgresql/data|$pg_default" "$(pg_json)"
+  pg18="docker.io/postgis/postgis:18-3.7-alpine@sha256:$(printf '%064d' 18)"
+  expect_eq "compose: POSTGRES_IMAGE and POSTGRES_VOLUME=pgdata18 switch both, same mount point and PGDATA" \
+    "pgdata18:/var/lib/postgresql/data|/var/lib/postgresql/data|$pg18" "$(pg_json POSTGRES_IMAGE="$pg18" POSTGRES_VOLUME=pgdata18)"
+  expect_eq "compose: an undeclared POSTGRES_VOLUME is refused (no silent new empty volume)" "error" "$(pg_json POSTGRES_VOLUME=typo)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
