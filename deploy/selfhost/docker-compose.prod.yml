@@ -175,15 +175,15 @@ services:
       NOMINATIM_URL: ${NOMINATIM_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_REQUESTS: ${LOG_REQUESTS:-false}
-      API_STATUS_V2: ${API_STATUS_V2:-false}
+      API_STATUS_V2: ${API_STATUS_V2:-true}
       PASSKEYS_FROM_BACKEND: ${PASSKEYS_FROM_BACKEND:-false}
       # Planner agent (docs/design/agente-planner.md): off unless "true"; the key is each person's own (X-AI-Key).
       AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
       # Field Web Vitals beacon (docs/practices/web-vitals-budgets.md): off unless "true"; logs only, no table.
-      WEB_VITALS_BEACON_ENABLED: ${WEB_VITALS_BEACON_ENABLED:-false}
+      WEB_VITALS_BEACON_ENABLED: ${WEB_VITALS_BEACON_ENABLED:-true}
       STEPUP_REQUIRE_ACR: ${STEPUP_REQUIRE_ACR:-false}
       # Invitation e-mails to every invited address (docs/design/INVITATIONS.md): off unless "true".
-      INVITE_EMAIL_ENABLED: ${INVITE_EMAIL_ENABLED:-false}
+      INVITE_EMAIL_ENABLED: ${INVITE_EMAIL_ENABLED:-true}
       # Row-level security (docs/security/rls-runbook.md): off unless "true"; then DATABASE_URL_JOBS is required.
       DB_RLS_CONTEXT: ${DB_RLS_CONTEXT:-false}
       DATABASE_URL_JOBS: ${DATABASE_URL_JOBS:-}
@@ -194,12 +194,12 @@ services:
       AGENT_TOKEN_EXCHANGE_AUDIENCE: ${AGENT_TOKEN_EXCHANGE_AUDIENCE:-japan-trip-api}
       AGENT_TOKEN_EXCHANGE_SCOPE: ${AGENT_TOKEN_EXCHANGE_SCOPE:-tplan:read}
       # DPoP proofs checked and only logged (docs/security/dpop-log-only.md): off unless "log".
-      DPOP_MODE: ${DPOP_MODE:-off}
+      DPOP_MODE: ${DPOP_MODE:-log}
       DPOP_PUBLIC_ORIGIN: ${DPOP_PUBLIC_ORIGIN:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       # Places near the hotel (roadmap ficha 07): off unless "true"; PostGIS when installed, haversine otherwise.
-      PLACES_NEARBY_ENABLED: ${PLACES_NEARBY_ENABLED:-false}
+      PLACES_NEARBY_ENABLED: ${PLACES_NEARBY_ENABLED:-true}
       NODE_OPTIONS: --max-old-space-size=192
     depends_on:
       postgres:

@@ -48,25 +48,25 @@ services:
         VITE_TILE_PROVIDER: ${TILE_PROVIDER:-}
         VITE_TILE_URL: ${TILE_URL:-}
         # Trip page to editor inside the same document, no second session check (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): opt-in, off by default.
-        VITE_FEATURE_INDOC_HANDOFF: ${FEATURE_INDOC_HANDOFF:-false}
+        VITE_FEATURE_INDOC_HANDOFF: ${FEATURE_INDOC_HANDOFF:-true}
         # Motion v2: same-document View Transitions for day tabs, a dropped stop and closing a sheet (docs/design/MOTION-SYSTEM.md): opt-in, off by default.
-        VITE_FEATURE_MOTION_V2: ${FEATURE_MOTION_V2:-false}
+        VITE_FEATURE_MOTION_V2: ${FEATURE_MOTION_V2:-true}
         # Trip colour from its cover photo, contrast computed in OKLCH (docs/design/COVER-THEME.md): opt-in, off by default.
-        VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-false}
+        VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-true}
         # Place bank, ideas without a day in the trip editor (docs/design/PLACE-BANK.md, migration 0039): opt-in, off by default.
-        VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-false}
+        VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-true}
         # Invite links in the share dialog of the trip editor (docs/design/INVITATIONS.md, migration 0040): opt-in, off by default.
-        VITE_FEATURE_INVITE_LINK: ${FEATURE_INVITE_LINK:-false}
+        VITE_FEATURE_INVITE_LINK: ${FEATURE_INVITE_LINK:-true}
         # DPoP proofs on API calls, checked and only logged by the backend (docs/security/dpop-log-only.md, DPOP_MODE=log): opt-in, off by default.
-        VITE_FEATURE_DPOP: ${FEATURE_DPOP:-false}
+        VITE_FEATURE_DPOP: ${FEATURE_DPOP:-true}
         # WebAuthn Signal API on the profile page (docs/design/roadmap/02-passkeys-signal-api.md): opt-in, off by default.
-        VITE_PASSKEY_SIGNAL: ${PASSKEY_SIGNAL:-false}
+        VITE_PASSKEY_SIGNAL: ${PASSKEY_SIGNAL:-true}
         # Step-up sign-in before deleting the account or a passkey (docs/security/stepup-acr-runbook.md): opt-in, off by default.
         VITE_STEPUP_ACR: ${STEPUP_ACR:-false}
         # Field Web Vitals beacon, a sample of page loads (docs/practices/web-vitals-budgets.md): opt-in, off by default.
-        VITE_WEB_VITALS_BEACON: ${WEB_VITALS_BEACON:-false}
+        VITE_WEB_VITALS_BEACON: ${WEB_VITALS_BEACON:-true}
         # The map as a canvas in the trip editor: day chips on the map, add a place by a long press or a right click (docs/design/MAP-CANVAS.md): opt-in, off by default.
-        VITE_FEATURE_MAP_CANVAS: ${FEATURE_MAP_CANVAS:-false}
+        VITE_FEATURE_MAP_CANVAS: ${FEATURE_MAP_CANVAS:-true}
         # Deployed commit in /version.json (deploy.sh exports it from git; audit 2026-12-12 annex 14).
         APP_COMMIT: ${APP_COMMIT:-}
     image: ${PROXY_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local}
