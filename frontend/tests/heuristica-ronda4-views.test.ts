@@ -68,3 +68,13 @@ describe('L-01 / UX-04: on a short phone the landing shows its first action with
     }
   });
 });
+
+describe('D-04 / UX-20: the hotel button of every demo city page has a name, not "H"', () => {
+  const pages = ['tokyo', 'tokyo2', 'kyoto', 'osaka', 'hakone', 'nagoya', 'naoshima', 'takayama'];
+
+  it.each(pages)('%s.html: aria-label from the catalog, like trip.html', (page) => {
+    const button = /<button[^>]*id="hotel-btn"[^>]*>/.exec(src(`${page}.html`))?.[0] ?? '';
+    expect(button).toMatch(/aria-label="Center map on hotel"/);
+    expect(button).toMatch(/data-i18n-attr="[^"]*aria-label:city\.centerHotel/);
+  });
+});
