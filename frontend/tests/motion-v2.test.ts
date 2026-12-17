@@ -211,3 +211,44 @@ describe('day tabs: motionDirection and dayTabTransition', () => {
     await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('closing a sheet (openSheet) with motion v2', () => {
+  type Proto = { showModal?: () => void; close?: () => void };
+  const proto = HTMLDialogElement.prototype as unknown as Proto;
+  const saved = { showModal: proto.showModal, close: proto.close };
+  beforeEach(() => {
+    proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    proto.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { proto.showModal = saved.showModal; proto.close = saved.close; });
+
+  it('the close button slides it out a frame later, then the focus is back on the opener and onClose ran once', async () => {
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
+    const vt = stubVt();
+    const { openSheet } = await import('@/modules/sheet');
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    const onClose = vi.fn();
+    const sheet = openSheet({ title: 'Sheet', body: document.createElement('div'), onClose });
+    sheet.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click();
+    expect(vt.calls).toHaveLength(1);
+    expect(document.documentElement.dataset['motionVt']).toBe('sheet');
+    expect(sheet.element.isConnected).toBe(true); // still there for the old snapshot
+    await vi.waitFor(() => expect(sheet.element.isConnected).toBe(false));
+    expect(document.activeElement).toBe(opener);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('close() from code stays instant, and so does every close with the switch off', async () => {
+    const vt = stubVt();
+    const { openSheet } = await import('@/modules/sheet');
+    const a = openSheet({ title: 'A', body: document.createElement('div') });
+    a.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click(); // switch off
+    expect(a.element.isConnected).toBe(false);
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
+    const b = openSheet({ title: 'B', body: document.createElement('div') });
+    b.close();
+    expect(b.element.isConnected).toBe(false);
+    expect(vt.calls).toHaveLength(0);
+  });
+});

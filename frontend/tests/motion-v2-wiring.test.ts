@@ -8,6 +8,7 @@ import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { ITINERARY } from '@/data/itinerary';
 import { renderCityShell } from '@/modules/cityPage';
+import { openSheet } from '@/modules/sheet';
 import { accessOf } from '@/modules/collaboration';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
@@ -158,5 +159,18 @@ describe('a stop moved in the editor route', () => {
     rows()[0]!.querySelector<HTMLElement>('[data-role="down"]')!.click();
     expect(rec.motion).toHaveLength(1);
     expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Osaka', 'Kyoto', 'Tokyo']);
+  });
+});
+
+describe('a sheet or dialog the person closes', () => {
+  it("the close button goes through runMotionTransition('sheet'); close() from code does not", () => {
+    const a = openSheet({ title: 'A', body: document.createElement('div') });
+    a.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click();
+    expect(rec.motion).toEqual([{ kind: 'sheet', named: 0 }]);
+    expect(a.element.isConnected).toBe(false);
+    const b = openSheet({ title: 'B', body: document.createElement('div') });
+    b.close();
+    expect(rec.motion).toHaveLength(1);
+    expect(b.element.isConnected).toBe(false);
   });
 });
