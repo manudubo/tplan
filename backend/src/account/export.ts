@@ -1,6 +1,20 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
-import { activities, bankPlaces, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
+import {
+  activities,
+  bankPlaces,
+  days,
+  destinations,
+  pendingEmailInvitations,
+  tripBudgets,
+  tripCalendarFeeds,
+  tripCollaborators,
+  tripExpenses,
+  tripFxRates,
+  tripInviteLinks,
+  transits,
+  trips,
+} from '../db/schema';
 import type { User } from '../db/queries/users';
 import { getInvitationBlocks } from '../db/queries/invitation-blocks';
 import { getCoversForExport } from '../db/queries/covers';
@@ -43,10 +57,15 @@ import { getCoversForExport } from '../db/queries/covers';
  * no day yet, in the order they were added, with the same fields as a place (name, coordinates, notes, Maps link). A trip
  * without ideas has `bank: []`.
  *
+ * Version 7 adds, per trip, the invitations of docs/design/INVITATIONS.md (0040): `email_invitations`, the invitations
+ * to an address without an account yet, as role, dates and when the invitation e-mail went out (`emailed_at`, null when
+ * none did), never the address (it belongs to someone else); and `invite_links`, the invite links the owner made, as role,
+ * `max_uses`, `uses`, dates and `revoked`, never the token (only its hash is stored, and the hash is a lookup key).
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 6;
+export const EXPORT_VERSION = 7;
 /**
  * Above this the export is refused (413): a safeguard against an unbounded response, not a limit anyone meets.
  * 32 MiB = the worst case of the cover pictures (20 MiB quota as base64, 26.7 MiB) plus about 5 MiB for the trip text.
@@ -143,6 +162,10 @@ export interface ExportedTrip {
   budget: ExportedBudget | null;
   collaborators: ExportedCollaborator[];
   calendar_feed: { enabled: true; created_at: string; renewed_at: string } | null;
+  /** Invitations to an address without an account (version 7): never the address. */
+  email_invitations: { role: string; invited_at: string; expires_at: string; emailed_at: string | null }[];
+  /** Invite links (version 7): never the token. */
+  invite_links: { role: string; max_uses: number | null; uses: number; created_at: string; expires_at: string; revoked: boolean }[];
 }
 export interface ExportedCollaboration {
   block_all_invitations: boolean;
@@ -190,7 +213,7 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
   const blocks = await getInvitationBlocks(db, user.id);
 
   const tripIds = rows.map((t) => t.id);
-  const [budgetRows, expenseRows, rateRows, feedRows] = tripIds.length
+  const [budgetRows, expenseRows, rateRows, feedRows, addressRows, linkRows] = tripIds.length
     ? await Promise.all([
         db.select().from(tripBudgets).where(inArray(tripBudgets.trip_id, tripIds)),
         db.select().from(tripExpenses).where(inArray(tripExpenses.trip_id, tripIds)).orderBy(asc(tripExpenses.id)),
@@ -198,8 +221,30 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
         db.select({ trip_id: tripCalendarFeeds.trip_id, created_at: tripCalendarFeeds.created_at, rotated_at: tripCalendarFeeds.rotated_at })
           .from(tripCalendarFeeds)
           .where(inArray(tripCalendarFeeds.trip_id, tripIds)),
+        db.select({
+          trip_id: pendingEmailInvitations.trip_id,
+          role: pendingEmailInvitations.role,
+          created_at: pendingEmailInvitations.created_at,
+          expires_at: pendingEmailInvitations.expires_at,
+          notified_at: pendingEmailInvitations.notified_at,
+        })
+          .from(pendingEmailInvitations)
+          .where(inArray(pendingEmailInvitations.trip_id, tripIds))
+          .orderBy(asc(pendingEmailInvitations.created_at), asc(pendingEmailInvitations.id)),
+        db.select({
+          trip_id: tripInviteLinks.trip_id,
+          role: tripInviteLinks.role,
+          max_uses: tripInviteLinks.max_uses,
+          uses: tripInviteLinks.uses,
+          created_at: tripInviteLinks.created_at,
+          expires_at: tripInviteLinks.expires_at,
+          revoked_at: tripInviteLinks.revoked_at,
+        })
+          .from(tripInviteLinks)
+          .where(inArray(tripInviteLinks.trip_id, tripIds))
+          .orderBy(asc(tripInviteLinks.created_at), asc(tripInviteLinks.id)),
       ])
-    : [[], [], [], []];
+    : [[], [], [], [], [], []];
 
   return {
     format: EXPORT_FORMAT,
@@ -281,6 +326,19 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
         const f = feedRows.find((r) => r.trip_id === t.id);
         return f ? { enabled: true as const, created_at: iso(f.created_at) as string, renewed_at: iso(f.rotated_at) as string } : null;
       })(),
+      email_invitations: addressRows
+        .filter((r) => r.trip_id === t.id)
+        .map((r) => ({ role: r.role, invited_at: iso(r.created_at) as string, expires_at: iso(r.expires_at) as string, emailed_at: iso(r.notified_at) })),
+      invite_links: linkRows
+        .filter((r) => r.trip_id === t.id)
+        .map((r) => ({
+          role: r.role,
+          max_uses: r.max_uses,
+          uses: r.uses,
+          created_at: iso(r.created_at) as string,
+          expires_at: iso(r.expires_at) as string,
+          revoked: r.revoked_at !== null,
+        })),
       destinations: t.destinations.map((d) => ({
         city: d.city_name,
         country: d.country,

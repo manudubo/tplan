@@ -48,6 +48,11 @@ export interface Env {
    * also asks for `acr` of level 2 (passkey) in the token. Off by default; only with the realm's LoA flow in place.
    */
   STEPUP_REQUIRE_ACR?: string;
+  /**
+   * Invitation e-mails to every invited address and the resend gap (config/invite-email.ts, docs/design/INVITATIONS.md):
+   * "true" or "1" turns them on. Off by default: invitations behave as before 0040.
+   */
+  INVITE_EMAIL_ENABLED?: string;
   KEYCLOAK_URL: string;
   KEYCLOAK_REALM: string;
   VALID_AUDIENCES: string;        // comma-separated, e.g. "japan-trip-frontend"

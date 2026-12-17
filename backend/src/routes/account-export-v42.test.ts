@@ -77,7 +77,7 @@ describe('GET /api/users/me/export, versions 2 and 3', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(6);
+    expect(EXPORT_VERSION).toBe(7);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
@@ -168,7 +168,7 @@ describe('GET /api/users/me/export, version 6 (place bank, 0039)', () => {
       ($1, 'Nanzen-ji', NULL, NULL, NULL, NULL, now())`, [trip.id]);
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
-    expect(res.body['version']).toBe(6);
+    expect(res.body['version']).toBe(EXPORT_VERSION);
     const trips = res.body['trips'] as Array<{ name: string; bank: unknown[] }>;
     expect(trips.find((t) => t.name === 'Ideas')!.bank).toEqual([
       { name: 'Gion', lat: 35.0037, lng: 135.7788, notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion' },
@@ -176,5 +176,41 @@ describe('GET /api/users/me/export, version 6 (place bank, 0039)', () => {
     ]);
     expect(trips.find((t) => t.name === 'Empty')!.bank).toEqual([]);
     expect(JSON.stringify(res.body)).not.toMatch(/"trip_id"|"version":1\b/);
+  });
+});
+
+describe('GET /api/users/me/export, version 7 (invitations, 0040)', () => {
+  it('carries the address invitations and the invite links of the owner\'s trips, never the address nor the token', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const trip = await insertTrip(owner.id, { name: 'Shared' });
+    await insertTrip(owner.id, { name: 'Alone' });
+    await q(
+      `INSERT INTO pending_email_invitations (trip_id, invited_by, email, role, expires_at, notified_at)
+       VALUES ($1, $2, 'friend-of-ana@example.org', 'viewer', now() + interval '14 days', now())`,
+      [trip.id, owner.id],
+    );
+    const made = await call('POST', `/api/trips/${trip.id}/invite-links`, { sub: owner.sub, env: kc.env, headers: owner.headers, body: { role: 'editor' } });
+    expect(made.status).toBe(201);
+    const token = (made.body['data'] as { token: string }).token;
+    await call('DELETE', `/api/trips/${trip.id}/invite-links/${(made.body['data'] as { id: number }).id}`, { sub: owner.sub, env: kc.env, headers: owner.headers });
+
+    const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
+    expect(res.status).toBe(200);
+    expect(res.body['version']).toBe(7);
+    const trips = res.body['trips'] as Array<Record<string, any>>;
+    const shared = trips.find((t) => t['name'] === 'Shared')!;
+    expect(shared['email_invitations']).toEqual([
+      { role: 'viewer', invited_at: expect.any(String), expires_at: expect.any(String), emailed_at: expect.any(String) },
+    ]);
+    expect(shared['invite_links']).toEqual([
+      { role: 'editor', max_uses: 1, uses: 0, created_at: expect.any(String), expires_at: expect.any(String), revoked: true },
+    ]);
+    const alone = trips.find((t) => t['name'] === 'Alone')!;
+    expect(alone['email_invitations']).toEqual([]);
+    expect(alone['invite_links']).toEqual([]);
+    const text = JSON.stringify(res.body);
+    expect(text).not.toContain('friend-of-ana');
+    expect(text).not.toContain(token);
+    expect(text).not.toMatch(/token_hash|[0-9a-f]{64}/);
   });
 });

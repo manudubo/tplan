@@ -9,7 +9,8 @@
 
 import '@/i18n/areas/collab';
 import { formatDateTime, t as tr } from '@/i18n';
-import type { ApiCollaborator, ApiTransfer, CollaboratorLimit } from '@/api/client';
+import type { ApiCollaborator, ApiTransfer, CollaboratorLimit, InviteLink, InviteLinkRole } from '@/api/client';
+import type { InviteLinksApi } from '@/modules/inviteLinks';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';
 import { OFFER_DAYS, openTransferDialog } from '@/pages/transferDialog';
 import { announce, h } from '../ui/h';
@@ -18,8 +19,11 @@ import { withFieldAttrs } from '@/modules/formAttrs';
 
 const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 
-/** What the person is told after "Send invitation". Identical for every address. */
-export const inviteSentText = (): string => tr('editor.collab.inviteSent');
+/**
+ * What the person is told after "Send invitation". Identical for every address; `emailed` comes from the server's switch
+ * (InviteAnswer.notice), never from the address: "we e-mailed them" or "let them know yourself".
+ */
+export const inviteSentText = (emailed = false): string => tr(emailed ? 'editor.collab.inviteEmailed' : 'editor.collab.inviteSent');
 
 /**
  * What the owner is told when an invitation or a Resend fails. A 409 says which ceiling was reached when the server
@@ -55,6 +59,105 @@ function codeOf(err: unknown): string | undefined {
 
 function limitOf(err: unknown): CollaboratorLimit | null {
   return (err as { collaboratorLimit?: CollaboratorLimit | null } | null)?.collaboratorLimit ?? null;
+}
+
+/** The server's ceiling of live invite links on one trip (backend INVITE_LINK_LIMITS.perTrip). */
+export const LIVE_LINKS_PER_TRIP = 20;
+
+/** What the owner is told when an invite link could not be made. */
+export function linkErrorText(err: unknown): string {
+  const status = statusOf(err);
+  if (status === 409 && codeOf(err) === 'invite_link_limit') return tr('editor.collab.linkErrLimit', { max: LIVE_LINKS_PER_TRIP });
+  if (status === 429) return tr('editor.collab.linkErr429');
+  if (status === 403) return tr('editor.collab.err403');
+  return tr('editor.collab.linkErr');
+}
+
+/** One live link in words: role, uses and expiry ("Can edit · 0 of 1 uses · expires 31 Dec 2026"). */
+export function linkRowText(link: InviteLink): string {
+  const uses = link.max_uses === null
+    ? tr('editor.collab.linkUsesAny', { used: link.uses })
+    : tr('editor.collab.linkUsesOf', { used: link.uses, max: link.max_uses });
+  return tr('editor.collab.linkRow', { role: ROLE_LABEL[link.role], uses, date: formatDateTime(new Date(link.expires_at), { dateStyle: 'medium' }) });
+}
+
+/**
+ * The invite-link part of the panel (owner only, behind VITE_FEATURE_INVITE_LINK): pick a role, "Copy invite link" makes a
+ * new link and copies it (the token is shown only in that answer, so a failed copy leaves it in a field to copy by hand),
+ * and the live links are listed with "Revoke". Each press makes a new link: an old one cannot be shown again.
+ */
+function mountLinks(links: InviteLinksApi, tripId: string, say: (text: string) => void, isDestroyed: () => boolean): HTMLElement {
+  let seq = 0;
+  const role = h('select', { id: 'collab-link-role', name: 'link-role', class: 'input' },
+    ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
+  role.setAttribute('aria-label', tr('editor.collab.linkRoleLabel'));
+  const copy = h('button', { type: 'button', class: 'btn btn-secondary', id: 'collab-link-copy', text: tr('editor.collab.linkCopy') });
+  const field = h('input', { type: 'text', id: 'collab-link-field', readOnly: true, hidden: true, attrs: { 'aria-label': tr('editor.collab.linkField') } });
+  field.classList.add('input');
+  const list = h('ul', { class: 'te-collab-list', id: 'collab-link-list', attrs: { 'aria-labelledby': 'collab-link-active' } });
+  const activeTitle = h('p', { class: 'form-hint', id: 'collab-link-active', text: tr('editor.collab.linkActive'), hidden: true });
+  const none = h('p', { class: 'form-hint', id: 'collab-link-none', text: tr('editor.collab.linkNone'), hidden: true });
+  const loadNote = h('p', { class: 'form-hint', id: 'collab-link-load', hidden: true });
+
+  function linkRow(link: InviteLink): HTMLElement {
+    const text = linkRowText(link);
+    const revoke = h('button', { type: 'button', class: 'btn btn-link btn-small', text: tr('editor.collab.linkRevoke'), attrs: { 'aria-label': tr('editor.collab.linkRevokeFor', { row: text }) } });
+    revoke.addEventListener('click', () => {
+      revoke.disabled = true;
+      links.revoke(tripId, link.id)
+        .then(() => { say(tr('editor.collab.linkRevoked')); void load(); })
+        .catch(() => { revoke.disabled = false; say(tr('editor.collab.linkRevokeFailed')); });
+    });
+    return h('li', { class: 'te-collab-row' },
+      h('div', { class: 'te-collab-who' }, h('span', { text })),
+      h('div', { class: 'te-collab-actions' }, revoke));
+  }
+
+  async function load(): Promise<void> {
+    const mine = ++seq;
+    try {
+      const live = await links.list(tripId);
+      if (isDestroyed() || mine !== seq) return;
+      list.replaceChildren(...live.map(linkRow));
+      activeTitle.hidden = live.length === 0;
+      none.hidden = live.length > 0;
+      loadNote.hidden = true;
+    } catch {
+      if (isDestroyed() || mine !== seq) return;
+      loadNote.textContent = tr('editor.collab.linksLoadFailed');
+      loadNote.hidden = false;
+    }
+  }
+
+  copy.addEventListener('click', () => {
+    copy.disabled = true;
+    field.hidden = true;
+    field.value = '';
+    links.create(tripId, role.value as InviteLinkRole)
+      .then(async (made) => {
+        const url = links.url(made.token);
+        if (await links.copy(url)) {
+          say(tr('editor.collab.linkCopied'));
+        } else {
+          // Shown only now: the server keeps the token as a hash and cannot give it again.
+          field.value = url;
+          field.hidden = false;
+          field.focus();
+          field.select();
+          say(tr('editor.collab.linkCopyFailed'));
+        }
+        void load();
+      })
+      .catch((err: unknown) => { say(linkErrorText(err)); })
+      .finally(() => { copy.disabled = false; });
+  });
+
+  void load();
+  return h('div', { class: 'te-collab-links', id: 'collab-links' },
+    h('h4', { class: 'te-h3', id: 'collab-link-title', text: tr('editor.collab.linkTitle') }),
+    h('p', { class: 'form-hint', id: 'collab-link-intro', text: tr('editor.collab.linkIntro') }),
+    h('div', { class: 'te-collab-invite' }, role, copy),
+    field, loadNote, activeTitle, none, list);
 }
 
 export interface MountedPanel {
@@ -246,7 +349,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
     email.removeAttribute('aria-invalid');
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
-      .then(() => { email.value = ''; say(inviteSentText()); void load(); })
+      .then((answer) => { email.value = ''; say(inviteSentText(answer?.notice === 'email')); void load(); })
       .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err), limitOf(err))); })
       .finally(() => { send.disabled = false; });
   });
@@ -254,7 +357,8 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   const el = h('section', { class: 'te-collab te-card', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
     h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
     h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
-    form, status, loadNote, retry, empty, list, transferNote);
+    form, status, loadNote, retry, empty, list, transferNote,
+    api.links ? mountLinks(api.links, tripId, say, () => destroyed) : null);
 
   void load();
 

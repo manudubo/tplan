@@ -32,7 +32,23 @@ export interface InviteNotice {
  * sent: the person turned these mails off, the address is not verified, the row is gone or already answered, or a cap
  * is reached.
  */
-export async function claimInviteNotice(db: Db, collaboratorId: number, ownerId: number): Promise<InviteNotice | undefined> {
+export async function claimInviteNotice(
+  db: Db,
+  collaboratorId: number,
+  ownerId: number,
+  // INVITE_EMAIL_ENABLED (0040): not again within `resendGapHours` of the last mail for this row, and the owner's cap also
+  // counts the mails to addresses without an account. Without it, exactly the COLLAB-02 claim.
+  opts: { resendGapHours?: number } = {},
+): Promise<InviteNotice | undefined> {
+  const gap = opts.resendGapHours;
+  const extra =
+    gap === undefined
+      ? sql``
+      : sql`AND (c.invite_notified_at IS NULL OR c.invite_notified_at <= now() - make_interval(hours => ${gap}::int))`;
+  const addressMails =
+    gap === undefined
+      ? sql`0`
+      : sql`(SELECT count(*) FROM pending_email_invitations y WHERE y.invited_by = c.invited_by AND y.notified_at > now() - interval '24 hours')`;
   const { rows } = await db.execute<{ to: string; owner_name: string; trip_name: string; role: 'viewer' | 'editor' }>(sql`
     UPDATE trip_collaborators c
        SET invite_notified_at = now()
@@ -47,8 +63,9 @@ export async function claimInviteNotice(db: Db, collaboratorId: number, ownerId:
        AND u.email_verified_at IS NOT NULL
        AND u.email <> ''
        AND u.deletion_state IS NULL
+       ${extra}
        AND (SELECT count(*) FROM trip_collaborators x
-             WHERE x.invited_by = c.invited_by AND x.invite_notified_at > now() - interval '24 hours') < ${EMAIL_CAPS.perOwner}::int
+             WHERE x.invited_by = c.invited_by AND x.invite_notified_at > now() - interval '24 hours') + ${addressMails} < ${EMAIL_CAPS.perOwner}::int
        AND (SELECT count(*) FROM trip_collaborators x
              WHERE x.user_id = c.user_id AND x.invite_notified_at > now() - interval '24 hours') < ${EMAIL_CAPS.perRecipient}::int
     RETURNING u.email AS "to", o.name AS owner_name, t.name AS trip_name, c.role AS role`);

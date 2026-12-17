@@ -71,3 +71,10 @@
 .te-collab-actions .te-collab-remove { color: var(--jp-danger); }
 .transfer-modal ul { margin: 0 0 12px; padding-left: 20px; }
 .transfer-modal li { margin-bottom: 6px; overflow-wrap: anywhere; }
+/* Invite links (docs/design/INVITATIONS.md, VITE_FEATURE_INVITE_LINK): under the people, set apart by a rule. */
+.te-collab-links { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--jp-border); }
+.te-collab-links > * { margin: 0; }
+.te-collab-links [hidden] { display: none; }
+.te-collab-links .te-collab-invite { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 720px) { .te-collab-links .te-collab-invite { grid-template-columns: auto auto; justify-content: start; } }
+#collab-link-field { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; font: inherit; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); color: var(--jp-text); }

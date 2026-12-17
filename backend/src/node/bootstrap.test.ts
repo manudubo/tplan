@@ -69,6 +69,7 @@ const SELFHOST: RawEnv = {
   PASSKEYS_FROM_BACKEND: 'false',
   AI_AGENT_ENABLED: 'false',
   STEPUP_REQUIRE_ACR: 'false',
+  INVITE_EMAIL_ENABLED: 'false',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',

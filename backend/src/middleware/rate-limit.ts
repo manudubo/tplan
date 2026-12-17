@@ -162,6 +162,12 @@ export const byBodyEmail = (c: Context): string | null => {
   return typeof body?.email === 'string' ? `email:${body.email.trim().toLowerCase()}` : null;
 };
 
+/** Count by the trip in the path (`:tripId`); use it only after the caller's role on the trip was checked. */
+export const byTripParam = (c: Context): string | null => {
+  const id = c.req.param('tripId');
+  return id && /^\d{1,10}$/.test(id) ? `trip:${id}` : null;
+};
+
 /** One shared bucket for the whole service (a global ceiling on mail sent). */
 export const globalBucket = (): string => 'global';
 
@@ -177,38 +183,48 @@ export function rateLimitedResponse(c: Context, retryAfterS: number) {
  */
 export function rateLimit(...policies: RateLimitPolicy[]): MiddlewareHandler {
   return async (c, next) => {
-    if (!enabled) return next();
-    const now = clock();
-    let blocked: { policy: RateLimitPolicy; key: string; resetAt: number } | null = null;
-    for (const policy of policies) {
-      const k = policy.key(c);
-      if (k === null) continue;
-      const key = `${policy.name}|${k}`;
-      let hit: RateLimitHit;
-      try {
-        hit = await store.hit(key, policy.windowMs, now);
-      } catch (err) {
-        // A broken shared store must not take the API down: fail open, loudly.
-        log.error('ratelimit.store_error', { policy: policy.name, error: err });
-        continue;
-      }
-      if (hit.count > policy.limit && !blocked) blocked = { policy, key, resetAt: hit.resetAt };
-    }
-    if (!blocked) return next();
-    const retryAfter = Math.max(1, Math.ceil((blocked.resetAt - now) / 1000));
-    if (!(store instanceof MemoryRateLimitStore) || store.markLogged(blocked.key)) {
-      log.warn('ratelimit.exceeded', {
-        request_id: (c.get as (k: string) => unknown)('requestId'),
-        policy: blocked.policy.name,
-        // Bucket kind only (ip/sub/global) — not the address or subject itself.
-        bucket: blocked.key.split('|')[1]?.split(':')[0],
-        retry_after_s: retryAfter,
-      });
-      // Same once-per-window moment as the log line, and no actor: a flood is not a person.
-      recordEvent(c, 'ratelimit');
-    }
-    return rateLimitedResponse(c, retryAfter);
+    const limited = await checkRateLimit(c, ...policies);
+    return limited ?? next();
   };
+}
+
+/**
+ * The same check as the rateLimit middleware, for a handler that must count only after its own checks (for example a
+ * per-trip bucket counted only for the trip's owner, so nobody else can use up the owner's quota). The 429 to return,
+ * or null to go on.
+ */
+export async function checkRateLimit(c: Context, ...policies: RateLimitPolicy[]): Promise<Response | null> {
+  if (!enabled) return null;
+  const now = clock();
+  let blocked: { policy: RateLimitPolicy; key: string; resetAt: number } | null = null;
+  for (const policy of policies) {
+    const k = policy.key(c);
+    if (k === null) continue;
+    const key = `${policy.name}|${k}`;
+    let hit: RateLimitHit;
+    try {
+      hit = await store.hit(key, policy.windowMs, now);
+    } catch (err) {
+      // A broken shared store must not take the API down: fail open, loudly.
+      log.error('ratelimit.store_error', { policy: policy.name, error: err });
+      continue;
+    }
+    if (hit.count > policy.limit && !blocked) blocked = { policy, key, resetAt: hit.resetAt };
+  }
+  if (!blocked) return null;
+  const retryAfter = Math.max(1, Math.ceil((blocked.resetAt - now) / 1000));
+  if (!(store instanceof MemoryRateLimitStore) || store.markLogged(blocked.key)) {
+    log.warn('ratelimit.exceeded', {
+      request_id: (c.get as (k: string) => unknown)('requestId'),
+      policy: blocked.policy.name,
+      // Bucket kind only (ip/sub/global) — not the address or subject itself.
+      bucket: blocked.key.split('|')[1]?.split(':')[0],
+      retry_after_s: retryAfter,
+    });
+    // Same once-per-window moment as the log line, and no actor: a flood is not a person.
+    recordEvent(c, 'ratelimit');
+  }
+  return rateLimitedResponse(c, retryAfter);
 }
 
 const MIN = 60_000;
@@ -280,6 +296,13 @@ export const POLICIES = {
   // cannot be used to tell registered addresses from unregistered ones.
   collabInvitePerIp: { name: 'collab-invite-ip', limit: 60, windowMs: HOUR, key: byIp },
   collabInvitePerUser: { name: 'collab-invite-user', limit: 30, windowMs: 24 * HOUR, key: byUser },
+  // Invitations of one trip (docs/design/INVITATIONS.md): counted with checkRateLimit after the owner check, so only the
+  // owner's own attempts fill it. Invite links: created by the owner, and joined by anybody signed in.
+  collabInvitePerTrip: { name: 'collab-invite-trip', limit: 20, windowMs: 24 * HOUR, key: byTripParam },
+  inviteLinkCreatePerUser: { name: 'invite-link-create-user', limit: 20, windowMs: 24 * HOUR, key: byUser },
+  inviteLinkCreatePerTrip: { name: 'invite-link-create-trip', limit: 10, windowMs: 24 * HOUR, key: byTripParam },
+  inviteLinkJoinPerIp: { name: 'invite-link-join-ip', limit: 30, windowMs: HOUR, key: byIp },
+  inviteLinkJoinPerUser: { name: 'invite-link-join-user', limit: 20, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },
   geocodePerUser: { name: 'geocode-user', limit: 20, windowMs: MIN, key: byUser },
   // Wikidata suggestions: a third-party upstream like Nominatim.

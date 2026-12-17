@@ -1,6 +1,6 @@
 /**
  * The collaboration writes both fake backends share (COLLAB-01 / COLLAB-02): invite, change role, remove, resend, leave,
- * answer an invitation. They answer like backend/src/routes/trips.ts (status and envelope) and keep no state: the lists
+ * answer an invitation, and the invite links (0040). They answer like backend/src/routes/trips.ts (status and envelope) and keep no state: the lists
  * the dashboard and the editor read stay whatever the spec passed to `mockApi` (`sharedTrips`, `invitations`).
  *
  * `null` means "not a collaboration route": the caller goes on to its own routing and, if nothing matches, to the
@@ -40,7 +40,8 @@ export function collabRoute(
     if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || (role !== 'viewer' && role !== 'editor')) {
       return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
     }
-    return { status: 202, body: { success: true, message: INVITATION_ACCEPTED_MESSAGE } };
+    // `notice` is the server's switch INVITE_EMAIL_ENABLED (off by default), never something about the address.
+    return { status: 202, body: { success: true, message: INVITATION_ACCEPTED_MESSAGE, data: { notice: 'none' } } };
   }
   if (m(/^\/trips\/\d+\/collaborators\/(\d+)$/)) {
     if (method === 'PATCH') {
@@ -90,5 +91,54 @@ export function collabRoute(
     }
     if (method === 'DELETE') return ok(undefined, 'Offer withdrawn');
   }
+
+  // ---- invite links (docs/design/INVITATIONS.md, routes/invite-links.ts) ----------------------------------------------
+  // Stateless like the rest: the list is empty, a made link carries FAKE_INVITE_TOKEN, and the outcome of a join is chosen
+  // by the token's first word (FAKE_JOIN_TOKENS), so a spec can open each answer the real route gives.
+  if (m(/^\/trips\/\d+\/invite-links$/)) {
+    if (method === 'GET') return ok([]);
+    if (method === 'POST') {
+      const role = body['role'];
+      const extra = Object.keys(body).filter((k) => k !== 'role' && k !== 'max_uses' && k !== 'expires_in_days');
+      if ((role !== 'viewer' && role !== 'editor') || extra.length > 0) {
+        return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
+      }
+      const link = {
+        id: 1,
+        role,
+        max_uses: role === 'editor' ? 1 : null,
+        uses: 0,
+        created_at: '2026-12-17T12:00:00.000Z',
+        expires_at: '2026-12-31T12:00:00.000Z',
+        token: FAKE_INVITE_TOKEN,
+      };
+      return { status: 201, body: { success: true, data: link } };
+    }
+  }
+  if (m(/^\/trips\/\d+\/invite-links\/\d+$/) && method === 'DELETE') return ok(undefined, 'Invite link revoked');
+  if (m(/^\/trips\/invitations\/link$/) && method === 'POST') {
+    const token = body['token'];
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || Object.keys(body).length !== 1) {
+      return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
+    }
+    if (token.startsWith(FAKE_JOIN_TOKENS.missing.slice(0, 7))) return { status: 404, body: { success: false, error: 'Invite link not found', code: 'not_found' } };
+    for (const reason of ['expired', 'revoked', 'used_up'] as const) {
+      if (token.startsWith(FAKE_JOIN_TOKENS[reason].slice(0, 7))) {
+        return { status: 410, body: { success: false, error: 'This invite link is no longer valid.', code: 'invite_link_gone', reason } };
+      }
+    }
+    return ok({ trip_id: 1, role: 'editor', joined: true });
+  }
   return null;
 }
+
+/** The token every invite link made in the fake carries (43 characters, like the real ones). */
+export const FAKE_INVITE_TOKEN = 'e2eInvite'.padEnd(43, 'A');
+
+/** Tokens whose join answers each refusal of the real route; any other well-formed token joins trip 1 as editor. */
+export const FAKE_JOIN_TOKENS = {
+  missing: 'MISSING'.padEnd(43, 'x'),
+  expired: 'EXPIRED'.padEnd(43, 'x'),
+  revoked: 'REVOKED'.padEnd(43, 'x'),
+  used_up: 'USEDUPX'.padEnd(43, 'x'),
+} as const;

@@ -93,13 +93,17 @@ export async function invitationLimitReached(
  * ONE statement whether or not the address matches anything: an unknown or unverified address, the
  * owner's own address, and an existing invitation or membership all insert zero rows, and the caller
  * answers the same thing in every case (the form must not be an account-existence oracle). A duplicate
- * never changes the existing row's role or status (use updateCollaboratorRole for that). Returns the row that was
- * created or renewed (the only case that may be e-mailed), never anything about why there is none.
+ * never changes the existing row's role or status (use updateCollaboratorRole for that). Returns what may produce an
+ * invitation e-mail, for the route to decide in the background (the owner's answer never depends on it):
+ *   member         the collaborator row that was created or renewed (the COLLAB-02 notice);
+ *   pending_member a live pending row that already existed (re-invite: mailed again only with INVITE_EMAIL_ENABLED);
+ *   address        the stored invitation of an address with no verified account (0040, only with INVITE_EMAIL_ENABLED);
+ *   none           nothing to mail (an accepted member, a block, the owner's own address).
  */
 export async function inviteByEmail(
   db: Db,
   args: { tripId: number; ownerId: number; email: string; role: CollaboratorRole },
-): Promise<{ id: number } | undefined> {
+): Promise<InviteOutcome> {
   const email = args.email.trim().toLowerCase();
   // An EXPIRED pending invitation for the same person is renewed (same as Resend: role and person unchanged);
   // a live one, an accepted member and everything else insert and change nothing.
@@ -123,13 +127,24 @@ export async function inviteByEmail(
   // proves itself (V4-10). Same answer to the owner, and never an e-mail to the address.
   if (rows[0]) {
     await db.execute(sql`DELETE FROM pending_email_invitations WHERE trip_id = ${args.tripId}::int AND email = ${email}`);
-  } else {
-    await storeEmailInvitation(db, { tripId: args.tripId, ownerId: args.ownerId, email, role: args.role });
+    return { kind: 'member', id: rows[0].id };
   }
-  // The row that was created or renewed, if any: the only case that may produce a notification e-mail. The caller
-  // answers the owner the same either way.
-  return rows[0];
+  // Re-invite of a live pending invitation of a verified account: nothing changes in the row.
+  const { rows: live } = await db.execute<{ id: number }>(sql`
+    SELECT c.id FROM trip_collaborators c JOIN users u ON u.id = c.user_id
+     WHERE c.trip_id = ${args.tripId}::int AND lower(u.email) = ${email} AND u.email <> '' AND u.email_verified_at IS NOT NULL
+       AND c.invited_by = ${args.ownerId}::int AND c.status = 'pending' AND c.expires_at > now()
+     LIMIT 1`);
+  if (live[0]) return { kind: 'pending_member', id: live[0].id };
+  const stored = await storeEmailInvitation(db, { tripId: args.tripId, ownerId: args.ownerId, email, role: args.role });
+  // The caller answers the owner the same in every case.
+  return stored === undefined ? { kind: 'none' } : { kind: 'address', id: stored };
 }
+
+/** What an invitation may e-mail (see inviteByEmail). Never shown to the owner. */
+export type InviteOutcome =
+  | { kind: 'member' | 'pending_member' | 'address'; id: number }
+  | { kind: 'none' };
 
 /**
  * True when `email` is the address of the account `userId` (case-insensitive, spaces ignored). The only thing this

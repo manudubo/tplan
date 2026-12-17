@@ -866,9 +866,19 @@ export async function getCollaborators(tripId: string): Promise<ApiCollaboratorL
   return request<ApiCollaboratorList>(`/trips/${tripId}/collaborators`, { auth: true });
 }
 
+/**
+ * What the server says about an invitation (docs/design/INVITATIONS.md): `notice` is 'email' when this server e-mails the
+ * invited address (its INVITE_EMAIL_ENABLED switch), 'none' otherwise. It depends on the server only, never on the address.
+ */
+export interface InviteAnswer {
+  notice: 'email' | 'none';
+}
+
 /** Always resolves the same way for any address: the server never says whether an account exists. */
-export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<void> {
-  await request<unknown>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<InviteAnswer> {
+  const data = await request<Partial<InviteAnswer> | undefined>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+  // An older server answers no data: it never e-mailed an address without an account.
+  return { notice: data?.notice === 'email' ? 'email' : 'none' };
 }
 
 export async function updateCollaboratorRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void> {
@@ -886,6 +896,50 @@ export async function removeCollaborator(tripId: string, collaboratorId: number)
 
 export async function leaveTrip(tripId: string): Promise<void> {
   await request<unknown>(`/trips/${tripId}/membership`, { method: 'DELETE', auth: true });
+}
+
+// Invite links (docs/design/INVITATIONS.md, migration 0040): the owner's alone; whoever holds one joins with its role.
+
+export type InviteLinkRole = 'editor' | 'viewer';
+
+/** A live invite link as the owner's list shows it: never its token, which the server keeps only as a hash. */
+export interface InviteLink {
+  id: number;
+  role: InviteLinkRole;
+  /** null: no limit. */
+  max_uses: number | null;
+  uses: number;
+  created_at: string;
+  expires_at: string;
+}
+
+/** A link just made: the only answer that carries the token. */
+export interface NewInviteLink extends InviteLink {
+  token: string;
+}
+
+export async function listInviteLinks(tripId: string): Promise<InviteLink[]> {
+  return request<InviteLink[]>(`/trips/${tripId}/invite-links`, { auth: true });
+}
+
+export async function createInviteLink(tripId: string, role: InviteLinkRole): Promise<NewInviteLink> {
+  return request<NewInviteLink>(`/trips/${tripId}/invite-links`, { method: 'POST', body: { role }, auth: true });
+}
+
+export async function revokeInviteLink(tripId: string, linkId: number): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/invite-links/${linkId}`, { method: 'DELETE', auth: true });
+}
+
+export interface JoinAnswer {
+  trip_id: number;
+  role: 'owner' | 'editor' | 'viewer';
+  /** false: the caller was already on the trip (their role did not change). */
+  joined: boolean;
+}
+
+/** Join with the token of an invite link. 410 `invite_link_gone` carries `reason` (expired, revoked, used_up). */
+export async function joinWithInviteLink(token: string): Promise<JoinAnswer> {
+  return request<JoinAnswer>('/trips/invitations/link', { method: 'POST', body: { token }, auth: true });
 }
 
 // ---------------------------------------------------------------------------

@@ -28,12 +28,15 @@ export interface TripFieldsInput {
 /** The collaborator calls the owner's panel needs (injectable so tests never touch the network). */
 export interface CollaboratorsApi {
   list(tripId: string): Promise<ApiCollaboratorList>;
-  invite(tripId: string, email: string, role: CollaboratorRole): Promise<void>;
+  /** Resolves with what the server says about e-mailing the address (old servers and test doubles: nothing). */
+  invite(tripId: string, email: string, role: CollaboratorRole): Promise<import('@/api/client').InviteAnswer | void>;
   setRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void>;
   resend(tripId: string, collaboratorId: number): Promise<void>;
   offerTransfer(tripId: string, collaboratorId: number): Promise<void>;
   cancelTransfer(tripId: string): Promise<void>;
   remove(tripId: string, collaboratorId: number): Promise<void>;
+  /** The owner's invite links (VITE_FEATURE_INVITE_LINK, docs/design/INVITATIONS.md); absent: the panel has no links part. */
+  links?: import('@/modules/inviteLinks').InviteLinksApi;
 }
 
 /** What the views may ask of the app shell. */

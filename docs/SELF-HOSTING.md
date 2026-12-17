@@ -508,6 +508,11 @@ anything else keeps the default colours).
 `bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
 `FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
 
+**Invitations (docs/design/INVITATIONS.md).** Two switches, both off by default. `INVITE_EMAIL_ENABLED=true` (backend, read at
+start) sends one e-mail to each invited address through the backend's own mail settings (the ones of the sign-in codes).
+`FEATURE_INVITE_LINK=true` (frontend, read at the next build, which `update.sh` runs) shows the invite links in the share dialog;
+the backend part (table `trip_invite_links`, migration 0040) ships always and the migrator applies it.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

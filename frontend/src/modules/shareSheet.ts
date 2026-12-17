@@ -28,6 +28,7 @@ import { plural, t, type MessageKey } from '@/i18n';
 import { getCollaborators, inviteCollaborator, offerTransfer, cancelTransfer, removeCollaborator, resendInvitation, updateCollaboratorRole, updateTrip, type ApiCollaboratorList } from '@/api/client';
 import { classifyFailure, failureText } from '@/modules/failure';
 import { copyText } from '@/modules/share';
+import { inviteLinksApi } from '@/modules/inviteLinks';
 import { openSheet, type SheetHandle } from '@/modules/sheet';
 import { mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
 import type { CollaboratorsApi } from '@/pages/trip-edit/views/types';
@@ -72,6 +73,7 @@ export const realShareApi: ShareApi = {
     offerTransfer,
     cancelTransfer,
     remove: removeCollaborator,
+    links: inviteLinksApi(),
   },
 };
 
@@ -250,6 +252,7 @@ export function openShareSheet(options: ShareSheetOptions): SheetHandle | null {
       offerTransfer: (id, who) => refresh(api.collaborators.offerTransfer(id, who)),
       cancelTransfer: (id) => refresh(api.collaborators.cancelTransfer(id)),
       remove: (id, who) => refresh(api.collaborators.remove(id, who)),
+      links: api.collaborators.links,
     };
     panel = mountCollaboratorsPanel(wrapped, trip.id, () => trip.name);
     const heading = el('h3', 'te-h3 share-people-heading', t('share.people'));
