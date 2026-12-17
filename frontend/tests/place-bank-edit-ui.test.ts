@@ -145,3 +145,35 @@ describe('the city of an idea (0043)', () => {
     expect(store.trip.bank[0]!._dest ?? null).toBeNull();
   });
 });
+
+describe('a place of a day back to the ideas', () => {
+  it('each place has "Back to ideas" named with it; it leaves the day, the undo bar says so and the focus goes to the next place', async () => {
+    const { store, ctx } = setup([]);
+    const kyoto = store.trip.destinations[0]!._key;
+    store.addActivity(kyoto, '2026-03-01', { name: 'Kinkaku-ji' });
+    store.addActivity(kyoto, '2026-03-01', { name: 'Ryoan-ji' });
+    const undo: unknown[] = [];
+    store.onUndo((u) => undo.push(u));
+    await mount(ctx, '2026-03-01');
+    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-role="to-bank"]'));
+    expect(back.map((b) => b.getAttribute('aria-label'))).toEqual(['Move Kinkaku-ji back to ideas', 'Move Ryoan-ji back to ideas']);
+    back[0]!.click();
+    expect(store.trip.destinations[0]!.days[0]!.activities.map((a) => a.name)).toEqual(['Ryoan-ji']);
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Kinkaku-ji']);
+    expect(undo.at(-1)).toEqual({ label: 'Kinkaku-ji', verb: 'toBank' });
+    expect((document.activeElement as HTMLInputElement).value).toBe('Ryoan-ji');
+    expect($('#place-bank-toggle')!.textContent).toContain('1');
+  });
+
+  it('a Viewer gets no "Back to ideas"; with the switch off there is none', async () => {
+    const { store, ctx } = setup([]);
+    store.addActivity(store.trip.destinations[0]!._key, '2026-03-01', { name: 'Kinkaku-ji' });
+    const view = await mount(ctx, '2026-03-01');
+    lockControls(view.el);
+    expect($('[data-role="to-bank"]')!.hidden).toBe(true);
+    document.body.innerHTML = '';
+    vi.stubEnv('VITE_FEATURE_PLACE_BANK', 'false');
+    await mount(ctx, '2026-03-01');
+    expect($('[data-role="to-bank"]')).toBeNull();
+  });
+});

@@ -50,12 +50,14 @@ export type Intent =
   | { kind: 'bank.create'; ref: RowRef; idem: string; body: Fields; destRef?: RowRef | null }
   | { kind: 'bank.patch'; ref: RowRef; fields: Fields; version?: number; destRef?: RowRef | null }
   | { kind: 'bank.delete'; ref: RowRef; version?: number }
-  | { kind: 'bank.schedule'; ref: RowRef; dayRef: RowRef; idem: string; version?: number };
+  | { kind: 'bank.schedule'; ref: RowRef; dayRef: RowRef; idem: string; version?: number }
+  /** A place of a day back to the ideas (round 5): `ref` is the place, `ideaRef` (`n:<idem>`) the idea it becomes. */
+  | { kind: 'act.toBank'; ref: RowRef; ideaRef: RowRef; idem: string; version?: number };
 
 export type IntentKind = Intent['kind'];
 const KINDS: ReadonlySet<string> = new Set<IntentKind>([
   'trip.patch', 'dest.create', 'dest.patch', 'dest.delete', 'day.create', 'day.patch', 'hotel.upsert', 'hotel.delete',
-  'act.create', 'act.patch', 'act.delete', 'act.move', 'day.reorder', 'bank.create', 'bank.delete', 'bank.schedule',
+  'act.create', 'act.patch', 'act.delete', 'act.move', 'day.reorder', 'bank.create', 'bank.delete', 'bank.schedule', 'act.toBank',
   'bank.patch',
 ]);
 
@@ -67,7 +69,7 @@ export function versionRow(i: Intent): string | null {
   switch (i.kind) {
     case 'trip.patch': return 't';
     case 'dest.patch': case 'dest.delete': case 'day.patch': case 'act.patch': case 'act.delete': return i.ref;
-    case 'bank.delete': case 'bank.schedule': case 'bank.patch': return i.ref;
+    case 'bank.delete': case 'bank.schedule': case 'bank.patch': case 'act.toBank': return i.ref;
     case 'hotel.upsert': case 'hotel.delete': return `h@${i.destRef}`;
     case 'day.reorder': return `o@${i.dayRef}`;
     default: return null;

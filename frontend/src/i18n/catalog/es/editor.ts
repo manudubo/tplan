@@ -659,4 +659,10 @@ export const es: CatalogOf<typeof en> = {
   'editor.bank.saved': 'Se guardaron los cambios de {name}',
   'editor.bank.nameRequired': 'Escribí un nombre.',
   'editor.bank.cityOf': 'Para {city}',
+  'editor.bank.toBank': 'Volver a ideas',
+  'editor.bank.toBankLabel': 'Volver {name} a ideas',
+  'editor.bank.toBanked': '{name} volvió a ideas',
+  'editor.op.toBank': 'Volver {name} a ideas',
+  'editor.undo.spread': 'Se repartieron {label}',
+  'editor.undo.toBank': '“{label}” volvió a ideas',
 };

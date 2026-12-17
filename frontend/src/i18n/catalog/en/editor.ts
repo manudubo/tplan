@@ -664,4 +664,10 @@ export const en = {
   'editor.bank.saved': 'Changes to {name} saved',
   'editor.bank.nameRequired': 'Type a name.',
   'editor.bank.cityOf': 'For {city}',
+  'editor.bank.toBank': 'Back to ideas',
+  'editor.bank.toBankLabel': 'Move {name} back to ideas',
+  'editor.bank.toBanked': '{name} is back in ideas',
+  'editor.op.toBank': 'Move {name} back to ideas',
+  'editor.undo.spread': 'Spread {label}',
+  'editor.undo.toBank': '“{label}” is back in ideas',
 } as const satisfies Record<string, CatalogValue>;

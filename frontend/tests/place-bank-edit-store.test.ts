@@ -178,3 +178,76 @@ describe('the city of an idea (0043)', () => {
     expect(store.ideasFor(store.trip.destinations[0]!._key).map((i) => i.name)).toEqual(['Fushimi Inari']);
   });
 });
+
+describe('a place of a day back to the ideas', () => {
+  it('leaves the day and shows among the ideas at once, of its city; Undo puts it back and sends nothing', async () => {
+    const { store, queue, api } = open(createMemoryOutboxPort(), serverTrip(), true);
+    const kyoto = store.trip.destinations[0]!;
+    const place = kyoto.days[0]!.activities[0]!;
+    const undo: unknown[] = [];
+    store.onUndo((u) => undo.push(u));
+    const idea = store.moveActivityToBank(place._key)!;
+    expect(idea).toMatchObject({ name: 'Kinkaku-ji', notes: 'Early', _dest: kyoto._key });
+    expect(kyoto.days[0]!.activities).toEqual([]);
+    expect(store.ideasFor(kyoto._key).map((i) => i.name)).toEqual(['Nanzen-ji', 'Kinkaku-ji']);
+    expect(undo.at(-1)).toEqual({ label: 'Kinkaku-ji', verb: 'toBank' });
+    expect(store.undoDelete()).toBe(true);
+    expect(kyoto.days[0]!.activities.map((a) => a.name)).toEqual(['Kinkaku-ji']);
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji']);
+    await queue.idle();
+    expect(api.unscheduleActivity).not.toHaveBeenCalled();
+  });
+
+  it('once the undo window closes: one atomic call with If-Match (the place version) and an Idempotency-Key; the idea gets its id', async () => {
+    const { store, queue, api } = open(createMemoryOutboxPort(), serverTrip(), true);
+    const place = store.trip.destinations[0]!.days[0]!.activities[0]!;
+    const idea = store.moveActivityToBank(place._key)!;
+    store.commitDelete();
+    await queue.idle();
+    expect(api.unscheduleActivity).toHaveBeenCalledTimes(1);
+    const [trip, dest, day, act, opts] = api.unscheduleActivity.mock.calls[0]! as [string, string, string, string, { version: number; idempotencyKey: string }];
+    expect([trip, dest, day, act, opts.version]).toEqual(['1', '5', '7', '9', 4]);
+    expect(opts.idempotencyKey).toMatch(/\S{8,}/);
+    expect(idea.id).toBe('100');
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji', 'Kinkaku-ji']);
+    store.patchBankPlace(idea._key, { name: 'Kinkaku-ji (Golden)' });
+    await queue.idle();
+    expect(api.updateBankPlace).toHaveBeenLastCalledWith('1', '100', { name: 'Kinkaku-ji (Golden)' }, 1);
+    expect(store.moveActivityToBank('nope')).toBeNull();
+  });
+
+  it('offline: kept on this device and sent after a reload with the same key; the place stays off the day and the idea in the bank', async () => {
+    const port = createMemoryOutboxPort();
+    const first = open(port, serverTrip(), false);
+    first.store.moveActivityToBank(first.store.trip.destinations[0]!.days[0]!.activities[0]!._key);
+    first.store.commitDelete();
+    await settle();
+    const kept = entries(port);
+    expect(kept.map((e) => e.intent)).toEqual([expect.objectContaining({ kind: 'act.toBank', ref: 'a#9', version: 4 })]);
+    const api = fakeApi();
+    const { store } = await reload(port, serverTrip(), api);
+    expect(api.unscheduleActivity).toHaveBeenCalledTimes(1);
+    const opts = api.unscheduleActivity.mock.calls[0]![4] as { version: number; idempotencyKey: string };
+    expect(opts).toEqual({ version: 4, idempotencyKey: (kept[0]!.intent as { idem: string }).idem });
+    expect(store.trip.destinations[0]!.days[0]!.activities).toEqual([]);
+    expect(store.trip.bank.map((i) => [i.name, i.id])).toEqual([['Nanzen-ji', '30'], ['Kinkaku-ji', '100']]);
+    expect(entries(port)).toEqual([]);
+  });
+
+  it('after a reload where the call had already reached the server (the place is gone): nothing is sent again', async () => {
+    const port = createMemoryOutboxPort();
+    const first = open(port, serverTrip(), false);
+    first.store.moveActivityToBank(first.store.trip.destinations[0]!.days[0]!.activities[0]!._key);
+    first.store.commitDelete();
+    await settle();
+    const done = serverTrip({ bank: [
+      { id: 30, version: 2, name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null },
+      { id: 41, version: 1, name: 'Kinkaku-ji', lat: null, lng: null, notes: 'Early', maps_url: null, destination_id: 5 },
+    ] });
+    (done.destinations[0]!.days[0]! as { activities: unknown[] }).activities = [];
+    const api = fakeApi();
+    const { store } = await reload(port, done, api);
+    expect(api.unscheduleActivity).not.toHaveBeenCalled();
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji', 'Kinkaku-ji']);
+  });
+});

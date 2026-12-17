@@ -17,7 +17,7 @@ import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { showToast } from '@/modules/toast';
 import type { ApiTrip } from '@/types';
-import { EditorStore, type EditorApi, type StoreEvent } from './store';
+import { EditorStore, type EditorApi, type StoreEvent, type UndoInfo } from './store';
 import { SaveQueue } from './saveQueue';
 import { createIdbOutboxPort, createOutbox, outboxScope, type OutboxPort } from './outbox';
 import { saveDraft, loadDraft, clearDraft, planRestore, applyRestore, type RestoreStep } from './draft';
@@ -572,10 +572,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
   const on = { focus: false, pointer: false };
-  function onUndo(u: { label: string; verb?: 'moved' | 'sorted' } | null): void {
+  const UNDO_TEXT = { moved: 'editor.undo.moved', sorted: 'editor.undo.sorted', toBank: 'editor.undo.toBank', spread: 'editor.undo.spread' } as const;
+  function onUndo(u: UndoInfo | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
     if (!u) { setHintShown(snackbar, false); on.focus = false; on.pointer = false; return; }
-    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : u.verb === 'sorted' ? 'editor.undo.sorted' : 'editor.undo.deleted', { label: u.label }));
+    setText(snackbarMsg, tr(u.verb ? UNDO_TEXT[u.verb] : 'editor.undo.deleted', { label: u.label }));
     setHintShown(snackbar, true);
   }
   // The bar closes by itself (no "Dismiss": it sat 4px from Undo and an accidental tap lost the undo). While the user
