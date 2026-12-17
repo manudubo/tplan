@@ -235,3 +235,148 @@ describe('JSON-RPC framing', () => {
     assert.equal(lines[1].result.tools.length, 5);
   });
 });
+
+// ---------- OAuth 2.1 resource server (roadmap ficha 09): token validation with a fake JWKS ----------
+
+import { generateKeyPairSync, sign as cryptoSign, constants as cryptoConstants } from 'node:crypto';
+import { createTokenVerifier, createJwksCache, canonicalResource, hasScope, grantedScopes, AuthError } from './auth.mjs';
+
+const ISSUER = 'https://id.example.test/realms/japan-trip';
+const RESOURCE = 'https://api.example.test/mcp';
+const MCP_SCOPE = 'tplan-mcp:read';
+const NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0);
+const NOW_S = Math.floor(NOW_MS / 1000);
+
+/** One RSA and one EC signing key published in the fake JWKS, and one RSA key that is not published. */
+const RSA = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const EC = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const ROGUE = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const JWKS_DOC = {
+  keys: [
+    { ...RSA.publicKey.export({ format: 'jwk' }), kid: 'rsa-1', use: 'sig', alg: 'RS256' },
+    { ...RSA.publicKey.export({ format: 'jwk' }), kid: 'ps-1', use: 'sig', alg: 'PS256' },
+    { ...EC.publicKey.export({ format: 'jwk' }), kid: 'ec-1', use: 'sig', alg: 'ES256' },
+    { ...RSA.publicKey.export({ format: 'jwk' }), kid: 'enc-1', use: 'enc' },
+  ],
+};
+
+const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+
+/** A signed JWT. `alg` RS256 (default), PS256 or ES256; `key` defaults to the published key for that alg. */
+function jwt(claims, { alg = 'RS256', kid = { RS256: 'rsa-1', PS256: 'ps-1', ES256: 'ec-1' }[alg], key, header = {} } = {}) {
+  const h = b64u({ alg, typ: 'JWT', kid, ...header });
+  const p = b64u(claims);
+  const data = Buffer.from(`${h}.${p}`);
+  const k = key ?? (alg === 'ES256' ? EC.privateKey : RSA.privateKey);
+  const opts = alg === 'PS256' ? { key: k, padding: cryptoConstants.RSA_PKCS1_PSS_PADDING, saltLength: 32 } : alg === 'ES256' ? { key: k, dsaEncoding: 'ieee-p1363' } : k;
+  return `${h}.${p}.${cryptoSign('sha256', data, opts).toString('base64url')}`;
+}
+
+/** The claims of a good MCP access token as Keycloak would issue it for tplan-mcp-client. */
+function goodClaims(over = {}) {
+  return {
+    iss: ISSUER,
+    aud: [RESOURCE],
+    sub: 'user-123',
+    azp: 'tplan-mcp-client',
+    typ: 'Bearer',
+    scope: `openid ${MCP_SCOPE}`,
+    iat: NOW_S - 10,
+    exp: NOW_S + 290,
+    ...over,
+  };
+}
+
+/** A fake JWKS endpoint that counts its reads. */
+function fakeJwks(doc = JWKS_DOC) {
+  const state = { reads: 0, doc };
+  const fetch = async (url, init) => {
+    state.reads++;
+    state.lastInit = init;
+    return new Response(JSON.stringify(state.doc), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  return { fetch, state };
+}
+
+function verifierFor({ jwksFetch = fakeJwks().fetch, now = () => NOW_MS } = {}) {
+  const jwks = createJwksCache({ url: `${ISSUER}/protocol/openid-connect/certs`, fetch: jwksFetch, now });
+  return createTokenVerifier({ issuer: ISSUER, resource: RESOURCE, allowedAzp: ['tplan-mcp-client'], jwks, now });
+}
+
+describe('token validation (auth.mjs)', () => {
+  test('a good token verifies with RS256, PS256 and ES256 and yields its scopes', async () => {
+    const v = verifierFor();
+    for (const alg of ['RS256', 'PS256', 'ES256']) {
+      const { claims, scopes } = await v.verify(jwt(goodClaims(), { alg }));
+      assert.equal(claims.sub, 'user-123', alg);
+      assert.ok(scopes.has(MCP_SCOPE));
+    }
+  });
+
+  test('aud as a plain string and with another case in scheme and host still matches the canonical resource', async () => {
+    const v = verifierFor();
+    await v.verify(jwt(goodClaims({ aud: RESOURCE })));
+    await v.verify(jwt(goodClaims({ aud: ['account', 'HTTPS://API.EXAMPLE.TEST/mcp/'] })));
+    assert.equal(canonicalResource('HTTPS://Api.Example.Test/mcp/'), RESOURCE);
+    assert.equal(canonicalResource('api.example.test/mcp'), null);
+  });
+
+  const refusals = [
+    ['wrong audience (the SPA token)', () => jwt(goodClaims({ aud: 'japan-trip-frontend', azp: 'japan-trip-frontend' })), /not issued for this resource/],
+    ['wrong audience (the API audience only)', () => jwt(goodClaims({ aud: ['japan-trip-api'] })), /not issued for this resource/],
+    ['audience of another MCP server on the same host', () => jwt(goodClaims({ aud: ['https://api.example.test/mcp-other'] })), /not issued for this resource/],
+    ['expired', () => jwt(goodClaims({ exp: NOW_S - 60 })), /expired/],
+    ['no exp', () => jwt(goodClaims({ exp: undefined })), /no expiry/],
+    ['not yet valid', () => jwt(goodClaims({ nbf: NOW_S + 600 })), /not yet valid/],
+    ['wrong issuer', () => jwt(goodClaims({ iss: 'https://id.example.test/realms/master' })), /wrong issuer/],
+    ['issuer with a trailing slash', () => jwt(goodClaims({ iss: `${ISSUER}/` })), /wrong issuer/],
+    ['unknown client (azp)', () => jwt(goodClaims({ azp: 'some-other-client' })), /client not allowed/],
+    ['an ID token', () => jwt(goodClaims({ typ: 'ID' })), /not an access token/],
+    ['a refresh token', () => jwt(goodClaims({ typ: 'Refresh' })), /not an access token/],
+    ['no subject', () => jwt(goodClaims({ sub: '' })), /no subject/],
+    ['signed by a key not in the JWKS', () => jwt(goodClaims(), { key: ROGUE.privateKey }), /bad signature/],
+    ['an unknown kid', () => jwt(goodClaims(), { kid: 'nope' }), /unknown signing key/],
+    ['the encryption key', () => jwt(goodClaims(), { kid: 'enc-1' }), /unknown signing key/],
+    ['alg none', () => `${b64u({ alg: 'none', typ: 'JWT' })}.${b64u(goodClaims())}.`, /unsupported algorithm/],
+    ['alg HS256', () => `${b64u({ alg: 'HS256', kid: 'rsa-1' })}.${b64u(goodClaims())}.abc`, /unsupported algorithm/],
+    ['a crit header', () => jwt(goodClaims(), { header: { crit: ['exp'] } }), /critical/],
+    ['RS256 header over an ES256 key', () => jwt(goodClaims(), { alg: 'RS256', kid: 'ec-1' }), /unknown signing key/],
+    ['payload changed after signing', () => { const [h, , s] = jwt(goodClaims()).split('.'); return `${h}.${b64u(goodClaims({ sub: 'admin' }))}.${s}`; }, /bad signature/],
+    ['not a JWT', () => 'opaque-token', /malformed/],
+    ['too large', () => 'a'.repeat(9000), /too large/],
+  ];
+  for (const [name, make, why] of refusals) {
+    test(`refuses ${name}`, async () => {
+      await assert.rejects(verifierFor().verify(make()), (err) => err instanceof AuthError && err.error === 'invalid_token' && why.test(err.message));
+    });
+  }
+
+  test('the JWKS is read once, re-read for a new kid at most every 30 s, and never followed through a redirect', async () => {
+    const jwks = fakeJwks();
+    let now = NOW_MS;
+    const v = verifierFor({ jwksFetch: jwks.fetch, now: () => now });
+    await v.verify(jwt(goodClaims()));
+    await v.verify(jwt(goodClaims()));
+    assert.equal(jwks.state.reads, 1);
+    assert.equal(jwks.state.lastInit.redirect, 'error');
+    await assert.rejects(v.verify(jwt(goodClaims(), { kid: 'forged-1' })));
+    await assert.rejects(v.verify(jwt(goodClaims(), { kid: 'forged-2' })));
+    assert.equal(jwks.state.reads, 1, 'forged kids must not hammer the authorization server');
+    now += 31_000;
+    await assert.rejects(v.verify(jwt(goodClaims(), { kid: 'forged-3' })));
+    assert.equal(jwks.state.reads, 2);
+  });
+
+  test('a JWKS that cannot be read refuses the token instead of letting it through', async () => {
+    const down = async () => new Response('nope', { status: 503 });
+    await assert.rejects(verifierFor({ jwksFetch: down }).verify(jwt(goodClaims())), /signing keys unavailable/);
+  });
+
+  test('scopes: exact match, and write implies read', () => {
+    assert.equal(hasScope(grantedScopes({ scope: 'openid profile' }), MCP_SCOPE), false);
+    assert.equal(hasScope(grantedScopes({ scope: `openid ${MCP_SCOPE}` }), MCP_SCOPE), true);
+    assert.equal(hasScope(grantedScopes({ scope: 'tplan-mcp:write' }), MCP_SCOPE), true);
+    assert.equal(hasScope(grantedScopes({ scope: 'tplan:read' }), MCP_SCOPE), false, 'the API scope is not the MCP scope');
+    assert.equal(hasScope(grantedScopes({}), MCP_SCOPE), false);
+  });
+});
