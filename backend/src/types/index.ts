@@ -148,6 +148,19 @@ export interface Env {
   NOMINATIM_USER_AGENT?: string;
   /** Upstream search endpoint (default https://nominatim.openstreetmap.org/search). */
   NOMINATIM_URL?: string;
+  /**
+   * Roadmap ficha 05: the planner agent acts with a token from OAuth Token Exchange (RFC 8693), not the person's.
+   * off (default) | shadow (exchange and log, run as before) | on (no delegated token, no run: 503). auth/token-exchange.ts.
+   */
+  AGENT_TOKEN_EXCHANGE?: string;
+  /** Confidential client that makes the exchange (default tplan-agent-runtime). */
+  AGENT_TOKEN_EXCHANGE_CLIENT_ID?: string;
+  /** Its secret (client_secret_basic). Never logged. */
+  AGENT_TOKEN_EXCHANGE_CLIENT_SECRET?: string;
+  /** Audience asked for (default japan-trip-api). */
+  AGENT_TOKEN_EXCHANGE_AUDIENCE?: string;
+  /** Scopes asked for, space-separated (default tplan:read); the first one is required in the answer. */
+  AGENT_TOKEN_EXCHANGE_SCOPE?: string;
 }
 
 // ---------------------------------------------------------------------------

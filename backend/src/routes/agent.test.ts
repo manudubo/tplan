@@ -518,3 +518,106 @@ describe('retention', () => {
     expect((await testPool().query('SELECT trip_id, proposal_id FROM agent_runs')).rows).toEqual([{ trip_id: null, proposal_id: null }]);
   });
 });
+
+describe('ficha 05: the agent acts with an exchanged token (AGENT_TOKEN_EXCHANGE)', () => {
+  const SECRET = 'runtime-secret-0123456789-abcdef';
+  const SUBJECT = 'subject.token.SIGNATURE-never-logged';
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exchanged = (sub: string, scope = 'tplan:read') => {
+    const t = Math.floor(Date.now() / 1000);
+    const claims = { iss: 'http://localhost:8080/realms/japan-trip', sub, azp: 'tplan-agent-runtime', aud: 'japan-trip-api', scope, iat: t, exp: t + 300 };
+    return `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64(claims)}.EXCHANGED-never-logged`;
+  };
+  const envOf = (mode: string) => testEnv({ AI_AGENT_ENABLED: 'true', AGENT_TOKEN_EXCHANGE: mode, AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: SECRET });
+
+  /** Gemini as stubGemini, and the fake Keycloak token endpoint in front of it. */
+  function stubBoth(w: World, tokenAnswer: () => Response) {
+    const gem = stubGemini(w);
+    const model = gem.fetchMock.getMockImplementation()!;
+    const tokenCalls: string[] = [];
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/realms/japan-trip/protocol/openid-connect/token')) {
+        tokenCalls.push(String(init.body));
+        return tokenAnswer();
+      }
+      return model(url, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { tokenCalls, sent: gem.sent };
+  }
+  const ok = (sub: string, scope?: string) => () =>
+    new Response(JSON.stringify({ access_token: exchanged(sub, scope), token_type: 'Bearer', expires_in: 300 }), { status: 200 });
+  const runWith = (sub: string, w: World, mode: string) =>
+    call('POST', `/api/agent/trips/${w.trip.id}/runs`, {
+      sub,
+      env: envOf(mode),
+      headers: { 'X-AI-Key': KEY, Authorization: `Bearer ${SUBJECT}` },
+      body: { provider: 'gemini', request: REQUEST_TEXT },
+    });
+  const runs = async () => (await testPool().query('SELECT count(*)::int AS n FROM agent_runs')).rows[0].n as number;
+
+  let lines: string[] = [];
+  let restore: () => void = () => {};
+  beforeEach(async () => {
+    const { __resetTokenExchangeForTests } = await import('../auth/token-exchange');
+    __resetTokenExchangeForTests();
+    lines = [];
+    setMinLogLevel('debug');
+    restore = __setLogSinkForTests((_l, line) => lines.push(line));
+  });
+  afterEach(() => {
+    restore();
+    setMinLogLevel(process.env.TEST_LOG_LEVEL ?? 'warn');
+  });
+
+  it('on: exchanges the caller\'s token for tplan:read, then runs; no token or secret in the log', async () => {
+    const w = await world();
+    const { tokenCalls } = stubBoth(w, ok('owner'));
+    const res = await runWith('owner', w, 'on');
+    expect(res.status).toBe(201);
+    expect(tokenCalls).toHaveLength(1);
+    const form = new URLSearchParams(tokenCalls[0]);
+    expect(form.get('subject_token')).toBe(SUBJECT);
+    expect(form.get('scope')).toBe('tplan:read');
+    const all = lines.join('\n');
+    expect(all).toContain('"outcome":"granted"');
+    expect(all).not.toContain('SIGNATURE-never-logged');
+    expect(all).not.toContain('EXCHANGED-never-logged');
+    expect(all).not.toContain(SECRET);
+  });
+
+  it('on: Keycloak refusing the exchange is a 503 before the daily count, and the model is never called', async () => {
+    const w = await world();
+    const { sent } = stubBoth(w, () => new Response('{"error":"access_denied"}', { status: 403 }));
+    const res = await runWith('owner', w, 'on');
+    expect(res.status).toBe(503);
+    expect(res.body['code']).toBe('agent_delegation_unavailable');
+    expect(sent).toHaveLength(0);
+    expect(await runs()).toBe(0);
+  });
+
+  it('on: a token for another person or wider than asked is refused the same way (fail closed)', async () => {
+    const w = await world();
+    stubBoth(w, ok('editor'));
+    expect((await runWith('owner', w, 'on')).status).toBe(503);
+    stubBoth(w, ok('owner', 'tplan:read tplan:write'));
+    expect((await runWith('owner', w, 'on')).status).toBe(503);
+    expect(await runs()).toBe(0);
+  });
+
+  it('shadow: a failed exchange is logged and the run goes on as before', async () => {
+    const w = await world();
+    stubBoth(w, () => new Response('down', { status: 502 }));
+    const res = await runWith('owner', w, 'shadow');
+    expect(res.status).toBe(201);
+    expect(lines.join('\n')).toContain('"outcome":"failed"');
+  });
+
+  it('off (the default): no exchange is attempted even with a secret set', async () => {
+    const w = await world();
+    const { tokenCalls } = stubBoth(w, ok('owner'));
+    expect((await runWith('owner', w, 'off')).status).toBe(201);
+    expect((await runWith('owner', w, '')).status).toBe(201);
+    expect(tokenCalls).toHaveLength(0);
+  });
+});

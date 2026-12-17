@@ -172,6 +172,12 @@ services:
       # Planner agent (docs/design/agente-planner.md): off unless "true"; the key is each person's own (X-AI-Key).
       AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
       STEPUP_REQUIRE_ACR: ${STEPUP_REQUIRE_ACR:-false}
+      # Agent token exchange (docs/security/agent-token-exchange-runbook.md): off | shadow | on; off by default.
+      AGENT_TOKEN_EXCHANGE: ${AGENT_TOKEN_EXCHANGE:-off}
+      AGENT_TOKEN_EXCHANGE_CLIENT_ID: ${AGENT_TOKEN_EXCHANGE_CLIENT_ID:-tplan-agent-runtime}
+      AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: ${AGENT_TOKEN_EXCHANGE_CLIENT_SECRET:-}
+      AGENT_TOKEN_EXCHANGE_AUDIENCE: ${AGENT_TOKEN_EXCHANGE_AUDIENCE:-japan-trip-api}
+      AGENT_TOKEN_EXCHANGE_SCOPE: ${AGENT_TOKEN_EXCHANGE_SCOPE:-tplan:read}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       NODE_OPTIONS: --max-old-space-size=192
