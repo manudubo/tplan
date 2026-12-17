@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { activities, days, destinations, transits, tripCollaborators, tripCovers, trips, users } from '../schema';
+import { activities, bankPlaces, days, destinations, transits, tripCollaborators, tripCovers, trips, users } from '../schema';
 import { can, type Role } from './access';
 import { PUBLIC_TRANSIT_COLUMNS, withoutOwnerFields } from './transits';
 import { WITHOUT_DAY_VERSIONS, WITHOUT_VERSION } from './versioning';
@@ -197,6 +197,8 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
         },
       },
       transits: { orderBy: [asc(transits.order_index), asc(transits.id)] },
+      // The place bank (0039): ideas without a day, in the order they were added. Members only: getTripBySlug never reads it.
+      bank: { orderBy: [asc(bankPlaces.created_at), asc(bankPlaces.id)] },
       // Every accepted collaborator, not only the caller: the caller's role comes from their own row, and the people
       // on the trip decide whose name "Added by" may show.
       collaborators: { where: eq(tripCollaborators.status, 'accepted'), columns: { user_id: true, role: true } },

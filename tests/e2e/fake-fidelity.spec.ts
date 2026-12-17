@@ -7,7 +7,7 @@ import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeyc
 import { apiContract, apiStatus, idpContract, publicTripShape, shapeDiffs } from './fixtures/contracts';
 import { claimsOf } from './fixtures/realStack';
 import type { Skeleton } from './fixtures/contracts';
-import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, meRow, transitRow, tripDetail, tripRow } from './fixtures/apiRows';
+import { withoutVersions, activityRow, bankPlaceRow, asListRow, dayRow, destinationRow, hotelRow, meRow, transitRow, tripDetail, tripRow } from './fixtures/apiRows';
 import {
   activeTrip, allUnlocatedTrip, japanTrip, longNamesTrip, noActivitiesTrip, pastTrip, singleCityTrip,
   undatedTrip, upcomingTrip, xssTrip,
@@ -149,6 +149,10 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
     expect(shapeDiffs(activityRow({ lat: 1.5, lng: 2.5 }), C.shapes.activity)).toEqual([]);
     expect(shapeDiffs(meRow(), C.shapes.me)).toEqual([]);
     expect(shapeDiffs(tripDetail({ id: 3 }), C.shapes.tripDetail)).toEqual([]);
+    // The place bank (0039): GET /trips/:id carries the ideas; the public payload never does.
+    const withIdeas = tripDetail({ id: 3, bank: [bankPlaceRow({ id: 9, trip_id: 3, name: 'Nanzen-ji', lat: 35.011, lng: 135.794 })] });
+    expect(shapeDiffs(withIdeas, C.shapes.tripDetail)).toEqual([]);
+    expect(shapeDiffs(withoutVersions(withIdeas), publicTripShape)).toContain('$.bank: not in the contract');
     // A leg, unpriced and priced (0030): the owner's payload carries both columns; the public one neither them nor the reference.
     for (const leg of [transitRow(), transitRow({ price_minor: 1450000, price_currency: 'JPY' })]) {
       expect(shapeDiffs(tripDetail({ id: 3, transits: [leg] }), C.shapes.tripDetail)).toEqual([]);

@@ -16,10 +16,13 @@ export interface DayRow extends Row { id: number; destination_id: number; date: 
 export interface HotelRow extends Row { id: number; destination_id: number; name: string; lat: string | null; lng: string | null; check_in_date: string | null; check_out_date: string | null; url: string | null; version: number }
 export interface DestinationRow extends Row { id: number; trip_id: number; city_name: string; country: string; start_date: string | null; end_date: string | null; lat: string | null; lng: string | null; zoom_level: number | null; order_index: number; version: number; created_at: string }
 export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; cover_version: string | null; countries: string[]; is_public: boolean; public_slug: string; version: number; created_at: string; updated_at: string }
+export interface BankPlaceRow extends Row { id: number; version: number; trip_id: number; name: string; lat: string | null; lng: string | null; notes: string | null; maps_url: string | null; created_at: string }
 export interface TripDetail extends TripRow {
   destinations: Array<DestinationRow & { hotel: HotelRow | null; days: Array<DayRow & { activities: ActivityRow[] }> }>;
   /** Legs between stops (none by default). */
   transits: Row[];
+  /** The place bank, ideas without a day (0039, docs/design/PLACE-BANK.md): left out unless given; GET /trips/:id always sends it. */
+  bank?: BankPlaceRow[];
   /** The caller's role on the trip and what it allows: the fakes sign in as the owner. */
   role: string;
   permissions: string[];
@@ -65,6 +68,14 @@ export function hotelRow(over: Row = {}): HotelRow {
  * `price_currency` (migration 0030) are null together or set together; collaborators and the public payload do not
  * get them (nor `reference_code`).
  */
+/** An idea of the place bank (0039), as GET /trips/:id/bank and the `bank` of GET /trips/:id send it. */
+export function bankPlaceRow(over: Row = {}): BankPlaceRow {
+  return withCoords(
+    { id: 1, version: 1, trip_id: 1, name: 'Idea', lat: null, lng: null, notes: null, maps_url: null, created_at: FIXED_TIMESTAMP },
+    over,
+  ) as BankPlaceRow;
+}
+
 export function transitRow(over: Row = {}): Row {
   return {
     id: 1, trip_id: 1, from_destination_id: 1, to_destination_id: 2, mode: 'train', carrier: null, number: null,
@@ -97,13 +108,14 @@ export function tripRow(over: Row = {}): TripRow {
  */
 export function tripDetail(over: Row = {}, destinations?: TripDetail['destinations']): TripDetail {
   const { destinations: given, ...rest } = over;
-  const { transits, ...row } = rest;
+  const { transits, bank, ...row } = rest;
   return {
     role: 'owner',
     permissions: [...OWNER_PERMISSIONS],
     ...tripRow(row),
     destinations: destinations ?? (given as TripDetail['destinations'] | undefined) ?? [],
     transits: (transits as Row[] | undefined) ?? [],
+    ...(bank ? { bank: (bank as Row[]).map((b) => bankPlaceRow(b)) } : {}),
   };
 }
 

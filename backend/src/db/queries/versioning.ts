@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../index';
-import { activities, days, destinations, hotels, transits, tripCollaborators, tripExpenses, trips } from '../schema';
+import { activities, bankPlaces, days, destinations, hotels, transits, tripCollaborators, tripExpenses, trips } from '../schema';
 
 // ---------------------------------------------------------------------------
 // Optimistic concurrency for the rows people edit (COLLAB-02, docs/design/COLLABORATION.md section 13.4).
@@ -52,7 +52,7 @@ export async function tripHasEditors(db: Db, tripId: number): Promise<boolean> {
  */
 export type RowRef =
   | { kind: 'trip' | 'destination' | 'day' | 'activity' | 'hotel'; id: number }
-  | { kind: 'transit' | 'expense'; id: number; tripId: number };
+  | { kind: 'transit' | 'expense' | 'bank'; id: number; tripId: number };
 
 /**
  * Is the row still there? Asked after a conditional write (If-Match) matched no row, to tell a stale version (the row is
@@ -74,6 +74,10 @@ export async function rowExists(db: Db, row: RowRef): Promise<boolean> {
     case 'transit':
       return one(
         db.select({ id: transits.id }).from(transits).where(and(eq(transits.id, row.id), eq(transits.trip_id, row.tripId))).limit(1),
+      );
+    case 'bank':
+      return one(
+        db.select({ id: bankPlaces.id }).from(bankPlaces).where(and(eq(bankPlaces.id, row.id), eq(bankPlaces.trip_id, row.tripId))).limit(1),
       );
     case 'expense':
       return one(

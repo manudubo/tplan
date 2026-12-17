@@ -77,7 +77,7 @@ describe('GET /api/users/me/export, versions 2 and 3', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(5);
+    expect(EXPORT_VERSION).toBe(6);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
@@ -155,5 +155,26 @@ describe('GET /api/users/me/export, version 3: invitation settings and block lis
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(JSON.stringify(res.body)).not.toContain('Gustavo');
     expect((res.body['account'] as Record<string, any>)['collaboration'].blocked_owners).toEqual([]);
+  });
+});
+
+describe('GET /api/users/me/export, version 6 (place bank, 0039)', () => {
+  it('carries the ideas without a day of each of the owner\'s trips, oldest first, and `bank: []` for a trip without any', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const trip = await insertTrip(owner.id, { name: 'Ideas' });
+    await insertTrip(owner.id, { name: 'Empty' });
+    await q(`INSERT INTO bank_places (trip_id, name, lat, lng, notes, maps_url, created_at) VALUES
+      ($1, 'Gion', 35.0037, 135.7788, 'Evening', 'https://maps.google.com/?q=Gion', now() - interval '1 hour'),
+      ($1, 'Nanzen-ji', NULL, NULL, NULL, NULL, now())`, [trip.id]);
+    const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
+    expect(res.status).toBe(200);
+    expect(res.body['version']).toBe(6);
+    const trips = res.body['trips'] as Array<{ name: string; bank: unknown[] }>;
+    expect(trips.find((t) => t.name === 'Ideas')!.bank).toEqual([
+      { name: 'Gion', lat: 35.0037, lng: 135.7788, notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion' },
+      { name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null },
+    ]);
+    expect(trips.find((t) => t.name === 'Empty')!.bank).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toMatch(/"trip_id"|"version":1\b/);
   });
 });

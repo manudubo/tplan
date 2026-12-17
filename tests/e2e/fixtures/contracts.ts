@@ -66,7 +66,7 @@ export function apiStatus(name: string): number {
 // backend/src/routes/precondition-contract.test.ts and against the fakes by fake-preconditions.spec.ts.
 // ---------------------------------------------------------------------------
 
-export type PreconditionRow = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+export type PreconditionRow = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'bank' | 'budget' | 'expense';
 export type PreconditionHeader = null | 'current' | 'weak' | 'stale' | 'malformed';
 
 export interface PreconditionWrite {
@@ -101,10 +101,11 @@ export const preconditionContract = readJson<PreconditionContract>('api-precondi
 
 /**
  * GET /public/trips/:slug: the detail shape without what is private to a signed-in caller: the owner's user_id,
- * the caller's role and permissions, and the legs' booking reference and price (the owner's private data, not in the public payload).
+ * the caller's role and permissions, the place bank (ideas are planning notes of the members, 0039), and the legs' booking
+ * reference and price (the owner's private data, not in the public payload).
  */
 export const publicTripShape: Skeleton = (() => {
-  const { user_id: _owner, role: _role, permissions: _permissions, transits, ...rest } =
+  const { user_id: _owner, role: _role, permissions: _permissions, 'bank?': _bank, transits, ...rest } =
     apiContract.shapes.tripDetail as { [key: string]: Skeleton };
   const [leg] = transits as [{ [key: string]: Skeleton }];
   const { reference_code: _reference, price_minor: _price, price_currency: _currency, ...publicLeg } = leg;

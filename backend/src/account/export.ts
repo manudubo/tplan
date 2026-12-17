@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
-import { activities, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
+import { activities, bankPlaces, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
 import type { User } from '../db/queries/users';
 import { getInvitationBlocks } from '../db/queries/invitation-blocks';
 import { getCoversForExport } from '../db/queries/covers';
@@ -39,10 +39,14 @@ import { getCoversForExport } from '../db/queries/covers';
  * 20 MiB in total (COVER_QUOTA_BYTES), so the base64 of all of them is at most 20 MiB * 4/3 = 26.7 MiB; MAX_EXPORT_BYTES
  * leaves room for the text on top. The unrelated `cover_image_url` link stays as it was.
  *
+ * Version 6 adds, per trip, `bank`: the ideas of the place bank (0039, docs/design/PLACE-BANK.md), the places that have
+ * no day yet, in the order they were added, with the same fields as a place (name, coordinates, notes, Maps link). A trip
+ * without ideas has `bank: []`.
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 5;
+export const EXPORT_VERSION = 6;
 /**
  * Above this the export is refused (413): a safeguard against an unbounded response, not a limit anyone meets.
  * 32 MiB = the worst case of the cover pictures (20 MiB quota as base64, 26.7 MiB) plus about 5 MiB for the trip text.
@@ -60,6 +64,13 @@ export interface ExportedActivity {
   notes: string | null;
   is_optional: boolean;
   is_generic: boolean;
+  maps_url: string | null;
+}
+export interface ExportedBankPlace {
+  name: string;
+  lat: number | null;
+  lng: number | null;
+  notes: string | null;
   maps_url: string | null;
 }
 export interface ExportedDay {
@@ -126,6 +137,8 @@ export interface ExportedTrip {
   created_at: string;
   updated_at: string;
   destinations: ExportedDestination[];
+  /** The ideas without a day (version 6). */
+  bank: ExportedBankPlace[];
   transits: ExportedTransit[];
   budget: ExportedBudget | null;
   collaborators: ExportedCollaborator[];
@@ -156,6 +169,7 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
     orderBy: [asc(trips.created_at), asc(trips.id)],
     with: {
       transits: { orderBy: [asc(transits.order_index), asc(transits.id)] },
+      bank: { orderBy: [asc(bankPlaces.created_at), asc(bankPlaces.id)] },
       collaborators: { orderBy: [asc(tripCollaborators.created_at), asc(tripCollaborators.id)] },
       destinations: {
         orderBy: [asc(destinations.order_index), asc(destinations.id)],
@@ -215,6 +229,7 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       is_public: t.is_public,
       created_at: iso(t.created_at) as string,
       updated_at: iso(t.updated_at) as string,
+      bank: t.bank.map((b) => ({ name: b.name, lat: num(b.lat), lng: num(b.lng), notes: b.notes, maps_url: b.maps_url })),
       transits: t.transits.map((leg) => {
         const from = t.destinations.findIndex((d) => d.id === leg.from_destination_id);
         const to = t.destinations.findIndex((d) => d.id === leg.to_destination_id);

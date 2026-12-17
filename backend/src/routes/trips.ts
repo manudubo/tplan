@@ -58,6 +58,11 @@ import {
   reorderActivities,
   moveActivityToDay,
   InvalidActivityOrderError,
+  getBankPlaces,
+  getBankPlace,
+  createBankPlace,
+  deleteBankPlace,
+  scheduleBankPlace,
   getTransitsByTrip,
   getTransit,
   stopsBelongToTrip,
@@ -86,6 +91,8 @@ import {
   UpdateActivitySchema,
   ReorderActivitiesSchema,
   MoveActivitySchema,
+  CreateBankPlaceSchema,
+  ScheduleBankPlaceSchema,
   UpsertHotelSchema,
   CreateTransitSchema,
   UpdateTransitSchema,
@@ -1104,6 +1111,125 @@ tripsRoute.post(
     return c.json(response);
   },
 );
+
+// ===========================================================================
+// PLACE BANK (0039, docs/design/PLACE-BANK.md): ideas of a trip without a day
+// ===========================================================================
+
+/** The bank of a trip: every member reads it (GET /trips/:id carries it too). */
+tripsRoute.get('/:tripId/bank', async (c) => {
+  const db = c.get('db');
+  const tripId = parseId(c.req.param('tripId'));
+  if (isNaN(tripId)) return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
+  const result = await resolveTrip(db, tripId, c.get('dbUserId'), 'read');
+  if ('error' in result) return denied(c, result, 'Trip not found');
+  const response: ApiResponse<Awaited<ReturnType<typeof getBankPlaces>>> = { success: true, data: await getBankPlaces(db, tripId) };
+  return c.json(response);
+});
+
+/** Add an idea. Content (owner and editor), at most TRIP_QUOTAS.bank_places per trip, `Idempotency-Key` honoured. */
+tripsRoute.post('/:tripId/bank', zValidator('json', CreateBankPlaceSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const body = c.req.valid('json');
+  if (isNaN(tripId)) return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
+
+  const result = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in result) return denied(c, result, 'Trip not found');
+
+  const create = async (handle: typeof db): Promise<CreateResult> => {
+    const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+      withinTripQuota(t, tripId, 'bank_places', () => createBankPlace(t, tripId, body)),
+    );
+    if (out.kind !== 'ok') return lostAccess(out.kind, 'Trip not found');
+    if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
+    const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
+    return { status: 201, body: response, location: locationOf('trips', tripId, 'bank', out.value.id) };
+  };
+
+  const key = readIdempotencyKey(c);
+  if (key.kind === 'invalid') return invalidKeyResponse(c);
+  if (key.kind === 'key') return respondIdempotent(c, db, userId, key.value, body, create);
+  return sendCreated(c, await create(db));
+});
+
+/** Remove an idea. `If-Match` as for a place: required once two people can write. */
+tripsRoute.delete('/:tripId/bank/:bankId', async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const bankId = parseId(c.req.param('bankId'));
+  if (isNaN(tripId) || isNaN(bankId)) return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
+
+  const result = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in result) return denied(c, result, 'Idea not found');
+  const idea = await getBankPlace(db, tripId, bankId);
+  if (!idea) return problem(c, 404, 'not_found', { error: 'Idea not found' });
+
+  const pre = await checkPrecondition(c, db, tripId, result.role, idea.version);
+  if (pre instanceof Response) return pre;
+  const gone = await deleteBankPlace(db, tripId, bankId, { expectedVersion: pre.expected ?? undefined, writer: { tripId, userId } });
+  if (!gone) {
+    const notFound = () => problem(c, 404, 'not_found', { error: 'Idea not found' });
+    return pre.expected !== null ? staleOrGone(c, db, { kind: 'bank', id: bankId, tripId }, notFound) : notFound();
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Idea deleted' };
+  return c.json(response);
+});
+
+/**
+ * Give an idea a day: in one transaction the idea leaves the bank and becomes a place of `day_id` (a day of the same trip)
+ * at `index` (omitted = last); the answer is the new place (200). `If-Match` is the idea's version, required like a
+ * delete, since the idea is gone after. With an `Idempotency-Key` a repeat answers the first answer even though the idea is
+ * gone by then (the outbox resends a change whose answer was lost); the checks of the idea and of If-Match run inside.
+ */
+tripsRoute.post('/:tripId/bank/:bankId/schedule', zValidator('json', ScheduleBankPlaceSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const bankId = parseId(c.req.param('bankId'));
+  const body = c.req.valid('json');
+  if (isNaN(tripId) || isNaN(bankId)) return problem(c, 400, 'invalid_id', { error: 'Invalid id' });
+
+  const result = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in result) return denied(c, result, 'Idea not found');
+  const header = optionalIfMatch(c);
+  if (header instanceof Response) return header;
+
+  const asResult = async (res: Response): Promise<CreateResult> => ({ status: res.status, body: await res.json() });
+  const schedule = async (handle: typeof db): Promise<CreateResult> => {
+    const idea = await getBankPlace(handle, tripId, bankId);
+    if (!idea) return { status: 404, body: problemBody(404, 'not_found', { error: 'Idea not found' }) };
+    const pre = await checkPrecondition(c, handle, tripId, result.role, idea.version);
+    if (pre instanceof Response) return asResult(pre);
+    const target = await resolveTripDay(handle, tripId, body.day_id, userId, 'edit_content');
+    if ('error' in target) return asResult(denied(c, target, 'Target day not found'));
+
+    const out = await withTripWriteLock(handle, tripId, userId, 'content', (t) =>
+      withinTripQuota(t, tripId, 'activities', () =>
+        scheduleBankPlace(t, { tripId, bankId, dayId: body.day_id, index: body.index, authorId: userId }, {
+          expectedVersion: pre.expected ?? undefined,
+          writer: { tripId, userId },
+        }),
+      ),
+    );
+    if (out.kind !== 'ok') return lostAccess(out.kind, 'Idea not found');
+    if (out.value instanceof TripQuotaExceeded) return { status: 422, body: quotaProblem(out.value) };
+    if (out.value === null) {
+      // The idea moved on (another version) or went away between the read and the write.
+      const notFound = () => problem(c, 404, 'not_found', { error: 'Idea not found' });
+      return asResult(pre.expected !== null ? await staleOrGone(c, handle, { kind: 'bank', id: bankId, tripId }, notFound) : notFound());
+    }
+    const response: ApiResponse<typeof out.value> = { success: true, data: out.value };
+    return { status: 200, body: response };
+  };
+
+  const key = readIdempotencyKey(c);
+  if (key.kind === 'invalid') return invalidKeyResponse(c);
+  if (key.kind === 'key') return respondIdempotent(c, db, userId, key.value, body, schedule);
+  return sendCreated(c, await schedule(db));
+});
 
 // ===========================================================================
 // HOTEL

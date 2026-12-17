@@ -139,6 +139,15 @@ export async function insertActivity(
   return row!;
 }
 
+/** An idea in the place bank of a trip (0039). */
+export async function insertBankPlace(tripId: number, overrides: Partial<typeof schema.bankPlaces.$inferInsert> = {}) {
+  const [row] = await testDb()
+    .insert(schema.bankPlaces)
+    .values({ trip_id: tripId, name: `Idea ${next()}`, ...overrides })
+    .returning();
+  return row!;
+}
+
 /** user → trip → destination (+hotel) → day → activity, all owned by one user. */
 export async function insertTripTree(userOverrides: Partial<typeof schema.users.$inferInsert> = {}) {
   const user = await insertUser(userOverrides);
