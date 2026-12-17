@@ -101,6 +101,9 @@ services:
         # Deployed commit as the image label org.opencontainers.image.revision and in the start log line
         # (deploy.sh exports it from git; audit 2026-12-12 annex 14). Not served by the API (SEC-24).
         APP_COMMIT: ${APP_COMMIT:-}
+        # Node base image (ficha 01): unset = the Dockerfile's pinned default; set NODE_IMAGE in .env to build on
+        # another one (.env.example names the Node 24 image). One variable, reversible by removing it.
+        NODE_IMAGE:
     image: ${BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend:local}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-backend
     init: true
@@ -193,6 +196,8 @@ services:
       context: ../..
       dockerfile: deploy/selfhost/backend/Dockerfile
       target: tools
+      args:
+        NODE_IMAGE:
     image: ${BACKEND_TOOLS_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend-tools:local}
     profiles: [tools]
     environment:
