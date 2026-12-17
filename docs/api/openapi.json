@@ -1922,6 +1922,139 @@
         }
       }
     },
+    "/api/geocode/reverse": {
+      "get": {
+        "operationId": "getGeocodeReverse",
+        "summary": "The name of a point (Nominatim reverse, through the server); data is null where there is no address.",
+        "tags": [
+          "Places"
+        ],
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "description": "Latitude, rounded to 4 decimals before it is sent or cached.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "description": "Longitude, rounded to 4 decimals before it is sent or cached.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReverseGeocode"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request: invalid_coordinates.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: email_not_verified, insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting, email_conflict.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: geocoder_busy, rate_limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "502": {
+            "description": "Upstream unavailable: upstream_unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable: geocoder_not_configured, schema_not_migrated, service_unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/nearby/trips/{tripId}/destinations/{destId}": {
       "get": {
         "operationId": "getNearbyTripsTripIdDestinationsDestId",
@@ -1979,7 +2112,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/NearbyPlaces"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             }
@@ -2018,7 +2164,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, hotel_without_location.",
+            "description": "Conflict: account_deleting, email_conflict, hotel_without_location.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3351,7 +3497,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InviteLinkJoined"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             }
@@ -3380,7 +3539,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, collaborator_limit, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, collaborator_limit, concurrent_update, conflict, email_conflict.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5207,7 +5366,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BankPlaceRow"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             },
@@ -5251,7 +5423,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict, stale_trip.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, email_conflict, stale_trip (without API_STATUS_V2).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5259,6 +5431,17 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Precondition failed: stale_trip (with API_STATUS_V2).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "x-api-status-v2": "on"
           },
           "413": {
             "description": "Too large: payload_too_large.",
@@ -10344,7 +10527,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BankPlaceRow"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             }
@@ -10383,7 +10579,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict, idempotency_in_progress, stale_trip.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, email_conflict, idempotency_in_progress, stale_trip (without API_STATUS_V2).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10396,6 +10592,17 @@
                 "$ref": "#/components/headers/RetryAfter"
               }
             }
+          },
+          "412": {
+            "description": "Precondition failed: stale_trip (with API_STATUS_V2).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "x-api-status-v2": "on"
           },
           "422": {
             "description": "Unprocessable: date_conflict, idempotency_key_reused, trip_quota_exceeded.",
@@ -11652,7 +11859,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InviteLink"
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             }
@@ -11691,7 +11914,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting.",
+            "description": "Conflict: account_deleting, email_conflict.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11782,7 +12005,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InviteLinkCreated"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             },
@@ -11826,7 +12062,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict, invite_link_limit.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, email_conflict, invite_link_limit.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11908,7 +12144,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "$ref": "#/components/schemas/MessageResponse"
                 }
               }
             }
@@ -11947,7 +12183,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting, concurrent_update, conflict.",
+            "description": "Conflict: account_deleting, concurrent_update, conflict, email_conflict.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13897,7 +14133,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PasskeyIds"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
                 }
               }
             }
@@ -13926,7 +14175,7 @@
             }
           },
           "409": {
-            "description": "Conflict: account_deleting.",
+            "description": "Conflict: account_deleting, email_conflict.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14419,7 +14668,7 @@
           },
           "version": {
             "type": "number",
-            "const": 6
+            "const": 7
           },
           "exported_at": {
             "type": "string",
@@ -14818,6 +15067,16 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "stop": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -14825,7 +15084,87 @@
                       "lat",
                       "lng",
                       "notes",
-                      "maps_url"
+                      "maps_url",
+                      "stop"
+                    ]
+                  }
+                },
+                "email_invitations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string"
+                      },
+                      "invited_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "emailed_at": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "invited_at",
+                      "expires_at",
+                      "emailed_at"
+                    ]
+                  }
+                },
+                "invite_links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string"
+                      },
+                      "max_uses": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "uses": {
+                        "type": "integer"
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "revoked": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "max_uses",
+                      "uses",
+                      "created_at",
+                      "expires_at",
+                      "revoked"
                     ]
                   }
                 },
@@ -15120,6 +15459,8 @@
                 "updated_at",
                 "destinations",
                 "bank",
+                "email_invitations",
+                "invite_links",
                 "transits",
                 "budget",
                 "collaborators",
@@ -15993,6 +16334,17 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "destination_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16004,7 +16356,8 @@
           "lng",
           "notes",
           "maps_url",
-          "created_at"
+          "created_at",
+          "destination_id"
         ]
       },
       "Budget": {
@@ -16944,6 +17297,124 @@
           "owners"
         ]
       },
+      "InviteLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor"
+            ]
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uses": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "max_uses",
+          "uses",
+          "created_at",
+          "expires_at"
+        ]
+      },
+      "InviteLinkCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor"
+            ]
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uses": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "max_uses",
+          "uses",
+          "created_at",
+          "expires_at",
+          "token"
+        ]
+      },
+      "InviteLinkJoined": {
+        "type": "object",
+        "properties": {
+          "trip_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor"
+            ]
+          },
+          "joined": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trip_id",
+          "role",
+          "joined"
+        ]
+      },
       "Me": {
         "type": "object",
         "properties": {
@@ -17069,6 +17540,79 @@
           "source"
         ]
       },
+      "NearbyPlaces": {
+        "type": "object",
+        "properties": {
+          "hotel": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "lat",
+              "lng"
+            ]
+          },
+          "radius_m": {
+            "type": "integer"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "day_id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "lat": {
+                  "type": "number"
+                },
+                "lng": {
+                  "type": "number"
+                },
+                "distance_m": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "day_id",
+                "lat",
+                "lng",
+                "distance_m"
+              ]
+            }
+          }
+        },
+        "required": [
+          "hotel",
+          "radius_m",
+          "places"
+        ]
+      },
       "Passkey": {
         "type": "object",
         "properties": {
@@ -17097,6 +17641,28 @@
           "type",
           "userLabel",
           "createdDate"
+        ]
+      },
+      "PasskeyIds": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "credentialIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "credentialIds",
+          "complete"
         ]
       },
       "PasskeyRemoved": {
@@ -17690,6 +18256,28 @@
               "success",
               "data"
             ]
+          }
+        ]
+      },
+      "ReverseGeocode": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "display_name"
+            ]
+          },
+          {
+            "type": "null"
           }
         ]
       },

@@ -36,6 +36,9 @@ import {
 } from '../db/schema';
 import type { FeedItem } from '../routes/city-feed';
 import type { GeocodeResult as GeocodeResultType } from '../routes/geocode';
+import type { ReverseResult as ReverseResultType } from '../routes/geocode';
+import type { NearbyPlace as NearbyPlaceType } from '../db/queries/nearby';
+import type { InviteLinkJson as InviteLinkJsonType } from '../routes/invite-links';
 import type { Suggestion as SuggestionType } from '../routes/suggestions';
 
 // ---------------------------------------------------------------------------
@@ -174,6 +177,8 @@ export const BankPlaceRow = z.object({
   notes: z.string().nullable(),
   maps_url: z.string().nullable(),
   created_at: Timestamp,
+  /** 0043: the city of the trip the idea is for, or null for an idea of the whole trip. */
+  destination_id: Id.nullable(),
 });
 
 /** Booking reference and price: only the owner reads them (SV-05, db/queries/transits.ts OWNER_ONLY_TRANSIT_FIELDS). */
@@ -323,7 +328,7 @@ const ExportedPlace = { name: z.string(), lat: z.number().nullable(), lng: z.num
 /** The account export file (account/export.ts, EXPORT_FORMAT version 6). */
 export const AccountExport = z.object({
   format: z.literal('travelmap-export'),
-  version: z.literal(6),
+  version: z.literal(7),
   exported_at: Timestamp,
   account: z.object({
     email: z.string(),
@@ -377,7 +382,11 @@ export const AccountExport = z.object({
           ),
         }),
       ),
-      bank: z.array(z.object(ExportedPlace)),
+      bank: z.array(z.object({ ...ExportedPlace, stop: z.number().int().nullable() })),
+      email_invitations: z.array(z.object({ role: z.string(), invited_at: Timestamp, expires_at: Timestamp, emailed_at: Timestamp.nullable() })),
+      invite_links: z.array(
+        z.object({ role: z.string(), max_uses: z.number().int().nullable(), uses: z.number().int(), created_at: Timestamp, expires_at: Timestamp, revoked: z.boolean() }),
+      ),
       transits: z.array(
         z.object({
           mode: z.string(),
@@ -563,6 +572,30 @@ export const InvitationRenewed = z.object({ expires_at: Timestamp });
 export const TransferProposed = z.object({ expires_at: PgTimestampText });
 export const TransferAccepted = z.object({ trip_id: Id });
 
+
+// Round 5 routes (roadmap 2026-12-17)
+/** GET /api/users/me/passkeys/ids (roadmap 02): the ids the WebAuthn Signal API needs. */
+export const PasskeyIds = z.object({ userId: z.string(), credentialIds: z.array(z.string()), complete: z.boolean() });
+/** An invite link of a trip (0040, docs/design/INVITATIONS.md); the token is only in the answer that creates it. */
+export const InviteLink = z.object({
+  id: Id,
+  role: z.enum(['viewer', 'editor']),
+  max_uses: z.number().int().nullable(),
+  uses: z.number().int(),
+  created_at: Timestamp,
+  expires_at: Timestamp,
+});
+export const InviteLinkCreated = InviteLink.extend({ token: z.string() });
+export const InviteLinkJoined = z.object({ trip_id: Id, role: z.enum(['viewer', 'editor']), joined: z.boolean() });
+/** GET /api/geocode/reverse: the name of a point, or null where there is no address. */
+export const ReverseGeocode = z.object({ name: z.string(), display_name: z.string() }).nullable();
+/** GET /api/nearby/... (roadmap 07): the places of the trip near a stop's hotel, nearest first. */
+export const NearbyPlaces = z.object({
+  hotel: z.object({ id: Id, name: z.string(), lat: z.number(), lng: z.number() }),
+  radius_m: z.number().int(),
+  places: z.array(z.object({ id: Id, name: z.string(), day_id: Id, lat: z.number(), lng: z.number(), distance_m: z.number().int() })),
+});
+
 // ---------------------------------------------------------------------------
 // Type ties: `tsc` fails when a table or a route's result type moves without its schema
 // ---------------------------------------------------------------------------
@@ -588,6 +621,9 @@ tie<SameKeys<Omit<z.infer<typeof UserProfile>, 'email_verified'>, Record<PublicU
 
 // The routes that build their answer from their own interface: the interface and the schema are the same type.
 tie<Same<z.infer<typeof GeocodeResult>, GeocodeResultType>>(true);
+tie<Same<NonNullable<z.infer<typeof ReverseGeocode>>, ReverseResultType>>(true);
+tie<Same<z.infer<typeof NearbyPlaces>['places'][number], NearbyPlaceType>>(true);
+tie<Same<z.infer<typeof InviteLink>, InviteLinkJsonType>>(true);
 tie<Same<z.infer<typeof Suggestion>, SuggestionType>>(true);
 tie<Same<z.infer<typeof CityFeed>['items'][number], FeedItem>>(true);
 tie<Same<z.infer<typeof AgentAccepted>['applied'][number]['placeId'], AppliedOp['placeId']>>(true);

@@ -226,7 +226,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'get',
-    path: '/api/users/me/passkeys/ids',
+    path: '/api/users/me/passkeys/ids', response: R.envelope(R.PasskeyIds),
     summary: 'The WebAuthn user handle and credential ids of the account, for the Signal API. 404 while PASSKEYS_FROM_BACKEND is off.',
     tag: ACCOUNT,
     anyEmail: true,
@@ -419,7 +419,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'patch',
-    path: '/api/trips/{tripId}/bank/{bankId}',
+    path: '/api/trips/{tripId}/bank/{bankId}', response: R.envelope(R.BankPlaceRow),
     ifMatch: 'required',
     etag: true,
     summary: 'Edit an idea of the place bank (name, notes, city, place).',
@@ -442,7 +442,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'post',
-    path: `${DAY}/activities/{actId}/to-bank`,
+    path: `${DAY}/activities/{actId}/to-bank`, response: R.envelope(R.BankPlaceRow),
     ifMatch: 'required',
     idempotent: true,
     summary: 'Give a place of a day back to the place bank: it leaves the day and becomes an idea of its city, in one transaction.',
@@ -577,14 +577,14 @@ export const ROUTES: readonly RouteDoc[] = [
   // Invite links (0040, docs/design/INVITATIONS.md): the token is shown once; whoever holds it joins with its role
   {
     method: 'get',
-    path: '/api/trips/{tripId}/invite-links',
+    path: '/api/trips/{tripId}/invite-links', response: R.envelope(z.array(R.InviteLink)),
     summary: 'The live invite links of a trip (never their tokens).',
     tag: SHARING,
     problems: { 403: ['insufficient_role'] },
   },
   {
     method: 'post',
-    path: '/api/trips/{tripId}/invite-links',
+    path: '/api/trips/{tripId}/invite-links', response: R.envelope(R.InviteLinkCreated),
     summary: 'Make an invite link with a role. The answer carries the token, once.',
     tag: SHARING,
     body: CreateInviteLinkSchema,
@@ -593,13 +593,13 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'delete',
-    path: '/api/trips/{tripId}/invite-links/{linkId}',
+    path: '/api/trips/{tripId}/invite-links/{linkId}', response: R.MessageResponse,
     summary: 'Revoke an invite link.',
     tag: SHARING,
   },
   {
     method: 'post',
-    path: '/api/trips/invitations/link',
+    path: '/api/trips/invitations/link', response: R.envelope(R.InviteLinkJoined),
     summary: 'Join a trip with an invite link token.',
     tag: SHARING,
     body: JoinInviteLinkSchema,
@@ -688,7 +688,7 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'get',
-    path: '/api/geocode/reverse',
+    path: '/api/geocode/reverse', response: R.envelope(R.ReverseGeocode),
     summary: 'The name of a point (Nominatim reverse, through the server); data is null where there is no address.',
     tag: PLACES,
     query: [
@@ -786,7 +786,7 @@ export const ROUTES: readonly RouteDoc[] = [
   // Places near the hotel (roadmap ficha 07), off by default
   {
     method: 'get',
-    path: '/api/nearby/trips/{tripId}/destinations/{destId}',
+    path: '/api/nearby/trips/{tripId}/destinations/{destId}', response: R.envelope(R.NearbyPlaces),
     summary: "The trip's places within radius_m metres of the stop's hotel, nearest first, with their distance in whole metres.",
     tag: TRIP,
     description:
