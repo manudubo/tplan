@@ -40,10 +40,15 @@ orden de despliegue de la ultima seccion.
    `deploy/selfhost/.env.example`. Rollback: sacarla (o ponerla en `false`) y reiniciar el backend.
 3. **Fase C, despues.** Borrar la mitad vieja: las ramas `!apiStatusV2` del backend, las variantes viejas de
    `statusCompat.ts`, el `status` viejo de los contratos y el flag. Va en un commit aparte, cuando el flag lleve
-   prendido el plazo que el dueno elija sin quejas. No esta hecho.
+   prendido el plazo sin quejas. No esta hecho. Plazo decidido el 2026-12-17: 30 dias corridos prendido en
+   produccion y 14 sin reportes nuevos de 409/412 en `client_errors` (detalle y motivo en
+   [fase-c-inventario.md](fase-c-inventario.md) y la ficha 08).
 
-`docs/api/openapi.json` describe el contrato con el flag apagado; cada operacion que cambia lo dice en su
-descripcion ("With API_STATUS_V2: ...").
+`docs/api/openapi.json` describe los dos lados del flag: cada operacion que cambia lo dice en su descripcion ("With
+API_STATUS_V2: ..."), cada codigo de un solo lado dice "(without API_STATUS_V2)" o "(with API_STATUS_V2)" (por ejemplo
+el 409 y el 412 de `stale_trip` en cada ruta con If-Match) y cada respuesta de un solo lado lleva `x-api-status-v2`
+(`off` u `on`). El documento de la fase C, sin el lado viejo, se genera con
+`npm run openapi --workspace=backend -- --phase c --out <archivo>` y no se publica hasta la fase C.
 
 ## Decisiones, una por punto
 

@@ -4,13 +4,17 @@ Estado: **plan**. Nada de esto se borró. Contexto: [status-codes-transition.md]
 B y C) y la ficha [../design/roadmap/08-openapi-fases.md](../design/roadmap/08-openapi-fases.md).
 
 ## Cuándo
-Cuando `API_STATUS_V2=true` lleve prendido en producción el plazo que elija el dueño (sugerido: 30 días, más que la
-ventana de actualización del service worker), sin errores nuevos de 409/412 en `client_errors`. Decisión del dueño.
+Decidido el 2026-12-17 (ficha 08, con el motivo): **30 días corridos** con `API_STATUS_V2=true` en producción,
+contados desde el redeploy que lo prende, y en los **últimos 14** ningún reporte nuevo en `client_errors` de un 409 o
+412 (`stale_trip`, `ordering_mismatch`) ni de un 400/422 `invalid_order` de un bundle viejo. Apagar el flag vuelve el
+reloj a cero. Prender el flag en producción es acción del dueño.
 
 ## Cómo se hace (un commit por bloque, en este orden)
 1. **Backend:** dejar sólo la rama nueva en cada `apiStatusV2(...)` y borrar `http/status-v2.ts`, la variable de
-   `SERVER_ENV_CONTRACT`, `types/index.ts`, el compose y `.env.example`. OpenAPI deja de decir "With API_STATUS_V2"
-   y describe los status nuevos como los únicos (`npm run openapi`).
+   `SERVER_ENV_CONTRACT`, `types/index.ts`, el compose y `.env.example`. OpenAPI: el valor por defecto de `phase` en
+   `backend/src/openapi/document.ts` pasa a `'c'` (ese documento ya se genera y se prueba en `phase-c.test.ts`; verlo
+   antes con `npm run openapi --workspace=backend -- --phase c --out /tmp/fase-c.json`), después se borra la opción
+   `compat` con `statusV2`/`problemsV2` del registro (los códigos `on` pasan a `problems`) y `npm run openapi`.
 2. **Contratos:** en `contracts/*.json` el valor v2 pasa a ser el único status; los tests que corren cada caso con el
    flag apagado y prendido corren una sola vez.
 3. **Frontend:** `api/statusCompat.ts` acepta sólo el status nuevo (o se borra y sus usuarios leen el `code`);
@@ -37,6 +41,8 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `backend/src/types/index.ts` | quitar la variable |
 | `backend/src/openapi/document.ts` | quitar "With API_STATUS_V2" |
 | `backend/src/openapi/registry.ts` | `statusV2` pasa a ser el status de cada ruta |
+| `backend/src/validation/responses.ts` | comentario de `pagedEnvelope` sin la frase del flag |
+| `backend/src/test-utils/response-contract.ts` | sin el lado del flag: vale lo de `on` |
 | `backend/src/routes/preconditions.ts` | 412 siempre |
 | `backend/src/routes/agent.ts` | 412 siempre |
 | `backend/src/routes/trips.ts` | reorden 409/422 y paginación siempre |
@@ -52,6 +58,9 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `backend/src/routes/stale-or-gone.test.ts` | sólo el caso v2 |
 | `backend/src/routes/stale-or-gone-race.test.ts` | sólo el caso v2 |
 | `backend/src/routes/users.test.ts` | sólo el caso v2 |
+| `backend/src/routes/openapi-responses.test.ts` | sólo el pase con el flag |
+| `backend/src/test-utils/response-contract.test.ts` | sin los casos del lado `off` |
+| `backend/src/openapi/phase-c.test.ts` | borrar: el documento por defecto pasa a ser el de la fase C |
 | `contracts/api-fidelity.json` | `statusesV2` pasa a ser el status |
 | `contracts/api-preconditions.json` | `statusV2` pasa a ser el status |
 | `contracts/api-problems.json` | `v2` pasa a ser el caso |
@@ -73,5 +82,5 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 <!-- inventario:fin -->
 
 ## Cuerpos de éxito en OpenAPI
-Plan en la ficha 08: un esquema zod de respuesta por ruta en `backend/src/openapi/registry.ts`, empezando por
-`GET /trips` y `GET /trips/:id`, validado contra las respuestas de los tests de ruta. Independiente de la fase C.
+Hechos (ficha 08): cada ruta con cuerpo JSON tiene su schema de `backend/src/validation/responses.ts`, y las respuestas
+reales de los tests se validan contra él con el lado del flag de cada respuesta ([README.md](README.md)).

@@ -12,6 +12,7 @@ import app from '../index';
 import type { Env } from '../types';
 import { testEnv, testPool } from './db';
 import { isProblemPath, problemViolations } from './problem';
+import { responseViolations } from './response-contract';
 
 export interface CallResult {
   status: number;
@@ -59,6 +60,10 @@ export async function call(
     const wrong = problemViolations(res.status, res.headers, parsed);
     if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
   }
+  // Every answer is also checked against the OpenAPI document (ficha 08): its status and problem code are listed for
+  // the route, and a success body is exactly what its zod schema describes (test-utils/response-contract.ts).
+  const undocumented = responseViolations({ method, path, status: res.status, headers: res.headers, body: parsed, env: opts.env ?? testEnv() });
+  if (undocumented.length > 0) throw new Error(`${method} ${path} answered ${res.status} that the OpenAPI document does not describe: ${undocumented.join(' | ')}`);
   return { status: res.status, body: parsed, headers: res.headers };
 }
 
