@@ -13,6 +13,7 @@ import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
+import { runMotionTransition } from '@/modules/motion';
 import { createTransitZone, type TransitZone } from './transitZone';
 import { stageBudgetPrefill } from '@/modules/budgetPrefill';
 import type { MountedView, ViewCtx } from './types';
@@ -402,6 +403,9 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
 
   const stopSort = makeSortable(list, {
     handle: '[data-role="grip"]',
+    // Motion v2: a stop dropped in a new place travels there. Only a drop: the buttons and the arrow keys stay instant, since
+    // they come in quick succession (trip-edit/ui/slideRows.ts says why).
+    onDrop: (commit) => runMotionTransition('reorder', commit, { named: () => Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-key]')) }),
     onMove: (from, to) => {
       const dest = store.trip.destinations[from];
       if (!dest) return;

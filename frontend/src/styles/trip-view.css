@@ -561,7 +561,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 @media (hover: hover) {
@@ -728,7 +728,7 @@
   border: 1px solid var(--jp-border-strong);
   overflow: hidden;
   color: inherit;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--jp-dur-feedback) var(--jp-ease);
 }
 
 .trip-card:focus-within {

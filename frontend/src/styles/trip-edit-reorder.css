@@ -73,7 +73,7 @@ body:has(#te-snackbar:not([hidden])) .te-reorder-bar {
    cross-fade; reduced motion never starts one, and this is the second guard. */
 html.te-vt::view-transition-old(root),
 html.te-vt::view-transition-new(root) { animation: none; }
-html.te-vt::view-transition-group(*) { animation-duration: 160ms; animation-timing-function: ease-out; }
+html.te-vt::view-transition-group(*) { animation-duration: var(--jp-dur-feedback); animation-timing-function: var(--jp-ease-out); }
 @media (prefers-reduced-motion: reduce) {
   html.te-vt::view-transition-group(*),
   html.te-vt::view-transition-old(*),

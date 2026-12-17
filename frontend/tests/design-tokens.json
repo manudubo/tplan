@@ -74,6 +74,11 @@
     "zIndexes": 1,
     "transitionAll": 0
   },
+  "motion-v2.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "offline-trip.css": {
     "fontSizes": 0,
     "zIndexes": 0,

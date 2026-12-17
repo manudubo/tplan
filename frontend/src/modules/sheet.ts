@@ -18,6 +18,7 @@ import { t } from '@/i18n';
 import '@/i18n/areas/sheet';
 import '@/styles/sheet.css';
 import { engageModalFocus, type ModalFocusHandle } from './modalFocus';
+import { isMotionV2Enabled } from './motionFlag';
 import { initViewportKeyboard } from './viewportKeyboard';
 
 export interface SheetOptions {
@@ -134,9 +135,16 @@ export function openSheet(options: SheetOptions): SheetHandle {
     options.onClose?.();
   };
 
+  // The person's own close (the close button, Escape, the backdrop). Motion v2 lets the panel slide out; the returned
+  // `close()` that callers use from code stays instant, since they may open the next sheet on the next line. The motion
+  // code is fetched only with the switch on, so a page that opens a sheet loads nothing more while it is off.
   const requestClose = (): void => {
     if (options.canClose && !options.canClose()) return;
-    close();
+    if (!isMotionV2Enabled()) {
+      close();
+      return;
+    }
+    void import('./motion').then((m) => { m.runMotionTransition('sheet', close); }, () => close());
   };
 
   function close(): void {

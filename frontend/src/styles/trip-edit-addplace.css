@@ -22,6 +22,6 @@
 .te-added-day { max-width: 100%; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .te-added.is-on { animation: te-added-in 0.18s ease-out; }
+  .te-added.is-on { animation: te-added-in var(--jp-dur-enter) var(--jp-ease-out); }
 }
 @keyframes te-added-in { from { opacity: 0; } to { opacity: 1; } }

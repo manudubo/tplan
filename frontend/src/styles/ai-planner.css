@@ -211,7 +211,7 @@
 .ai-lead { margin: 0 0 20px; font-size: var(--jp-text-base); }
 .ai-step { margin: 0 0 8px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
 .ai-meter { height: 2px; margin: 0 0 20px; background: var(--jp-border-strong); overflow: hidden; }
-.ai-meter span { display: block; height: 100%; background: var(--jp-accent); transform-origin: left center; transform: scaleX(var(--ai-progress, 0)); transition: transform 0.22s ease; }
+.ai-meter span { display: block; height: 100%; background: var(--jp-accent); transform-origin: left center; transform: scaleX(var(--ai-progress, 0)); transition: transform var(--jp-dur-enter) var(--jp-ease); }
 .ai-card { min-height: 64px; margin: 0 0 8px; }
 /* The action bar stays at the bottom of the scrolling dialog, above the keyboard (the overlay already lifts
    by --jp-kb) and the home indicator (--jp-safe-bottom), so the primary button is never scrolled away.
@@ -287,14 +287,14 @@
   font-size: var(--jp-text-base);
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color var(--jp-dur-feedback) var(--jp-ease), background-color var(--jp-dur-feedback) var(--jp-ease);
 }
 @media (hover: hover) {
   .ai-chip:hover { border-color: var(--jp-text-secondary); }
 }
 .ai-chip-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.ai-check-icon { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--jp-text-tertiary); background: var(--jp-surface); color: transparent; transition: background-color 0.15s ease, border-color 0.15s ease; }
-.ai-check-icon path { opacity: 0; transition: opacity 0.15s ease; }
+.ai-check-icon { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--jp-text-tertiary); background: var(--jp-surface); color: transparent; transition: background-color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease); }
+.ai-check-icon path { opacity: 0; transition: opacity var(--jp-dur-feedback) var(--jp-ease); }
 .ai-chip:has(input:checked), .ai-option:has(input:checked) { border-color: var(--jp-accent); background: var(--jp-accent-subtle); box-shadow: inset 0 0 0 1px var(--jp-accent); }
 .ai-chip:has(input:checked) .ai-check-icon, .ai-option:has(input:checked) .ai-check-icon { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-on-accent); }
 .ai-chip:has(input:checked) .ai-check-icon path, .ai-option:has(input:checked) .ai-check-icon path { opacity: 1; }
@@ -308,7 +308,7 @@
 
 /* Hotel suggestions: three compact selectable cards. */
 .ai-options { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
-.ai-option { position: relative; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); transition: border-color 0.15s ease, background-color 0.15s ease; }
+.ai-option { position: relative; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); transition: border-color var(--jp-dur-feedback) var(--jp-ease), background-color var(--jp-dur-feedback) var(--jp-ease); }
 .ai-option-main { display: grid; grid-template-columns: 16px 1fr; column-gap: 10px; row-gap: 2px; margin: 0; cursor: pointer; }
 .ai-option-main .ai-chip-input { z-index: 1; }
 .ai-option-main .ai-check-icon { grid-row: 1; grid-column: 1; align-self: center; }
@@ -358,13 +358,13 @@
 
 /* Motion: 120 to 250 ms, transform and opacity only, off under prefers-reduced-motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .ai-card > *, .ai-stop-card, .ai-option { transition-property: opacity, transform, border-color, background-color; transition-duration: 0.2s; transition-timing-function: ease-out; }
-  html:not(.ai-vt) .ai-modal [data-pane]:not([hidden]) { transition: opacity 0.18s ease-out, transform 0.18s ease-out; }
+  .ai-card > *, .ai-stop-card, .ai-option { transition-property: opacity, transform, border-color, background-color; transition-duration: var(--jp-dur-enter); transition-timing-function: var(--jp-ease-out); }
+  html:not(.ai-vt) .ai-modal [data-pane]:not([hidden]) { transition: opacity var(--jp-dur-enter) var(--jp-ease-out), transform var(--jp-dur-enter) var(--jp-ease-out); }
   .ai-vt .ai-modal { view-transition-name: ai-pane; }
   .ai-vt::view-transition-old(root), .ai-vt::view-transition-new(root) { animation: none; }
-  .ai-vt::view-transition-group(ai-pane) { animation-duration: 0.2s; }
-  .ai-vt::view-transition-old(ai-pane) { animation: ai-vt-out 0.12s ease both; mix-blend-mode: normal; }
-  .ai-vt::view-transition-new(ai-pane) { animation: ai-vt-in 0.2s ease both; mix-blend-mode: normal; }
+  .ai-vt::view-transition-group(ai-pane) { animation-duration: var(--jp-dur-enter); }
+  .ai-vt::view-transition-old(ai-pane) { animation: ai-vt-out var(--jp-dur-feedback) var(--jp-ease-in) both; mix-blend-mode: normal; }
+  .ai-vt::view-transition-new(ai-pane) { animation: ai-vt-in var(--jp-dur-enter) var(--jp-ease-out) both; mix-blend-mode: normal; }
 }
 @starting-style {
   .ai-card > *, .ai-stop-card, .ai-option { opacity: 0; transform: translateY(6px); }

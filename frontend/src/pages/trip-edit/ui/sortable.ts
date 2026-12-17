@@ -57,6 +57,8 @@ export interface SortableOptions {
   onDropOn?: (fromIndex: number, target: HTMLElement) => void;
   /** WP-14: edge scrolling, Escape to cancel, keyboard pick-up. Left out, the behaviour is exactly the earlier one. */
   enhance?: SortableEnhance;
+  /** Wraps the commit of a drag released over the list, never a key press (motion v2 animates it); `enhance.drop` wins. */
+  onDrop?: (commit: () => void) => void;
 }
 
 const ROW_SELECTOR = ':scope > [data-key]';
@@ -164,7 +166,8 @@ export function makeSortable(container: HTMLElement, opts: SortableOptions): () 
     if (!commit) return;
     if (over && opts.onDropOn) opts.onDropOn(from, over);
     else if (from !== to) {
-      if (opts.enhance?.drop) opts.enhance.drop(() => opts.onMove(from, to));
+      const wrap = opts.enhance?.drop ?? opts.onDrop;
+      if (wrap) wrap(() => opts.onMove(from, to));
       else opts.onMove(from, to);
     }
   };

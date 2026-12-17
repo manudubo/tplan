@@ -19,6 +19,7 @@ import { isCoarsePointer, pickHintText } from '../ui/pickHint';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
 import { dropMove } from '../ui/slideRows';
+import { dayTabTransition } from '@/modules/motion';
 import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
 import { displayWrittenCountry, tripCountryCodes } from '@/modules/countries';
@@ -216,11 +217,16 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   function curChips(): DayChip[] { return dest ? dayChips(dest) : []; }
   function chipOf(d: string | null): DayChip | undefined { return curChips().find((c) => c.date === d); }
 
-  function selectDate(next: string | null): void {
+  /** `animate`: a tap or key press of the person on a day tab (motion v2 may slide the day in); anything else is instant. */
+  function selectDate(next: string | null, animate = false): void {
+    const was = date;
     date = next;
-    ctx.go({ step: 'city', destKey, date });
-    render();
-    mode?.sync({ kind: 'structure' });
+    const apply = (): void => {
+      ctx.go({ step: 'city', destKey, date });
+      render();
+      mode?.sync({ kind: 'structure' });
+    };
+    dayTabTransition(animate, apply, curChips().map((c) => c.date), was, next);
   }
 
   function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place'): EActivity | null {
@@ -420,7 +426,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   chipsHost.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-date]');
     if (!btn?.dataset['date']) return;
-    selectDate(btn.dataset['date']);
+    selectDate(btn.dataset['date'], e.isTrusted);
     // UX-03: a tap on a day with no places yet is the next step of planning: the focus goes to that day's place search,
     // inside the tap so a phone keeps its keyboard up (one tap less per day). A day with places is for looking, and a chip
     // pressed from the keyboard (Enter or Space: detail 0) keeps the focus on the tab, as the arrow keys do.
@@ -435,7 +441,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (i < 0) return;
     const to = e.key === 'ArrowRight' ? Math.min(chips.length - 1, i + 1) : Math.max(0, i - 1);
     e.preventDefault();
-    selectDate(chips[to]!.date);
+    selectDate(chips[to]!.date, e.isTrusted);
     requestAnimationFrame(() => byKey(chipsHost, chips[to]!.date)?.focus());
   });
 
