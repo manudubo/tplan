@@ -73,6 +73,8 @@ describe('VITE_FEATURE_COVER_THEME', () => {
     expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-false}');
     expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_COVER_THEME=false$/m);
     expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_COVER_THEME');
+    expect(read('docs/design/COVER-THEME.md')).toMatch(/## Garantías de contraste[\s\S]*## Qué medir[\s\S]*## Riesgos[\s\S]*## Pendiente/);
+    expect(read('docs/design/DESIGN-TOKENS.md')).toContain('docs/design/COVER-THEME.md');
   });
 
   it('is called for the trip card, the trip header and the editor bar only (never the app chrome or the sign-in)', () => {
