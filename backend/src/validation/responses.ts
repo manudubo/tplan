@@ -79,13 +79,14 @@ export const AckResponse = z.object({ success: z.literal(true) });
 
 /**
  * A list that BE-08 point 8 can page: `next_cursor` is there only when the backend runs with API_STATUS_V2 and the
- * request sent `limit` or `cursor` (null on the last page).
+ * request sent `limit` or `cursor` (null on the last page). Its description in the document names no side of the flag,
+ * so the phase C document (phase: 'c') needs no change here.
  */
 export function pagedEnvelope<T extends ZodTypeAny>(item: T) {
   return z.object({
     success: z.literal(true),
     data: z.array(item),
-    next_cursor: z.string().nullable().optional().describe('With API_STATUS_V2 and limit or cursor only: the next page, or null.'),
+    next_cursor: z.string().nullable().optional().describe('Only on a paged request (see the operation for when it pages): the next page, or null.'),
   });
 }
 

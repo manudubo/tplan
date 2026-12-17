@@ -22,7 +22,10 @@ Regenerar despues de cambiar una ruta o un esquema:
 npm run openapi --workspace=backend
 ```
 
-y commitear `docs/api/openapi.json` junto con el cambio. `backend/src/openapi/openapi.test.ts` falla cuando:
+y commitear `docs/api/openapi.json` junto con el cambio. El documento de despues de la fase C de BE-08 (sin el lado
+viejo de `API_STATUS_V2`) se puede ver sin publicarlo con
+`npm run openapi --workspace=backend -- --phase c --out /tmp/fase-c.json`; `backend/src/openapi/phase-c.test.ts` lo
+mantiene valido ([fase-c-inventario.md](fase-c-inventario.md)). `backend/src/openapi/openapi.test.ts` falla cuando:
 
 - el archivo commiteado no es lo que genera el codigo;
 - una ruta montada en la app no esta en el registro ni en `EXCLUDED` (o el registro nombra una ruta que no existe);

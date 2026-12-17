@@ -2312,7 +2312,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "With API_STATUS_V2 and limit or cursor only: the next page, or null."
+                      "description": "Only on a paged request (see the operation for when it pages): the next page, or null."
                     }
                   },
                   "required": [
@@ -3706,7 +3706,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "With API_STATUS_V2 and limit or cursor only: the next page, or null."
+                      "description": "Only on a paged request (see the operation for when it pages): the next page, or null."
                     }
                   },
                   "required": [
@@ -10333,7 +10333,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "With API_STATUS_V2 and limit or cursor only: the next page, or null."
+                      "description": "Only on a paged request (see the operation for when it pages): the next page, or null."
                     }
                   },
                   "required": [

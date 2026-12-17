@@ -13,6 +13,17 @@ type Json = Record<string, unknown>;
 export const OPENAPI_VERSION = '3.1.0';
 
 /**
+ * BE-08 phases (docs/api/status-codes-transition.md). compat: the document of today, with both sides of API_STATUS_V2
+ * (each answer that only one side gives says which, also as `x-api-status-v2`). c: the document after phase C, where
+ * the flag is gone and its new answers are the only ones; built now so the fase C commit only switches the default
+ * (docs/api/fase-c-inventario.md), and tested so it stays valid while routes change.
+ */
+export type DocumentPhase = 'compat' | 'c';
+export interface DocumentOptions {
+  phase?: DocumentPhase;
+}
+
+/**
  * JSON Schema of a request body. Draft 7 output: numeric `exclusiveMinimum` and no tuple `items`, which is also valid
  * JSON Schema 2020-12, the dialect of OpenAPI 3.1. Inlined (no $ref), without `$schema`.
  */
@@ -115,11 +126,15 @@ export type CodeSide = 'both' | StatusV2Side;
 
 /**
  * The error codes of a route, by status: the ones every route of its kind may answer plus its own, each with the side
- * of API_STATUS_V2 that answers it.
+ * of API_STATUS_V2 that answers it. Phase c keeps the `on` side as the only one and drops the `off` side.
  */
-export function routeProblems(route: RouteDoc): Map<number, Map<string, CodeSide>> {
+export function routeProblems(route: RouteDoc, phase: DocumentPhase = 'compat'): Map<number, Map<string, CodeSide>> {
   const out = new Map<number, Map<string, CodeSide>>();
   const addSide = (side: CodeSide, status: number, ...codes: readonly string[]) => {
+    if (phase === 'c') {
+      if (side === 'off') return;
+      side = 'both';
+    }
     const map = out.get(status) ?? new Map<string, CodeSide>();
     for (const code of codes) {
       const had = map.get(code);
@@ -178,9 +193,10 @@ export function routeProblems(route: RouteDoc): Map<number, Map<string, CodeSide
   return out;
 }
 
-/** The successes of a route, both sides of API_STATUS_V2. */
-export function routeSuccesses(route: RouteDoc): SuccessDoc[] {
-  return [...(route.ok ?? [{ status: 200, kind: 'json', description: 'Done.' }])];
+/** The successes of a route in a phase: phase c drops the answers only the old side gives. */
+export function routeSuccesses(route: RouteDoc, phase: DocumentPhase = 'compat'): SuccessDoc[] {
+  const all = route.ok ?? [{ status: 200, kind: 'json', description: 'Done.' }];
+  return all.filter((ok) => phase === 'compat' || ok.statusV2 !== 'off');
 }
 
 /** The schema of a success's JSON body, or undefined when it carries none or the registry names none. */
@@ -258,7 +274,7 @@ const SHARED_RESPONSES: Record<number, { name: string; codes: readonly string[] 
   503: { name: 'Unavailable', codes: ['schema_not_migrated', 'service_unavailable'] },
 };
 
-function operation(route: RouteDoc, refs: Set<string>): Json {
+function operation(route: RouteDoc, phase: DocumentPhase, refs: Set<string>): Json {
   const auth = route.auth ?? 'bearer';
   const parameters: Json[] = pathParams(route.path).map((name) => ({ name, in: 'path', required: true, schema: paramSchema(name) }));
   for (const q of route.query ?? []) {
@@ -279,11 +295,14 @@ function operation(route: RouteDoc, refs: Set<string>): Json {
   };
   const description: string[] = [];
   if (route.description !== undefined) description.push(route.description);
-  if (route.ifMatch === 'honoured') description.push('Only the owner writes this row: If-Match is checked when sent (a stale version is 409 stale_trip) but not required, and every write moves the version on.');
+  if (route.ifMatch === 'honoured') {
+    const stale = phase === 'c' ? '412 stale_trip' : '409 stale_trip';
+    description.push(`Only the owner writes this row: If-Match is checked when sent (a stale version is ${stale}) but not required, and every write moves the version on.`);
+  }
   const v2: string[] = [];
   if (route.ifMatch !== undefined) v2.push('A stale If-Match is 412 instead of 409, with the same code stale_trip (point 7).');
   if (route.statusV2 !== undefined) v2.push(route.statusV2);
-  if (v2.length > 0) description.push(`With API_STATUS_V2: ${v2.join(' ')}`);
+  if (v2.length > 0) description.push(`${phase === 'c' ? 'Since BE-08 phase C' : 'With API_STATUS_V2'}: ${v2.join(' ')}`);
   if (description.length > 0) op.description = description.join(' ');
   if (parameters.length > 0) op.parameters = parameters;
   op.security = auth === 'bearer' ? [{ bearer: [] }] : [];
@@ -301,7 +320,7 @@ function operation(route: RouteDoc, refs: Set<string>): Json {
   }
 
   const responses: Json = {};
-  for (const ok of routeSuccesses(route)) {
+  for (const ok of routeSuccesses(route, phase)) {
     const response: Json = { description: ok.description };
     const body = successBody(route, ok);
     const content = body === undefined ? SUCCESS_CONTENT[ok.kind] : { 'application/json': { schema: responseSchema(body, refs) } };
@@ -310,10 +329,10 @@ function operation(route: RouteDoc, refs: Set<string>): Json {
     if (route.etag && ok.status < 300) headers.ETag = { $ref: '#/components/headers/ETag' };
     if (ok.status === 201 && route.noLocation === undefined) headers.Location = { $ref: '#/components/headers/Location' };
     if (Object.keys(headers).length > 0) response.headers = headers;
-    if (ok.statusV2 !== undefined) response['x-api-status-v2'] = ok.statusV2;
+    if (phase === 'compat' && ok.statusV2 !== undefined) response['x-api-status-v2'] = ok.statusV2;
     responses[String(ok.status)] = response;
   }
-  const problems = routeProblems(route);
+  const problems = routeProblems(route, phase);
   for (const status of [...problems.keys()].sort((a, b) => a - b)) {
     const codes = problems.get(status)!;
     const plain = [...codes.values()].every((side) => side === 'both');
@@ -329,13 +348,14 @@ function operation(route: RouteDoc, refs: Set<string>): Json {
   return op;
 }
 
-export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json {
+export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES, options: DocumentOptions = {}): Json {
+  const phase = options.phase ?? 'compat';
   const paths: Record<string, Json> = {};
   const refs = new Set<string>();
   for (const route of routes) {
     const item = (paths[route.path] ??= {});
     if (item[route.method] !== undefined) throw new Error(`Twice in the registry: ${route.method.toUpperCase()} ${route.path}`);
-    item[route.method] = operation(route, refs);
+    item[route.method] = operation(route, phase, refs);
   }
   const successSchemas = responseComponents(refs);
   const clash = Object.keys(successSchemas).filter((name) => ['Problem', 'ValidationProblem', 'Issue', 'Envelope'].includes(name));
@@ -351,9 +371,11 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       description:
         'Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). ' +
         'Do not edit by hand: docs/api/README.md. ' +
-        'Both sides of API_STATUS_V2 (docs/api/status-codes-transition.md) are described: an answer only one side ' +
-        'gives says so in its description and in `x-api-status-v2` (off: only without the flag, the default; on: only ' +
-        'with it). Each operation names what changes in its description.',
+        (phase === 'c'
+          ? 'BE-08 phase C: the statuses of docs/api/status-codes-transition.md are the only ones.'
+          : 'Both sides of API_STATUS_V2 (docs/api/status-codes-transition.md) are described: an answer only one side ' +
+            'gives says so in its description and in `x-api-status-v2` (off: only without the flag, the default; on: only ' +
+            'with it). Each operation names what changes in its description.'),
     },
     servers: [{ url: '/' }],
     tags,
@@ -414,6 +436,6 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
 }
 
 /** The file docs/api/openapi.json holds: stable formatting, one trailing newline. */
-export function renderOpenApiDocument(): string {
-  return `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
+export function renderOpenApiDocument(options: DocumentOptions = {}): string {
+  return `${JSON.stringify(buildOpenApiDocument(ROUTES, options), null, 2)}\n`;
 }
