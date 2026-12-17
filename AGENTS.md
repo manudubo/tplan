@@ -52,7 +52,7 @@ Production is the owner's self-hosted server (`deploy/selfhost`, `docs/SELF-HOST
 | `backend/src/agent/` | Planner agent (read and propose tools, spotlighting, provider adapters, accepting proposals, evals), route `backend/src/routes/agent.ts`, off unless `AI_AGENT_ENABLED=true`; `docs/design/agente-planner.md` |
 | `backend/src/http/problem.ts` | RFC 9457 errors (`application/problem+json`) |
 | `backend/src/openapi/` | OpenAPI registry and generator; output in `docs/api/openapi.json` |
-| `tools/mcp-tplan/` | Read-only local MCP server spike (stdio, no SDK, localhost API only); not deployed; `docs/design/mcp-oauth-keycloak.md` |
+| `tools/mcp-tplan/` | Read-only MCP server, no SDK: stdio for local use (localhost API only), and Streamable HTTP with OAuth 2.1 (`--http`, off unless `TPLAN_MCP_HTTP_ENABLED=true`); not deployed; `docs/security/mcp-remoto-runbook.md` |
 | `contracts/` | Cases shared by backend and frontend tests (errors, If-Match, validation issues) |
 | `tests/e2e/` | Playwright specs (own `package.json`; real-stack specs need Docker) |
 | `keycloak/themes/` | Login themes, versioned `japan-trip-vN` |

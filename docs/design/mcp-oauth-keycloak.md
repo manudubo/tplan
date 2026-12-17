@@ -2,10 +2,20 @@
 
 Auditoría 2026-12-12, anexo 13, Frente 2 (a) y (b); relacionado con AI-10 (`docs/security/api-audience-and-scopes.md`).
 
-> **Estado: NO ACTIVADO.** Este documento es un diseño. No hay cliente, scope, feature ni mapper nuevo en Keycloak, nada
-> en `terraform/`, ningún endpoint `/mcp` en la API y ningún deploy del servidor MCP. El boceto de Terraform de abajo
-> vive sólo en este documento. Lo marcado **(sin verificar)** se tomó del anexo 13 o de la documentación y no se probó
-> contra un Keycloak en esta ola.
+> **Estado (2026-12-17): implementado en el repo, APAGADO, nunca aplicado.** El servidor remoto está en
+> `tools/mcp-tplan/http.mjs` (flag `TPLAN_MCP_HTTP_ENABLED`), la validación de tokens en `auth.mjs`, el canje en
+> `backend-token.mjs` y Keycloak en `terraform/keycloak/mcp.tf` (`enable_mcp = false`). Pasos para prenderlo:
+> [../security/mcp-remoto-runbook.md](../security/mcp-remoto-runbook.md). Lo que queda **(sin verificar)** está al final.
+>
+> Diferencias de la implementación con este diseño, decididas el 2026-12-17:
+> - Scope `tplan-mcp:read` (no `trips:read`): propio del MCP y distinto de `tplan:read` de la API
+>   (`backend/src/auth/scopes.ts`), para que un token no sirva en el otro recurso.
+> - Cliente para clientes MCP: `tplan-mcp-client` (no `tplan-agent`), con el callback de Claude y loopback.
+> - El canje lo hace el propio MCP con un cliente confidencial cuyo `client_id` es la URL del recurso (Keycloak
+>   Standard Token Exchange exige que el `aud` del token nombre al cliente que canjea). `tplan-agent-runtime` queda
+>   para el agente de la ficha 05.
+> - La PRM está en `/.well-known/oauth-protected-resource/mcp` y también en la raíz; respuestas JSON sin SSE.
+> - El servidor habla la revisión 2026-07-28 (sin sesiones, `server/discover`, `_meta` por request) y las legacy.
 
 ## Lo que existe hoy
 
@@ -33,8 +43,10 @@ separados y confirmación humana.
 
 ## Requisitos de la spec que aplican
 
-Según el anexo 13, la revisión vigente de MCP es 2026-07-28 **(sin verificar la fecha y el contenido de esa revisión;
-el servidor local habla 2025-11-25, 2025-06-18 y 2025-03-26)**:
+La revisión vigente de MCP es 2026-07-28 (publicada el 2026-07-28; verificado en modelcontextprotocol.io el 2026-12-17:
+Authorization, Authorization Server Discovery, Client Registration, Streamable HTTP y el changelog). En ella CIMD es
+SHOULD, DCR es MAY y está deprecado, y desaparecen `initialize` y las sesiones. El servidor habla 2026-07-28 y, para
+clientes viejos, 2025-11-25, 2025-06-18 y 2025-03-26:
 
 | Requisito | Cómo se cumple en este diseño |
 |---|---|
@@ -144,7 +156,7 @@ sequenceDiagram
     M-->>C: resultado, campos escritos por personas marcados como no confiables
 ```
 
-## Boceto de Terraform (NO está en `terraform/`)
+## Boceto de Terraform (histórico: lo implementado está en `terraform/keycloak/mcp.tf`)
 
 Adaptado del anexo: el realm se referencia como `keycloak_realm.japan_trip.id` (el anexo usaba un `local.realm_id`
 que no existe). Todo con `count` sobre `var.enable_mcp`, default `false`. Revisar contra el provider desplegado antes
@@ -264,8 +276,9 @@ cambio de flujo, tema o realm sigue `docs/practices/keycloak-theme-flow-versioni
 
 ## Sin verificar en esta ola
 
-- Fecha y contenido de la revisión 2026-07-28 de MCP, y que CIMD sea SHOULD y DCR deprecado en ella.
-- Estado de las features `cimd` y `resource-indicators` en Keycloak 26.8.1 y el atributo `resource_url` que cita el
-  anexo (se sacó del boceto por eso).
+- ~~Fecha y contenido de la revisión 2026-07-28 de MCP~~: verificado el 2026-12-17 (ver arriba).
+- Estado de las features `cimd` y `resource-indicators`: la guía de Keycloak "Integrating with Model Context Protocol"
+  (consultada el 2026-12-17, versión 26.8.3) las da como experimentales; el atributo `resource_url` existe para
+  `resource-indicators`. No se probó contra 26.8.1.
 - Nombres de `standard.token.exchange.enabled` y del executor `downscope-assertion-grant-enforcer`.
 - Soporte de Rich Authorization Requests (RFC 9396) en Keycloak 26.8.

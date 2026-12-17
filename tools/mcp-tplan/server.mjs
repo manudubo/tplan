@@ -1,8 +1,16 @@
 #!/usr/bin/env node
-// TPlan MCP server: read-only, local-only spike (audit 2026-12-12, annex 13, Frente 2 (a)). Not deployed, not
-// wired into any compose file or workflow but its own tests. Design and the OAuth 2.1 plan that would replace the
-// token below: docs/design/mcp-oauth-keycloak.md.
+// TPlan MCP server: read-only (audit 2026-12-12, annex 13, Frente 2 (a); roadmap ficha 09). Two transports:
 //
+//  - stdio (default, local use, unchanged): described below. No OAuth: the MCP spec says a stdio server takes its
+//    credentials from the environment.
+//  - Streamable HTTP with OAuth 2.1 (remote use, off unless TPLAN_MCP_HTTP_ENABLED=true): http.mjs, started with
+//    `node tools/mcp-tplan/server.mjs --http`. It validates tokens issued for itself (auth.mjs) and calls the API
+//    with an exchanged token, never the client's (backend-token.mjs). Runbook: docs/security/mcp-remoto-runbook.md.
+//
+// Both speak the same JSON-RPC core (createCore below): the legacy revisions with the initialize handshake and the
+// stateless revision 2026-07-28 (server/discover, version and capabilities in each request's _meta).
+//
+// stdio, in detail:
 //  - Transport: JSON-RPC 2.0 over stdio, one message per line (MCP stdio transport). Hand-written: no SDK.
 //  - Tools: read views of the caller's trips through the local API. Nothing that writes, shares or deletes.
 //  - API: TPLAN_API_URL, default http://localhost:8787/api. Any host other than localhost, 127.0.0.1 or ::1 is
@@ -15,8 +23,23 @@
 // Run: TPLAN_TOKEN=... node tools/mcp-tplan/server.mjs        Tests: node --test tools/mcp-tplan/server.test.mjs
 
 export const SERVER_INFO = { name: 'tplan-local', version: '0.1.0' };
-/** Revisions this server speaks, newest first. Unknown ones get the newest (the client may then disconnect). */
+/**
+ * Legacy revisions (initialize handshake), newest first. An initialize with an unknown one gets the newest (the
+ * client may then disconnect).
+ */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+/** Stateless revisions: version, client info and capabilities travel in each request's _meta. */
+export const MODERN_PROTOCOL_VERSIONS = ['2026-07-28'];
+/** Every revision this server speaks, newest first (server/discover, UnsupportedProtocolVersionError). */
+export const SUPPORTED_PROTOCOL_VERSIONS = [...MODERN_PROTOCOL_VERSIONS, ...PROTOCOL_VERSIONS];
+export const META_PROTOCOL_VERSION = 'io.modelcontextprotocol/protocolVersion';
+export const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
+/** JSON-RPC codes of the 2026-07-28 revision. */
+export const HEADER_MISMATCH = -32020;
+export const UNSUPPORTED_PROTOCOL_VERSION = -32022;
+/** Scope a client needs on the remote server for the read tools, and the API scope the exchanged token carries. */
+export const MCP_READ_SCOPE = 'tplan-mcp:read';
+export const API_READ_SCOPE = 'tplan:read';
 export const DEFAULT_API_URL = 'http://localhost:8787/api';
 /** Most bytes of one incoming line. */
 export const MAX_LINE_BYTES = 256 * 1024;
@@ -121,6 +144,8 @@ export const TOOLS = [
     description: `The trips you own: id, name and dates. ${UNTRUSTED_NOTE}`,
     inputSchema: NO_ARGS,
     annotations: READ_ONLY,
+    scope: MCP_READ_SCOPE,
+    apiScope: API_READ_SCOPE,
     untrusted: ['trips[].name'],
   },
   {
@@ -129,6 +154,8 @@ export const TOOLS = [
     description: `One trip you own or collaborate on: stops, hotels, days and places. No budget, bookings or people. ${UNTRUSTED_NOTE}`,
     inputSchema: { type: 'object', properties: { tripId: TRIP_ID }, required: ['tripId'], additionalProperties: false },
     annotations: READ_ONLY,
+    scope: MCP_READ_SCOPE,
+    apiScope: API_READ_SCOPE,
     untrusted: ['name', 'stops[].city', 'stops[].country', 'stops[].hotel', 'days[].label', 'days[].places[].name', 'days[].places[].notes', 'days[].places[].link'],
   },
   {
@@ -137,6 +164,8 @@ export const TOOLS = [
     description: `Every day of a trip in order, with city, date, label and how many places. ${UNTRUSTED_NOTE}`,
     inputSchema: { type: 'object', properties: { tripId: TRIP_ID }, required: ['tripId'], additionalProperties: false },
     annotations: READ_ONLY,
+    scope: MCP_READ_SCOPE,
+    apiScope: API_READ_SCOPE,
     untrusted: ['days[].city', 'days[].label'],
   },
   {
@@ -150,6 +179,8 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: READ_ONLY,
+    scope: MCP_READ_SCOPE,
+    apiScope: API_READ_SCOPE,
     untrusted: ['places[].name', 'places[].notes', 'places[].link'],
   },
   {
@@ -163,21 +194,22 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: READ_ONLY,
+    scope: MCP_READ_SCOPE,
+    apiScope: API_READ_SCOPE,
     untrusted: ['matches[].name', 'matches[].notes', 'matches[].link'],
   },
 ];
 
 // ---------- the API client ----------
 
-class ToolError extends Error {}
+export class ToolError extends Error {}
 
-async function apiGet(ctx, path) {
-  if (!ctx.token) throw new ToolError('TPLAN_TOKEN is not set');
+async function apiGet(ctx, path, token) {
   let res;
   try {
     res = await ctx.fetch(`${ctx.apiBase}${path}`, {
       method: 'GET',
-      headers: { authorization: `Bearer ${ctx.token}`, accept: 'application/json' },
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
       redirect: 'error',
     });
   } catch {
@@ -200,40 +232,40 @@ async function apiGet(ctx, path) {
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-async function readTrip(ctx, tripId) {
-  return tripView(await apiGet(ctx, `/trips/${tripId}`));
+async function readTrip(get, tripId) {
+  return tripView(await get(`/trips/${tripId}`));
 }
 
 const RUNNERS = {
-  async list_trips(ctx, args) {
+  async list_trips(get, args) {
     onlyKeys(args, []);
-    const rows = await apiGet(ctx, '/trips');
+    const rows = await get('/trips');
     return {
       trips: (Array.isArray(rows) ? rows : []).map((t) => ({ tripId: t.id, name: t.name, startDate: t.start_date ?? null, endDate: t.end_date ?? null })),
     };
   },
-  async get_trip(ctx, args) {
+  async get_trip(get, args) {
     onlyKeys(args, ['tripId']);
-    return readTrip(ctx, positiveInt(args, 'tripId'));
+    return readTrip(get, positiveInt(args, 'tripId'));
   },
-  async list_days(ctx, args) {
+  async list_days(get, args) {
     onlyKeys(args, ['tripId']);
-    const trip = await readTrip(ctx, positiveInt(args, 'tripId'));
+    const trip = await readTrip(get, positiveInt(args, 'tripId'));
     return { days: trip.days.map(({ places, ...d }) => ({ ...d, placeCount: places.length })) };
   },
-  async list_places(ctx, args) {
+  async list_places(get, args) {
     onlyKeys(args, ['tripId', 'dayId']);
     const tripId = positiveInt(args, 'tripId');
     const dayId = positiveInt(args, 'dayId');
-    const day = (await readTrip(ctx, tripId)).days.find((d) => d.dayId === dayId);
+    const day = (await readTrip(get, tripId)).days.find((d) => d.dayId === dayId);
     if (!day) throw new ToolError(`day ${dayId} is not in trip ${tripId}`);
     return { dayId, places: day.places };
   },
-  async search_places(ctx, args) {
+  async search_places(get, args) {
     onlyKeys(args, ['tripId', 'query']);
     const tripId = positiveInt(args, 'tripId');
     const q = fold(shortString(args, 'query', 100));
-    const trip = await readTrip(ctx, tripId);
+    const trip = await readTrip(get, tripId);
     const matches = trip.days.flatMap((d) => d.places).filter((p) => fold(p.name).includes(q) || fold(p.notes).includes(q));
     return { matches: matches.slice(0, 20) };
   },
@@ -241,38 +273,50 @@ const RUNNERS = {
 
 // ---------- JSON-RPC ----------
 
-const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+const rpcError = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data === undefined ? {} : { data }) } });
 const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result });
 
-/**
- * A server bound to its environment. `handle(message)` takes one parsed JSON-RPC message and returns the response,
- * or null for a notification. `handleLine(text)` does the same from one raw stdio line.
- */
-export function createServer({ env = process.env, fetch: fetchImpl = globalThis.fetch } = {}) {
-  const apiBase = resolveApiBase(env); // throws for a non-local URL: the process refuses to start
-  const ctx = { apiBase, token: (env.TPLAN_TOKEN ?? '').trim(), fetch: fetchImpl };
+/** The protocol version a request declares in its _meta (2026-07-28 and later), or undefined for a legacy request. */
+export function declaredVersion(msg) {
+  const meta = msg && typeof msg === 'object' && msg.params && typeof msg.params === 'object' ? msg.params._meta : undefined;
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta[META_PROTOCOL_VERSION] : undefined;
+}
 
-  async function callTool(id, params) {
+/**
+ * The JSON-RPC core shared by both transports. `getToken(requestContext, tool)` returns the API access token for one
+ * tool call (stdio: TPLAN_TOKEN; HTTP: an exchanged token); it is called lazily, so bad arguments never reach it.
+ * `handle(message, requestContext)` returns the response, or null for a notification.
+ */
+export function createCore({ apiBase, fetch: fetchImpl = globalThis.fetch, getToken, serverInfo = SERVER_INFO, instructions }) {
+  const ctx = { apiBase, fetch: fetchImpl };
+  const toolList = TOOLS.map(({ untrusted: _u, scope: _s, apiScope: _a, ...t }) => t);
+
+  async function callTool(id, params, requestContext, finish) {
     const name = params?.name;
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) return rpcError(id, -32602, 'unknown tool: this server only reads trips');
     const args = params.arguments ?? {};
+    let token;
+    const get = async (path) => {
+      token ??= await getToken(requestContext, tool);
+      return apiGet(ctx, path, token);
+    };
     try {
-      const data = await RUNNERS[tool.name](ctx, args);
-      return rpcResult(id, {
+      const data = await RUNNERS[tool.name](get, args);
+      return finish(rpcResult(id, {
         content: [{ type: 'text', text: JSON.stringify(data) }],
         structuredContent: data,
         isError: false,
         _meta: { 'tplan/untrusted-fields': tool.untrusted },
-      });
+      }));
     } catch (err) {
       if (err instanceof ParamsError) return rpcError(id, -32602, err.message);
-      if (err instanceof ToolError) return rpcResult(id, { content: [{ type: 'text', text: err.message }], isError: true });
-      return rpcResult(id, { content: [{ type: 'text', text: 'internal error' }], isError: true });
+      if (err instanceof ToolError || err?.name === 'DelegationError') return finish(rpcResult(id, { content: [{ type: 'text', text: err.message }], isError: true }));
+      return finish(rpcResult(id, { content: [{ type: 'text', text: 'internal error' }], isError: true }));
     }
   }
 
-  async function handle(msg) {
+  async function handle(msg, requestContext = {}) {
     if (Array.isArray(msg)) return rpcError(null, -32600, 'batches are not supported');
     if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return rpcError(msg && (typeof msg.id === 'string' || typeof msg.id === 'number') ? msg.id : null, -32600, 'invalid request');
@@ -281,28 +325,52 @@ export function createServer({ env = process.env, fetch: fetchImpl = globalThis.
     if (isNotification) return null; // notifications/initialized, notifications/cancelled: nothing to answer
     const { id, method, params } = msg;
     if (typeof id !== 'string' && typeof id !== 'number') return rpcError(null, -32600, 'invalid id');
+    const declared = declaredVersion(msg);
+    if (declared !== undefined && (typeof declared !== 'string' || !SUPPORTED_PROTOCOL_VERSIONS.includes(declared))) {
+      return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, 'Unsupported protocol version', { supported: SUPPORTED_PROTOCOL_VERSIONS, requested: declared });
+    }
+    const modern = MODERN_PROTOCOL_VERSIONS.includes(declared);
+    // 2026-07-28: every result says it is complete and names the server in its _meta.
+    const finish = (res) => {
+      if (!modern || !res.result) return res;
+      res.result = { resultType: 'complete', ...res.result, _meta: { ...(res.result._meta ?? {}), [META_SERVER_INFO]: serverInfo } };
+      return res;
+    };
+    const text = instructions ?? 'Read-only access to your TPlan trips on this machine. ' + UNTRUSTED_NOTE;
     switch (method) {
+      case 'server/discover':
+        return finish(rpcResult(id, {
+          supportedVersions: SUPPORTED_PROTOCOL_VERSIONS,
+          capabilities: { tools: { listChanged: false } },
+          instructions: text,
+          ttlMs: 3_600_000,
+          cacheScope: 'public',
+          ...(modern ? {} : { _meta: { [META_SERVER_INFO]: serverInfo } }),
+        }));
       case 'initialize': {
+        if (modern) break; // retired in 2026-07-28
         const asked = params?.protocolVersion;
         return rpcResult(id, {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: SERVER_INFO,
-          instructions: 'Read-only access to your TPlan trips on this machine. ' + UNTRUSTED_NOTE,
+          serverInfo,
+          instructions: text,
         });
       }
       case 'ping':
+        if (modern) break; // retired in 2026-07-28
         return rpcResult(id, {});
       case 'tools/list':
-        return rpcResult(id, { tools: TOOLS.map(({ untrusted: _u, ...t }) => t) });
+        return finish(rpcResult(id, modern ? { tools: toolList, ttlMs: 300_000, cacheScope: 'private' } : { tools: toolList }));
       case 'tools/call':
-        return callTool(id, params);
+        return callTool(id, params, requestContext, finish);
       default:
-        return rpcError(id, -32601, 'method not found');
+        break;
     }
+    return rpcError(id, -32601, 'method not found');
   }
 
-  async function handleLine(line) {
+  async function handleLine(line, requestContext) {
     if (Buffer.byteLength(line, 'utf8') > MAX_LINE_BYTES) return rpcError(null, -32600, 'message too large');
     let msg;
     try {
@@ -310,14 +378,35 @@ export function createServer({ env = process.env, fetch: fetchImpl = globalThis.
     } catch {
       return rpcError(null, -32700, 'parse error');
     }
-    return handle(msg);
+    return handle(msg, requestContext);
   }
 
   return { handle, handleLine, apiBase };
 }
 
+/**
+ * The stdio server bound to its environment. `handle(message)` takes one parsed JSON-RPC message and returns the
+ * response, or null for a notification. `handleLine(text)` does the same from one raw stdio line.
+ */
+export function createServer({ env = process.env, fetch: fetchImpl = globalThis.fetch } = {}) {
+  const apiBase = resolveApiBase(env); // throws for a non-local URL: the process refuses to start
+  const token = (env.TPLAN_TOKEN ?? '').trim();
+  return createCore({
+    apiBase,
+    fetch: fetchImpl,
+    getToken: () => {
+      if (!token) throw new ToolError('TPLAN_TOKEN is not set');
+      return token;
+    },
+  });
+}
+
 /** stdio loop: one JSON-RPC message per line in, one per line out. Logs go to stderr and never carry the token. */
 export async function main() {
+  if (process.argv.includes('--http')) {
+    const http = await import('./http.mjs');
+    return http.main();
+  }
   let server;
   try {
     server = createServer();
