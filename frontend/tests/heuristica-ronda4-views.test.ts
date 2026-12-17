@@ -20,3 +20,10 @@ describe('C-02: the fixed bottom bar never hides the focused control (WCAG 2.4.1
     expect(rule(src('src/styles/core.css'), 'html')).toMatch(/scroll-padding-bottom: calc\(var\(--jp-bottomnav-h, 0px\) \+ var\(--jp-space-4\)\);/);
   });
 });
+
+describe('C-03 / UX-16: no keyboard shortcuts on a touch screen', () => {
+  it('the search hint (arrows, Enter, Esc) is hidden where the primary pointer is a finger', () => {
+    const css = src('src/components/searchPanelStyles.ts');
+    expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) \{\s*\.keyboard-hint \{ display: none; \}\s*\}/);
+  });
+});

@@ -168,6 +168,11 @@ export const SEARCH_PANEL_CSS = `
   margin-right: 4px;
 }
 
+/* C-03 / UX-16: a touch screen has no arrow, Enter or Esc keys, so the hint is noise there. */
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-hint { display: none; }
+}
+
 /* Scope bar: what is being searched, plus an optional action (sign in / retry) */
 .scope-bar {
   display: flex;
