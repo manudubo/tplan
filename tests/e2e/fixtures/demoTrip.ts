@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { ITINERARY } from '../../../frontend/src/data/itinerary';
-import { DEMO_TEXT } from '../../../frontend/src/data/demoText';
+import { DEMO_TEXT_EN } from '../../../frontend/src/data/demoText';
 import { googleMapsPlaceUrl } from '../../../frontend/src/modules/mapsLink';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
@@ -31,7 +31,7 @@ export interface DemoCity {
 export const TRIP_NAME = 'Japan 2026';
 
 /** A demo name or note as the English demo page shows it (P-01: the strings of itinerary.ts are keys, data/demoText.ts the text). */
-const english = (text: string): string => DEMO_TEXT.get(text)?.en ?? text;
+const english = (text: string): string => DEMO_TEXT_EN.get(text) ?? text;
 
 /**
  * A city with the names and notes the English demo page shows, which is what the "user" types to rebuild it. The specs

@@ -16,7 +16,8 @@
  *
  * One entry per line, with double quotes: the backend test reads this file as text.
  */
-import type { Locale } from '@/i18n/locale';
+/** The app's languages (src/i18n/locale.ts Locale), written out so the E2E fixtures can import this file alone. */
+type Locale = 'en' | 'es';
 
 /** The English of the demo keys that are not English already. */
 export const DEMO_TEXT_EN: ReadonlyMap<string, string> = new Map(Object.entries({
