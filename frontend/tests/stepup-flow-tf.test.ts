@@ -4,7 +4,7 @@
 // The same rules as docs/practices/keycloak-theme-flow-versioning.md and the invariants of flows.tf:
 // a -v2 clone, gated off by default, the v1 flow untouched, one pointer, and the realm attribute only with the pointer.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 
 const TF = join(resolve(__dirname, '../..'), 'terraform/keycloak');
@@ -124,14 +124,52 @@ describe('the pointer and the realm attribute', () => {
 
   it('the realm binding reads one pointer, v1 by default, and v2 needs the clone', () => {
     expect(flows).toMatch(/resource "keycloak_authentication_bindings" "browser_flow" \{\n[^}]*browser_flow\s+= local\.active_browser_flow/);
-    expect(stepup).toMatch(/active_browser_flow\s+= var\.browser_flow_version == "v2" \? "browser-passkey-v2" : "browser-passkey"/);
+    expect(stepup).toMatch(/active_browser_flow\s+= var\.browser_flow_version == "(v2)" \? "browser-passkey-v2" : "browser-passkey"/);
     expect(read('variables.tf')).toMatch(/variable "browser_flow_version" \{[^}]*default\s*=\s*"v1"/);
     expect(flows).toContain('condition     = var.browser_flow_version == "v1" || var.stepup_flow_enabled');
   });
 
   it('acr.loa.map is set only while the pointer is v2, so creating the clone changes nothing live', () => {
     expect(main).toMatch(/local\.browser_flow_v2_live \? \{ "acr\.loa\.map" = jsonencode\(local\.acr_loa_map\) \} : \{\}/);
-    expect(stepup).toMatch(/browser_flow_v2_live = var\.browser_flow_version == "v2"/);
+    expect(stepup).toMatch(/browser_flow_v2_live = var\.browser_flow_version == "(v2)"/);
     expect(stepup).toMatch(/acr_loa_map = \{ password = "1", passkey = "2" \}/);
+  });
+});
+
+// The owner's runbook (docs/security/stepup-acr-runbook.md) must name real files, switches and commands: a runbook that
+// drifted from the scripts is worse than none.
+describe('the step-up runbook', () => {
+  const ROOT = resolve(__dirname, '../..');
+  const runbook = readFileSync(join(ROOT, 'docs/security/stepup-acr-runbook.md'), 'utf8');
+  const apply = readFileSync(join(ROOT, 'deploy/selfhost/scripts/keycloak-apply.sh'), 'utf8');
+  const flow = readFileSync(join(ROOT, 'scripts/ci/keycloak-flow.sh'), 'utf8');
+  const envExample = readFileSync(join(ROOT, 'deploy/selfhost/.env.example'), 'utf8');
+
+  it('every repo path it names exists', () => {
+    const paths = [...runbook.matchAll(/`((?:backend|frontend|terraform|deploy|scripts|docs|tests)\/[\w./-]+\.(?:ts|tf|hcl|sh|md|yml))`/g)]
+      .map((m) => m[1]!);
+    expect(paths.length).toBeGreaterThan(10);
+    for (const p of paths) expect(existsSync(join(ROOT, p)), p).toBe(true);
+  });
+  it('the switches it sets are the ones the scripts and .env.example read', () => {
+    for (const v of ['STEPUP_FLOW_ENABLED', 'BROWSER_FLOW_VERSION']) {
+      expect(runbook).toContain(`${v}=`);
+      expect(apply).toContain(v);
+      expect(envExample).toMatch(new RegExp(`^${v}=`, 'm'));
+    }
+    for (const v of ['STEPUP_REQUIRE_ACR', 'STEPUP_ACR', 'PASSKEYS_FROM_BACKEND', 'PASSKEY_SIGNAL']) {
+      expect(runbook).toContain(`${v}=true`);
+      expect(envExample).toContain(v);
+    }
+  });
+  it('lab first, with the commands keycloak-flow.sh has; production through keycloak-apply.sh and update.sh', () => {
+    for (const c of ['start', 'apply', 'stepup', 'stop']) {
+      expect(runbook).toContain(`scripts/ci/keycloak-flow.sh ${c}`);
+      expect(flow).toMatch(new RegExp(`^\\s*${c}\\) cmd_${c} ;;`, 'm'));
+    }
+    expect(runbook.indexOf('## 1. Laboratorio')).toBeLessThan(runbook.indexOf('## 2. Producción'));
+    expect(runbook).toContain('./scripts/keycloak-apply.sh --dry-run');
+    expect(runbook).toContain('./scripts/update.sh');
+    expect(apply).toContain('--dry-run');
   });
 });

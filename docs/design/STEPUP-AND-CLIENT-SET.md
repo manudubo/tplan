@@ -68,7 +68,15 @@ Rollback: variable back to false, apply.
 
 ## Decisions for the owner
 
-1. Should password-only accounts be able to perform sensitive actions (then LoA 1 must suffice) or must they enrol a passkey first?
+1. **Taken (2026-12-17, roadmap 03):** password-only accounts can delete themselves with LoA 1, a password typed again
+   (`acr` >= 1 and `auth_time` within 300 s); accounts with a passkey (`webauthn-passwordless`) need LoA 2. The backend
+   decides per account from Keycloak's credential list (503 when it cannot ask) and names the level in the 403
+   `step_up_required`. Why: the right to delete applies to every account, also on a device without WebAuthn; a
+   password-only account has no stronger factor to ask for; and Keycloak 26 has no "user has no passkey" condition (a
+   skipped conditional subflow counts as passed), so the flow cannot express "enrol first". Deleting a passkey also
+   needs LoA 2, so a stolen password cannot strip the passkeys and then delete the account as a password-only one.
+   Built as a cloned `browser-passkey-v2` (`terraform/keycloak/stepup-flow.tf`), not an edit of `flows.tf`, which
+   also settles decision 2. Runbook: `docs/security/stepup-acr-runbook.md`.
 2. Accept an edit to `flows.tf` (login path) for LoA, given the lockout risk, or keep `auth_time` only.
 3. Fold, keep or remove the `worker` client (recommendation: keep, test-only).
 4. Is the console used for login (then `admin-tooling`), or not (skip)?
