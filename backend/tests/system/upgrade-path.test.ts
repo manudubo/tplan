@@ -278,8 +278,9 @@ describe.each(['hand', 'migrator'] as const)('upgrade 0003 → 0009 with ugly le
     expect(await schemaFingerprint(db)).toEqual(freshPrint);
   });
 
-  it('pg_dump --schema-only of the upgraded and the fresh database are identical', () => {
-    const bin = pgDumpBinary();
+  it('pg_dump --schema-only of the upgraded and the fresh database are identical', async () => {
+    const [{ v }] = await db.q<{ v: number }>(`SELECT current_setting('server_version_num')::int / 10000 AS v`);
+    const bin = pgDumpBinary(v!);
     const dump = (url: string) =>
       execFileSync(bin, ['--schema-only', '--no-owner', '--no-privileges', '--schema=public', url], { encoding: 'utf8' })
         .split('\n')
@@ -435,16 +436,19 @@ describe('upgrade from 0003 with clean data', () => {
   });
 });
 
-/** pg_dump of the server's major version (the CI and local servers are 16). */
-function pgDumpBinary(): string {
-  const candidates = [process.env['PG_DUMP'], '/usr/lib/postgresql/16/bin/pg_dump', 'pg_dump'].filter(Boolean) as string[];
+/**
+ * pg_dump of the server's major version. CI sets PG_DUMP to scripts/ci/pg-dump-service.sh (pg_dump inside the Postgres
+ * service container, always the server's exact version); locally the distribution's client of that major is used.
+ */
+function pgDumpBinary(major: number): string {
+  const candidates = [process.env['PG_DUMP'], `/usr/lib/postgresql/${major}/bin/pg_dump`, 'pg_dump'].filter(Boolean) as string[];
   for (const c of candidates) {
     try {
       const v = execFileSync(c, ['--version'], { encoding: 'utf8' });
-      if (/\b16\./.test(v)) return c;
+      if (new RegExp(`\\b${major}\\.`).test(v)) return c;
     } catch {
       /* try the next one */
     }
   }
-  throw new Error('pg_dump 16 not found: set PG_DUMP to a pg_dump binary matching the server major version');
+  throw new Error(`pg_dump ${major} not found: set PG_DUMP to a pg_dump binary matching the server major version`);
 }
