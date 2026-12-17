@@ -22,7 +22,12 @@
         </#list>
     </#if>
     <meta name="color-scheme" content="light dark">
-    <title>${msg("loginTitle",'TPlan')}</title>
+    <#-- K-03 (ronda 4, WCAG 2.4.2): the tab says which screen this is, with the same words as the <h1> ("Ingresá tu
+         contraseña · TPlan"), not "Iniciar sesión en TPlan" on every step. The header is captured as markup (auto-escaped
+         already, so it prints as it is); a header with markup in it (a logo on a consent screen) or none at all keeps
+         the generic title, because a <title> shows tags as text. -->
+    <#assign jpPageTitle><#nested "header"></#assign>
+    <title><#if jpPageTitle?markup_string?contains("<") || !(jpPageTitle?markup_string?trim?has_content)>${msg("loginTitle",'TPlan')}<#else>${jpPageTitle} · TPlan</#if></title>
     <link rel="icon" href="${url.resourcesPath}/img/favicon.svg" type="image/svg+xml" />
     <#-- Inter is self-hosted (@font-face at the top of css/login.css, PRIV-01): no request to Google Fonts. -->
     <#if properties.styles?has_content>

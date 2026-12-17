@@ -32,3 +32,27 @@ describe('japan-trip-v6: focus follows the document order (K-02, WCAG 2.4.3)', (
     expect(read('japan-trip-v5', 'login-password.ftl')).toContain('<input tabindex="2" id="password"');
   });
 });
+
+describe('japan-trip-v6: the tab title names the screen (K-03, WCAG 2.4.2)', () => {
+  const template = read('japan-trip-v6', 'template.ftl');
+  const title = /<title>([\s\S]*?)<\/title>/.exec(template)?.[1] ?? '';
+
+  it('the <title> uses the same header as the <h1>, followed by the brand', () => {
+    expect(template).toMatch(/<#assign jpPageTitle><#nested "header"><\/#assign>/);
+    expect(title).toContain('${jpPageTitle} · TPlan');
+    expect(template).toContain('<h1 id="kc-page-title"><#nested "header"></h1>');
+  });
+
+  it('a header with markup, or none, falls back to the generic title (a <title> shows tags as text)', () => {
+    expect(title).toMatch(/jpPageTitle\?markup_string\?contains\("<"\)/);
+    expect(title).toMatch(/\$\{msg\("loginTitle",'TPlan'\)\}/);
+  });
+
+  it('prints the captured header without ?no_esc (it is already escaped markup)', () => {
+    expect(title).not.toMatch(/no_esc/);
+  });
+
+  it('v5 is untouched (rollback target)', () => {
+    expect(read('japan-trip-v5', 'template.ftl')).toContain(`<title>\${msg("loginTitle",'TPlan')}</title>`);
+  });
+});
