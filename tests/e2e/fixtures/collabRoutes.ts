@@ -40,7 +40,8 @@ export function collabRoute(
     if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || (role !== 'viewer' && role !== 'editor')) {
       return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
     }
-    return { status: 202, body: { success: true, message: INVITATION_ACCEPTED_MESSAGE } };
+    // `notice` is the server's switch INVITE_EMAIL_ENABLED (off by default), never something about the address.
+    return { status: 202, body: { success: true, message: INVITATION_ACCEPTED_MESSAGE, data: { notice: 'none' } } };
   }
   if (m(/^\/trips\/\d+\/collaborators\/(\d+)$/)) {
     if (method === 'PATCH') {

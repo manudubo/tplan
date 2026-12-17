@@ -177,4 +177,6 @@ export const en = {
   'share.linkMaking': 'Making your link…',
   'share.people': 'People who can open this trip',
   'share.done': 'Done',
+  // Invitations that reach people (docs/design/INVITATIONS.md): said when the server e-mails the address (INVITE_EMAIL_ENABLED).
+  'editor.collab.inviteEmailed': 'Invitation sent. We e-mailed that address. If they have an account, it is on their dashboard; if not, it shows up when they sign up with this address. It lasts 14 days.',
 } as const satisfies Record<string, CatalogValue>;

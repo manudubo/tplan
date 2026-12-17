@@ -173,4 +173,6 @@ export const es: CatalogOf<typeof en> = {
   'share.linkMaking': 'Creando tu enlace…',
   'share.people': 'Personas que pueden abrir este viaje',
   'share.done': 'Listo',
+  // Invitaciones que llegan (docs/design/INVITATIONS.md): cuando el servidor le escribe a la dirección (INVITE_EMAIL_ENABLED).
+  'editor.collab.inviteEmailed': 'Invitación enviada. Le mandamos un e-mail a esa dirección. Si tiene cuenta, la ve en su panel; si no, cuando se registre con esa dirección. Vale 14 días.',
 };

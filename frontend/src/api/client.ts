@@ -866,9 +866,19 @@ export async function getCollaborators(tripId: string): Promise<ApiCollaboratorL
   return request<ApiCollaboratorList>(`/trips/${tripId}/collaborators`, { auth: true });
 }
 
+/**
+ * What the server says about an invitation (docs/design/INVITATIONS.md): `notice` is 'email' when this server e-mails the
+ * invited address (its INVITE_EMAIL_ENABLED switch), 'none' otherwise. It depends on the server only, never on the address.
+ */
+export interface InviteAnswer {
+  notice: 'email' | 'none';
+}
+
 /** Always resolves the same way for any address: the server never says whether an account exists. */
-export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<void> {
-  await request<unknown>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<InviteAnswer> {
+  const data = await request<Partial<InviteAnswer> | undefined>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+  // An older server answers no data: it never e-mailed an address without an account.
+  return { notice: data?.notice === 'email' ? 'email' : 'none' };
 }
 
 export async function updateCollaboratorRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void> {

@@ -18,8 +18,11 @@ import { withFieldAttrs } from '@/modules/formAttrs';
 
 const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 
-/** What the person is told after "Send invitation". Identical for every address. */
-export const inviteSentText = (): string => tr('editor.collab.inviteSent');
+/**
+ * What the person is told after "Send invitation". Identical for every address; `emailed` comes from the server's switch
+ * (InviteAnswer.notice), never from the address: "we e-mailed them" or "let them know yourself".
+ */
+export const inviteSentText = (emailed = false): string => tr(emailed ? 'editor.collab.inviteEmailed' : 'editor.collab.inviteSent');
 
 /**
  * What the owner is told when an invitation or a Resend fails. A 409 says which ceiling was reached when the server
@@ -246,7 +249,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
     email.removeAttribute('aria-invalid');
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
-      .then(() => { email.value = ''; say(inviteSentText()); void load(); })
+      .then((answer) => { email.value = ''; say(inviteSentText(answer?.notice === 'email')); void load(); })
       .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err), limitOf(err))); })
       .finally(() => { send.disabled = false; });
   });
