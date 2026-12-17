@@ -6,7 +6,7 @@
  *   - ROW LEVEL SECURITY enabled on every table that has rls_ policies (migration 0041), never FORCE.
  * testEnv() then hands the routes that role, DB_RLS_CONTEXT=true and the superuser URL as DATABASE_URL_JOBS (the
  * BYPASSRLS jobs role). Fixtures and assertions keep using the superuser pool (testPool), as the migrate role would.
- * The CI job `backend-rls` runs it; it is not a required check.
+ * The CI job `test-backend-rls` (ci.yml) runs it; it is not a required check.
  */
 import pg from 'pg';
 
