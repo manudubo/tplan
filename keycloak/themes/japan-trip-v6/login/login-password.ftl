@@ -14,7 +14,7 @@
                     <div class="${properties.kcFormGroupClass!}">
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
                         <div class="${properties.kcInputGroup!}" dir="ltr">
-                            <input tabindex="2" id="password" class="${properties.kcInputClass!}" name="password" type="password"
+                            <input id="password" class="${properties.kcInputClass!}" name="password" type="password"
                                    autocomplete="current-password" enterkeyhint="go" autofocus
                                    aria-invalid="<#if messagesPerField.existsError('password')>true<#else>false</#if>"
                                    <#if messagesPerField.existsError('password')>aria-describedby="input-error-password"</#if>/>
@@ -33,11 +33,11 @@
                     </div>
 
                     <#if realm.resetPasswordAllowed>
-                        <p class="jp-form__aside"><a tabindex="5" href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></p>
+                        <p class="jp-form__aside"><a href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></p>
                     </#if>
 
                     <div id="kc-form-buttons" class="${properties.kcFormGroupClass!}">
-                        <button tabindex="4" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit">${msg("doLogIn")}</button>
+                        <button class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit">${msg("doLogIn")}</button>
                     </div>
                 </form>
             </div>

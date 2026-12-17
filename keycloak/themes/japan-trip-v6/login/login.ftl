@@ -12,7 +12,7 @@
                 <form id="kc-form-login" class="${properties.kcFormClass!}" data-jp-once action="${url.loginAction}" method="post">
                     <div class="${properties.kcFormGroupClass!}">
                         <label for="username" class="${properties.kcLabelClass!}"><#if !realm.loginWithEmailAllowed>${msg("username")}<#elseif !realm.registrationEmailAsUsername>${msg("usernameOrEmail")}<#else>${msg("email")}</#if></label>
-                        <input tabindex="1" id="username" class="${properties.kcInputClass!}" name="username" value="${(login.username!'')}"
+                        <input id="username" class="${properties.kcInputClass!}" name="username" value="${(login.username!'')}"
                                type="text" data-focus-when-fine enterkeyhint="next" dir="ltr" autocapitalize="none" spellcheck="false"
                                autocomplete="${(enableWebAuthnConditionalUI?has_content)?then('username webauthn', 'username')}"
                                aria-invalid="<#if messagesPerField.existsError('username','password')>true<#else>false</#if>"/>
@@ -21,7 +21,7 @@
                     <div class="${properties.kcFormGroupClass!}">
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
                         <div class="${properties.kcInputGroup!}" dir="ltr">
-                            <input tabindex="2" id="password" class="${properties.kcInputClass!}" name="password" type="password"
+                            <input id="password" class="${properties.kcInputClass!}" name="password" type="password"
                                    autocomplete="current-password" enterkeyhint="go"
                                    aria-invalid="<#if messagesPerField.existsError('username','password')>true<#else>false</#if>"
                                    <#if messagesPerField.existsError('username','password')>aria-describedby="input-error"</#if>/>
@@ -44,19 +44,19 @@
                     <#if realm.rememberMe && !usernameEditDisabled??>
                         <div class="${properties.kcFormGroupClass!}">
                             <label class="${properties.kcCheckLabelClass!}" for="rememberMe">
-                                <input tabindex="3" id="rememberMe" name="rememberMe" type="checkbox" class="${properties.kcCheckInputClass!}">
+                                <input id="rememberMe" name="rememberMe" type="checkbox" class="${properties.kcCheckInputClass!}">
                                 <span>${msg("rememberMe")}</span>
                             </label>
                         </div>
                     </#if>
 
                     <#if realm.resetPasswordAllowed>
-                        <p class="jp-form__aside"><a tabindex="5" href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></p>
+                        <p class="jp-form__aside"><a href="${url.loginResetCredentialsUrl}">${msg("doForgotPassword")}</a></p>
                     </#if>
 
                     <div id="kc-form-buttons" class="${properties.kcFormGroupClass!}">
                         <input type="hidden" id="id-hidden-input" name="credentialId"<#if auth.selectedCredential?has_content> value="${auth.selectedCredential}"</#if>/>
-                        <button tabindex="4" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit">${msg("doLogIn")}</button>
+                        <button class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit">${msg("doLogIn")}</button>
                     </div>
                 </form>
             </div>
@@ -64,7 +64,7 @@
         <script type="module" src="${url.resourcesPath}/js/passwordVisibility.js"></script>
     <#elseif section = "info">
         <#if realm.password && realm.registrationAllowed && !registrationDisabled??>
-            <p id="kc-registration">${msg("noAccount")} <a tabindex="6" href="${url.registrationUrl}">${msg("doRegister")}</a></p>
+            <p id="kc-registration">${msg("noAccount")} <a href="${url.registrationUrl}">${msg("doRegister")}</a></p>
         </#if>
     </#if>
 </@layout.registrationLayout>
