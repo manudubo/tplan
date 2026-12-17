@@ -24,6 +24,9 @@
 }
 
 #create-trip-error { scroll-margin-bottom: 84px; }
+/* N-02 (round 4, WCAG 2.4.11): a field reached with Tab (dates, description, the AI link) stops above the sticky action
+   row too, not under it: the sheet body that holds this form reserves the same 84 px at the bottom of its scroll. */
+.jp-sheet__body:has(#create-trip-form) { scroll-padding-bottom: 84px; }
 
 .create-trip-actions .btn {
   min-height: var(--jp-target, 44px);

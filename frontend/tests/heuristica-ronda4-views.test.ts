@@ -90,3 +90,12 @@ describe('B-01 / UX-19: no link in the browser default blue', () => {
     expect(html).not.toMatch(/#auth-recover-link\s*\{[^}]*color/);
   });
 });
+
+describe('N-02: in the "New trip" sheet the sticky action row never hides the focused field (WCAG 2.4.11)', () => {
+  it('the sheet body holding the form reserves the row height, like the form error already did', () => {
+    const css = src('src/styles/dashboard.css');
+    expect(css).toContain('#create-trip-error { scroll-margin-bottom: 84px; }');
+    expect(css).toContain('.jp-sheet__body:has(#create-trip-form) { scroll-padding-bottom: 84px; }');
+    expect(css).toMatch(/\.create-trip-actions \{\s*position: sticky;\s*bottom: 0;/);
+  });
+});
