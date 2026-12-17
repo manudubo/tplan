@@ -110,6 +110,19 @@ describe('errorHandler (M-09)', () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it('a write refused by a row-level security policy (0041) is the uniform 404; a missing grant (same SQLSTATE) stays a 500', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rls = new Error('wrapped', { cause: { code: '42501', message: 'new row violates row-level security policy for table "days"' } });
+    const res = await appThrowing(rls).request('/x');
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, code: 'not_found' });
+    expect(problemViolations(404, res.headers, body)).toEqual([]);
+    const grant = Object.assign(new Error('permission denied for table days'), { code: '42501' });
+    expect((await appThrowing(grant).request('/x')).status).toBe(500);
+  });
+
   it('other SQLSTATEs (e.g. 42P01 undefined_table) stay a 500', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await appThrowing(Object.assign(new Error('x'), { code: '42P01' })).request('/x');

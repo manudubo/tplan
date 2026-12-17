@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { dateConflict, pgErrorCode } from '../db/pg-errors';
+import { dateConflict, isRlsViolation, pgErrorCode } from '../db/pg-errors';
 import { EmailConflictError } from '../db/queries/users';
 import { KeycloakAdminError } from '../auth/keycloak-admin';
 import { log } from '../observability/logger';
@@ -84,6 +84,13 @@ export function errorHandler(err: Error, c: Context) {
       error: conflict.message,
       extensions: { issues: [apiIssue(conflict.column, 'date_conflict', conflict.message)] },
     });
+  }
+
+  if (isRlsViolation(err)) {
+    // Row-level security (migration 0041) refused a write: the row's trip is not this caller's to write, or it went
+    // away while the request ran (a stop deleted under a create). Answered like the ownership check: never 403 (SEC-22).
+    log.warn('http.rls_denied', { ...where(c), status: 404 });
+    return problem(c, 404, 'not_found', { error: 'Not found' });
   }
 
   const sqlstate = pgErrorCode(err);

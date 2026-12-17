@@ -48,6 +48,22 @@ export function dateConflict(err: unknown): { message: string; column: string } 
 }
 
 /** True for a unique violation on the named constraint/index. */
+/**
+ * A write refused by a row-level security policy (migration 0041, only with RLS enabled): SQLSTATE 42501 with Postgres's
+ * "new row violates row-level security policy" message. The same SQLSTATE without that message is a missing grant, a
+ * configuration error that must stay a 500.
+ */
+export function isRlsViolation(err: unknown): boolean {
+  if (pgErrorCode(err) !== '42501') return false;
+  let cur: unknown = err;
+  for (let depth = 0; depth < 5 && cur && typeof cur === 'object'; depth++) {
+    const message = (cur as Record<string, unknown>)['message'];
+    if (typeof message === 'string' && message.includes('violates row-level security policy')) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export function isUniqueViolation(err: unknown, constraint: string): boolean {
   return pgErrorCode(err) === '23505' && pgConstraint(err) === constraint;
 }
