@@ -168,6 +168,12 @@ export const SEARCH_PANEL_CSS = `
   margin-right: 4px;
 }
 
+/* UX-16 / C-03: arrows, Enter and Esc mean nothing on a touch-only device: no key hints there. A touch laptop or a tablet with a
+   mouse keeps them (its primary pointer is fine or it can hover). */
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-hint { display: none; }
+}
+
 /* Scope bar: what is being searched, plus an optional action (sign in / retry) */
 .scope-bar {
   display: flex;
