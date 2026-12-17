@@ -34,7 +34,7 @@ import { withStageTransition } from '@/modules/motion';
 import { initViewportKeyboard } from '@/modules/viewportKeyboard';
 import { StagedSession, type StagedEvent, type StopSeed } from '@/modules/ai/staged';
 import type { DelayFn } from '@/modules/ai/scheduler';
-import { daysBetween } from '@/modules/dates';
+import { daysBetween, toIsoDate } from '@/modules/dates';
 import { listModels, pickAlternativeModel, pickDefaultModel, type ModelChoice } from '@/modules/ai/models';
 import {
   endDateOf,
@@ -204,8 +204,9 @@ export function describeSaveError(err: unknown): string {
 // Building the dialog
 // ---------------------------------------------------------------------------
 
+/** The person's local calendar day (FP-16): toISOString() gave the UTC day, a day ahead in the evening west of Greenwich. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toIsoDate(new Date());
 }
 
 /** The signed-in account's id (the key the remembered AI key is filed under), '' when there is none. */
@@ -213,7 +214,7 @@ function accountId(): string {
   return getUserInfo()?.id ?? '';
 }
 
-/** Today plus 30 days, UTC: the first day the short form starts with (WP-17); the person can change it under "More options". */
+/** Today (local) plus 30 days: the first day the short form starts with (WP-17); the person can change it under "More options". */
 function defaultStart(): string {
   return endDateOf(todayIso(), 31);
 }
