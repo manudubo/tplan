@@ -198,7 +198,8 @@ export const ROUTES: readonly RouteDoc[] = [
     path: '/api/users/me/passkeys/{credentialId}',
     summary: 'Remove one passkey; never the last one of an account without a password.',
     tag: ACCOUNT,
-    problems: { 403: ['reauth_required'], 404: ['passkey_not_found'], 409: ['last_passkey', 'passkey_busy'], 503: ['try_again_later'] },
+    // step_up_required only with STEPUP_REQUIRE_ACR on (roadmap 03): removing a passkey needs a passkey step.
+    problems: { 403: ['reauth_required', 'step_up_required'], 404: ['passkey_not_found'], 409: ['last_passkey', 'passkey_busy'], 503: ['try_again_later'] },
   },
 
   // Sign-in codes, recovery and password change
