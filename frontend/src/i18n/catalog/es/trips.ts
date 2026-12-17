@@ -148,5 +148,6 @@ export const es: CatalogOf<typeof en> = {
   'tripQuota.destinations': 'Este viaje ya tiene la cantidad máxima de paradas ({max}). Quitá una para sumar otra.',
   'tripQuota.days': 'Este viaje ya tiene la cantidad máxima de días ({max}). Quitá uno para sumar otro.',
   'tripQuota.activities': 'Este viaje ya tiene la cantidad máxima de lugares ({max}). Quitá uno para sumar otro.',
+  'tripQuota.bankPlaces': 'Este viaje ya tiene la cantidad máxima de ideas ({max}). Pasá una a un día o quitala para sumar otra.',
   'tripQuota.generic': 'Este viaje ya tiene todo lo que puede tener. Quitá algo para sumar más.',
 };

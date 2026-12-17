@@ -6,7 +6,7 @@ import { collabRoute } from './collabRoutes';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
-import { activityRow, dayRow, destinationRow, hotelRow, slugFor, transitRow, tripDetail, tripRow } from './apiRows';
+import { activityRow, bankPlaceRow, dayRow, destinationRow, hotelRow, slugFor, transitRow, tripDetail, tripRow } from './apiRows';
 import { checkPrecondition, etagHeader, honouredIfMatch, optionalIfMatch, versionOf } from './preconditions';
 import type { CallerAs, Refusal } from './preconditions';
 
@@ -38,7 +38,7 @@ type Row = Record<string, unknown> & { id: number };
 interface Activity extends Row { order_index: number }
 interface Day extends Row { activities: Activity[]; order_index: number }
 interface Dest extends Row { days: Day[]; hotel: Row | null; order_index: number }
-interface Trip extends Row { destinations: Dest[]; transits?: Row[] }
+interface Trip extends Row { destinations: Dest[]; transits?: Row[]; bank?: Row[] }
 
 /** A geocoder row; `cc` (ISO alpha-2, lower case) is what the fake filters `countrycodes` by, like Nominatim, and is not sent. */
 type GazetteerHit = { lat: string; lon: string; display_name: string; cc: string };
@@ -124,6 +124,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   const covers = new Map<number, { type: string; bytes: Buffer; version: string }>();
   let coverFetchCount = 0;
   const as: CallerAs = options.as ?? { role: 'owner' };
+  /** Idempotency-Key replays of the bank writes (POST /bank, POST /bank/:id/schedule): the first answer, as the backend stores it. */
+  const replays = new Map<string, { status: number; body: unknown }>();
 
   const sorted = <T extends { order_index: number }>(a: T[]): T[] => a.sort((x, y) => x.order_index - y.order_index);
 
@@ -145,6 +147,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       ...(as.role === 'editor' ? { role: 'editor', permissions: [...EDITOR_PERMISSIONS] } : {}),
       // Legs between two stops (TRANSIT-01), in route order, every column present (apiRows.transitRow).
       ...(c.transits ? { transits: sorted(c.transits.map((l) => transitRow({ ...l }) as Row & { order_index: number })) } : {}),
+      // The place bank (0039): GET /trips/:id always carries it, oldest idea first (the backend orders by created_at, id).
+      bank: (c.bank ?? []).map((b) => bankPlaceRow({ trip_id: c.id, ...b })),
       destinations: c.destinations.map((d) => ({
         ...destinationRow({ ...d }),
         hotel: d.hotel ? hotelRow({ destination_id: d.id, ...d.hotel }) : null,
@@ -396,6 +400,66 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         if (method === 'DELETE') { const pre = versioned(leg); if (pre) return refuse(pre); legs.splice(legs.indexOf(leg), 1); return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Transit deleted' })); }
       }
       return unmodelled('no such verb or path under /trips/:id/transits in the fake');
+    }
+
+    // The place bank (0039, docs/design/PLACE-BANK.md), like backend/src/routes/trips.ts: ideas of the trip without a day.
+    // An idea is a `required` row (fixtures/preconditions.ts): DELETE and schedule check If-Match against its version; a
+    // schedule removes the idea and adds a place to a day of the trip (appended, or at `index`). Both creates honour
+    // Idempotency-Key (the first answer is replayed); a trip holds at most 200 ideas (TRIP_QUOTAS.bank_places).
+    if (parts[2] === 'bank') {
+      const bank = (trip.bank ??= []);
+      const key = req.headers()['idempotency-key'];
+      const once = async (answer: () => { status: number; body: unknown }) => {
+        const seen = key ? replays.get(`${req.method()} ${path} ${key}`) : undefined;
+        const out = seen ?? answer();
+        if (key && !seen && out.status < 400) replays.set(`${req.method()} ${path} ${key}`, out);
+        return route.fulfill(json(out.status, out.body));
+      };
+      if (parts.length === 3) {
+        if (method === 'GET') return ok(bank.map((b) => bankPlaceRow({ trip_id: trip.id, ...b })));
+        if (method !== 'POST') return unmodelled('only GET and POST are modelled on /trips/:id/bank');
+        const name = body['name'];
+        if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
+        return once(() => {
+          if (bank.length >= 200) return { status: 422, body: { success: false, error: 'A trip can have at most 200 bank_places', code: 'trip_quota_exceeded', resource: 'bank_places', maximum: 200 } };
+          const idea = bankPlaceRow({ id: nextId++, trip_id: trip.id, name, lat: body['lat'] ?? null, lng: body['lng'] ?? null, notes: body['notes'] ?? null, maps_url: body['maps_url'] ?? null });
+          bank.push(idea);
+          return { status: 201, body: { success: true, data: idea } };
+        });
+      }
+      const idea = bank.find((b) => b.id === Number(parts[3]));
+      if (parts.length === 4) {
+        if (method !== 'DELETE') return unmodelled('only DELETE is modelled on /trips/:id/bank/:bankId');
+        if (!idea) return notFound('Idea not found');
+        const pre = versioned(idea);
+        if (pre) return refuse(pre);
+        bank.splice(bank.indexOf(idea), 1);
+        return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Idea deleted' }));
+      }
+      if (parts.length === 5 && parts[4] === 'schedule' && method === 'POST') {
+        // Like the backend: a malformed If-Match first; then (inside the replayable answer) the idea, If-Match, the day.
+        const malformed = optionalIfMatch(ifMatch, 1);
+        if (malformed && malformed.status === 400) return refuse(malformed);
+        const dayId = body['day_id'];
+        if (!Number.isInteger(dayId) || (dayId as number) <= 0) return route.fulfill(validationFailure([{ path: 'day_id', message: 'Expected a positive integer' }]));
+        return once(() => {
+          const live = bank.find((b) => b.id === Number(parts[3]));
+          if (!live) return { status: 404, body: { success: false, error: 'Idea not found' } };
+          const pre = versioned(live);
+          if (pre) return pre;
+          const day = trip.destinations.flatMap((d) => d.days).find((d) => d.id === dayId);
+          if (!day) return { status: 404, body: { success: false, error: 'Target day not found' } };
+          const ordered = sorted(day.activities.slice());
+          const at = typeof body['index'] === 'number' ? Math.max(0, Math.min(ordered.length, body['index'] as number)) : ordered.length;
+          const placed = activityRow({ id: nextId++, day_id: day.id, name: live['name'], lat: live['lat'] ?? null, lng: live['lng'] ?? null, notes: live['notes'] ?? null, maps_url: live['maps_url'] ?? null }) as unknown as Activity;
+          ordered.splice(at, 0, placed);
+          ordered.forEach((a, i) => { a.order_index = i; });
+          day.activities.push(placed);
+          bank.splice(bank.indexOf(live), 1);
+          return { status: 200, body: { success: true, data: activityRow({ ...placed }) } };
+        });
+      }
+      return unmodelled('no such verb or path under /trips/:id/bank in the fake');
     }
 
     if (parts[2] === 'destinations') {

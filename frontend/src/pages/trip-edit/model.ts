@@ -4,7 +4,7 @@
  * No DOM, no network — everything here is unit-tested (tests/trip-edit-model.test.ts).
  */
 
-import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTransit, ApiTransitMode, ApiTrip } from '@/types';
+import type { ApiActivity, ApiBankPlace, ApiDay, ApiDestination, ApiHotel, ApiTransit, ApiTransitMode, ApiTrip } from '@/types';
 import { isTransitMode, sortTransits, toLocalInput } from '@/modules/transits';
 import { addDays, daysBetween, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
@@ -55,7 +55,9 @@ export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_
   price_currency: string;
   price_amount: string | null;
 };
-export type ETrip = Omit<ApiTrip, 'destinations' | 'transits'> & { destinations: EDest[]; transits: ETransit[] };
+/** An idea of the place bank (0039, docs/design/PLACE-BANK.md): a place of the trip without a day. */
+export type EBankPlace = ApiBankPlace & { _key: string };
+export type ETrip = Omit<ApiTrip, 'destinations' | 'transits' | 'bank'> & { destinations: EDest[]; transits: ETransit[]; bank: EBankPlace[] };
 
 /**
  * Remember the version the server answered with, so the next save of the same row says what it saw (If-Match) and a
@@ -165,6 +167,8 @@ export function normalizeTrip(t: ApiTrip): ETrip {
     countries: [...(t.countries ?? [])],
     destinations,
     transits: normalizeTransits(t.transits, destinations),
+    // Oldest idea first, as the server orders them; an older backend sends none.
+    bank: (t.bank ?? []).map((b) => ({ ...b, id: str(b.id), _key: newKey('b') })),
   };
 }
 

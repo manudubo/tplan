@@ -64,7 +64,7 @@ export async function call(
 
 /** Every row of every app table — compare before/after to prove "no write". */
 export async function snapshotDb(): Promise<string> {
-  const tables = ['users', 'trips', 'destinations', 'hotels', 'days', 'activities', 'transits', 'email_otp_codes', 'trip_collaborators', 'invitation_blocks'];
+  const tables = ['users', 'trips', 'destinations', 'hotels', 'days', 'activities', 'bank_places', 'transits', 'email_otp_codes', 'trip_collaborators', 'invitation_blocks'];
   const parts: unknown[] = [];
   for (const t of tables) {
     const { rows } = await testPool().query(`SELECT * FROM ${t} ORDER BY id`);

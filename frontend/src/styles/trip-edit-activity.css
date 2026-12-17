@@ -216,6 +216,11 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
 
 .te-days { padding: 0; border: 0; background: transparent; gap: 6px; flex-wrap: wrap; }
 .te-day { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+/* Place bank (docs/design/PLACE-BANK.md, VITE_FEATURE_PLACE_BANK): "Ideas (n)" sits before the day chips, on their row. */
+.te-days-row { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.te-days-row > .te-days { flex: 1 1 auto; min-width: 0; }
+.te-bank-toggle { flex: none; min-height: 36px; }
+.te-bank-toggle.is-on { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-on-accent); }
 .te-day-dot { width: 10px; height: 10px; flex-shrink: 0; }
 .te-day-count {
   min-width: 18px;

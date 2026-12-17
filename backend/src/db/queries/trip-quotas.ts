@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../index';
-import { activities, days, destinations } from '../schema';
+import { activities, bankPlaces, days, destinations } from '../schema';
 import { problemBody, type ProblemBody } from '../../http/problem';
 
 // ---------------------------------------------------------------------------
@@ -17,10 +17,13 @@ import { problemBody, type ProblemBody } from '../../http/problem';
 // sending them at once. On the Neon HTTP driver (no interactive transactions) count and insert are two statements, the
 // same documented window as the rest of the lock.
 //
+// 200 ideas in the place bank (0039, docs/design/PLACE-BANK.md): ten a day for a three-week trip, more than anyone collects
+// before giving them a day. Scheduling an idea counts against `activities`, like any new place.
+//
 // Answer: 422 problem+json `trip_quota_exceeded`, with the extension members `resource` and `maximum`.
 // ---------------------------------------------------------------------------
 
-export const TRIP_QUOTAS = { destinations: 60, days: 500, activities: 2000 } as const;
+export const TRIP_QUOTAS = { destinations: 60, days: 500, activities: 2000, bank_places: 200 } as const;
 
 export type QuotaResource = keyof typeof TRIP_QUOTAS;
 
@@ -37,6 +40,10 @@ export async function countTripRows(db: Db, tripId: number, resource: QuotaResou
   const count = sql<number>`count(*)::int`;
   if (resource === 'destinations') {
     const [row] = await db.select({ n: count }).from(destinations).where(eq(destinations.trip_id, tripId));
+    return row?.n ?? 0;
+  }
+  if (resource === 'bank_places') {
+    const [row] = await db.select({ n: count }).from(bankPlaces).where(eq(bankPlaces.trip_id, tripId));
     return row?.n ?? 0;
   }
   if (resource === 'days') {

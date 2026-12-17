@@ -291,6 +291,26 @@ export const MoveActivitySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// Place bank (0039, docs/design/PLACE-BANK.md): ideas without a day
+// ---------------------------------------------------------------------------
+
+/** An idea: the fields of a place that make sense before it has a day (no time, no order, no optional or general flag). */
+export const CreateBankPlaceSchema = z.object({
+  name: field().min(1).max(255),
+  lat: coordinate('lat').nullable().optional(),
+  lng: coordinate('lng').nullable().optional(),
+  notes: text().max(TEXT_LIMITS.notes).nullable().optional(),
+  maps_url: httpUrl.nullable().optional(),
+});
+
+export const ScheduleBankPlaceSchema = z.object({
+  /** Day (of the same trip) the idea becomes a place of. */
+  day_id: z.number().int().positive(),
+  /** 0-based slot in that day; omitted = last. Bounded by the activities quota of a trip. */
+  index: z.number().int().min(0).max(1999).optional(),
+});
+
+// ---------------------------------------------------------------------------
 // Hotel schema
 // ---------------------------------------------------------------------------
 

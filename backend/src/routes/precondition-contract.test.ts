@@ -10,6 +10,7 @@ import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../
 import {
   closeTestPool,
   insertActivity,
+  insertBankPlace,
   insertDay,
   insertDestination,
   insertHotel,
@@ -24,7 +25,7 @@ import {
 // handlers. tests/e2e/fake-preconditions.spec.ts runs the same cases against the e2e fakes (mockTripStore, mockBudget), so a
 // change here that the fakes do not follow, or a fake that drifts, fails one side.
 
-type Row = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense';
+type Row = 'trip' | 'destination' | 'day' | 'dayOrder' | 'activity' | 'hotel' | 'transit' | 'budget' | 'expense' | 'bank';
 interface Write { id: string; method: string; path: string; body?: unknown; row: Row; policy: 'required' | 'optional' | 'honoured'; etag?: boolean; deletes?: boolean }
 interface Scenario { id: string; as: 'owner' | 'ownerWithEditor' | 'editor'; ifMatch: null | 'current' | 'weak' | 'stale' | 'malformed'; status: number; statusV2?: number; code?: string; written: boolean; version?: 'bumped' | 'same' }
 
@@ -78,6 +79,7 @@ async function fixture(withEditor: boolean): Promise<Record<string, number>> {
   const day2 = await insertDay(dest.id, { date: '2026-03-02', order_index: 1 });
   const act = await insertActivity(day.id, { name: 'Fushimi Inari', order_index: 0 });
   const act2 = await insertActivity(day.id, { name: 'Gion', order_index: 1 });
+  const bank = await insertBankPlace(trip.id, { name: 'Nanzen-ji' });
   const leg = await send('POST', `/trips/${trip.id}/transits`, 'owner', {}, { mode: 'train', from_destination_id: dest.id, to_destination_id: dest2.id });
   expect(leg.status, JSON.stringify(leg.body)).toBe(201);
   expect((await send('PUT', `/trips/${trip.id}/budget`, 'owner', {}, { base_currency: 'EUR' })).status).toBe(200);
@@ -85,7 +87,7 @@ async function fixture(withEditor: boolean): Promise<Record<string, number>> {
   const expense = await send('POST', `/trips/${trip.id}/expenses`, 'owner', {}, { kind: 'planned', category: 'food', description: 'Dinner', amount_minor: 5000, currency: 'EUR' });
   expect(expense.status, JSON.stringify(expense.body)).toBe(201);
   return {
-    trip: trip.id, dest: dest.id, dest2: dest2.id, day: day.id, day2: day2.id, act: act.id, act2: act2.id,
+    trip: trip.id, dest: dest.id, dest2: dest2.id, day: day.id, day2: day2.id, act: act.id, act2: act2.id, bank: bank.id,
     leg: (leg.body['data'] as { id: number }).id, expense: (expense.body['data'] as { id: number }).id,
   };
 }
@@ -121,12 +123,14 @@ async function observe(row: Row, ids: Record<string, number>): Promise<Snapshot>
   const trip = res.body['data'] as Record<string, unknown> & {
     destinations: Array<Record<string, unknown> & { id: number; hotel: unknown; days: Array<{ id: number; activities: Array<{ id: number }> }> }>;
     transits: Array<{ id: number }>;
+    bank: Array<{ id: number }>;
   };
   const dest = trip.destinations.find((d) => d.id === ids.dest);
   if (row === 'trip') return strip(trip, 'destinations', 'transits');
   if (row === 'destination') return strip(dest, 'days', 'hotel');
   if (row === 'hotel') return strip(dest?.hotel);
   if (row === 'transit') return strip(trip.transits.find((l) => l.id === ids.leg));
+  if (row === 'bank') return strip(trip.bank.find((b) => b.id === ids.bank));
   const days = trip.destinations.flatMap((d) => d.days);
   if (row === 'day') return strip(days.find((d) => d.id === ids.day), 'activities');
   if (row === 'dayOrder') {

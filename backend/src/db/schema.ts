@@ -135,6 +135,7 @@ export const tripsRelations = relations(trips, ({ one, many }) => ({
   destinations: many(destinations),
   transits: many(transits),
   collaborators: many(tripCollaborators),
+  bank: many(bankPlaces),
 }));
 
 // ---------------------------------------------------------------------------
@@ -464,6 +465,42 @@ export const activitiesRelations = relations(activities, ({ one }) => ({
   }),
   // WP-16: who created the place (the inverse side is activityAuthorsRelations). Read only by getTripById.
   author: one(activityAuthors),
+}));
+
+// ---------------------------------------------------------------------------
+// bank_places (0039): the place bank of a trip, ideas without a day (docs/design/PLACE-BANK.md)
+// ---------------------------------------------------------------------------
+// Its own table, not activities with a null day: nothing that reads days and places (the public page, the calendar feed,
+// print, the dashboard counts) ever sees an idea. Scheduling one (POST .../bank/:id/schedule) deletes the row and creates
+// an activity in the same transaction. At most TRIP_QUOTAS.bank_places rows per trip (trip-quotas.ts).
+export const bankPlaces = pgTable(
+  'bank_places',
+  {
+    id: serial('id').primaryKey(),
+    // Bumped by a change of the row; If-Match on delete and on schedule (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
+    trip_id: integer('trip_id').notNull(),
+    name: varchar('name', { length: 255 }).notNull(),
+    lat: numeric('lat', { precision: 10, scale: 7 }),
+    lng: numeric('lng', { precision: 10, scale: 7 }),
+    notes: text('notes'),
+    maps_url: text('maps_url'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    latLngRange: latLngRange('bank_places_lat_lng_range', table.lat, table.lng),
+    notesLength: textLength('bank_places_notes_length_check', table.notes, 5000),
+    mapsUrlLength: textLength('bank_places_maps_url_length_check', table.maps_url, 2048),
+    tripIdFk: foreignKey({ name: 'bank_places_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    tripIdx: index('bank_places_trip_id_idx').on(table.trip_id),
+  }),
+);
+
+export const bankPlacesRelations = relations(bankPlaces, ({ one }) => ({
+  trip: one(trips, {
+    fields: [bankPlaces.trip_id],
+    references: [trips.id],
+  }),
 }));
 
 // ---------------------------------------------------------------------------

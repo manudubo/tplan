@@ -151,5 +151,6 @@ export const en = {
   'tripQuota.destinations': 'This trip already has the most stops it can hold ({max}). Remove one to add another.',
   'tripQuota.days': 'This trip already has the most days it can hold ({max}). Remove one to add another.',
   'tripQuota.activities': 'This trip already has the most places it can hold ({max}). Remove one to add another.',
+  'tripQuota.bankPlaces': 'This trip already has the most ideas it can hold ({max}). Move one to a day or remove it to add another.',
   'tripQuota.generic': 'This trip already holds as much as it can. Remove something to add more.',
 } as const satisfies Record<string, CatalogValue>;

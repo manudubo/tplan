@@ -7,11 +7,12 @@
  * confirms the change, refuses it for good or the person undoes it. When the editor opens a trip it reads the entries left
  * by a tab that was closed or discarded, shows the changes on the trip it just read and sends them again, in order.
  *
- * Rows are named by a ref that survives a reload: `c#12`, `d#7`, `a#40` (city, day, place, by server id) or `n:<key>` for a
- * row added on this device whose addition has not been confirmed (the key is its Idempotency-Key, a UUID). When the server
- * confirms an addition, the entries behind it are rewritten to the server ref (`rebind`), and when a save answers a new
- * version, the entries behind it on the same row take that version (`rebase`): the next send after a reload says the
- * version this device itself wrote, so its own saves never conflict, and somebody else's save in between still does.
+ * Rows are named by a ref that survives a reload: `c#12`, `d#7`, `a#40`, `b#3` (city, day, place, idea of the place bank, by
+ * server id) or `n:<key>` for a row added on this device whose addition has not been confirmed (the key is its
+ * Idempotency-Key, a UUID). When the server confirms an addition, the entries behind it are rewritten to the server ref
+ * (`rebind`), and when a save answers a new version, the entries behind it on the same row take that version (`rebase`):
+ * the next send after a reload says the version this device itself wrote, so its own saves never conflict, and somebody
+ * else's save in between still does.
  *
  * Storage: its own IndexedDB database (`tplan-editor-outbox`), one store, entries keyed by id with an index on `scope`
  * (`<account>|<trip>`): one account never reads another's entries. It holds trip text (names, notes), never a token. The
@@ -42,12 +43,17 @@ export type Intent =
   | { kind: 'act.patch'; ref: RowRef; fields: Fields; version?: number }
   | { kind: 'act.delete'; ref: RowRef; version?: number }
   | { kind: 'act.move'; ref: RowRef; toDayRef: RowRef; index?: number }
-  | { kind: 'day.reorder'; dayRef: RowRef; order: RowRef[]; version?: number };
+  | { kind: 'day.reorder'; dayRef: RowRef; order: RowRef[]; version?: number }
+  // The place bank (0039, docs/design/PLACE-BANK.md): ideas are `b#<id>`. A schedule turns the idea into a place of the
+  // day; that place is named `n:<idem>` until the server answers, like a place added on this device.
+  | { kind: 'bank.create'; ref: RowRef; idem: string; body: Fields }
+  | { kind: 'bank.delete'; ref: RowRef; version?: number }
+  | { kind: 'bank.schedule'; ref: RowRef; dayRef: RowRef; idem: string; version?: number };
 
 export type IntentKind = Intent['kind'];
 const KINDS: ReadonlySet<string> = new Set<IntentKind>([
   'trip.patch', 'dest.create', 'dest.patch', 'dest.delete', 'day.create', 'day.patch', 'hotel.upsert', 'hotel.delete',
-  'act.create', 'act.patch', 'act.delete', 'act.move', 'day.reorder',
+  'act.create', 'act.patch', 'act.delete', 'act.move', 'day.reorder', 'bank.create', 'bank.delete', 'bank.schedule',
 ]);
 
 /**
@@ -58,6 +64,7 @@ export function versionRow(i: Intent): string | null {
   switch (i.kind) {
     case 'trip.patch': return 't';
     case 'dest.patch': case 'dest.delete': case 'day.patch': case 'act.patch': case 'act.delete': return i.ref;
+    case 'bank.delete': case 'bank.schedule': return i.ref;
     case 'hotel.upsert': case 'hotel.delete': return `h@${i.destRef}`;
     case 'day.reorder': return `o@${i.dayRef}`;
     default: return null;

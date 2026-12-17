@@ -180,6 +180,10 @@
         "reference_code": "string|null", "notes": "string|null", "price_minor": "int|null", "price_currency": "string|null",
         "order_index": "int", "version": "int", "created_at": "datetime"
       }],
+      "bank?": [{
+        "id": "int", "version": "int", "trip_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+        "notes": "string|null", "maps_url": "string|null", "created_at": "datetime"
+      }],
       "role": "string",
       "permissions": ["string"]
     },

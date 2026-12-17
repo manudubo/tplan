@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { activityRow, dayRow, destinationRow, hotelRow, transitRow, tripDetail } from './fixtures/apiRows';
+import { activityRow, bankPlaceRow, dayRow, destinationRow, hotelRow, transitRow, tripDetail } from './fixtures/apiRows';
 import { apiStatusV2, preconditionContract } from './fixtures/contracts';
 import type { PreconditionRow, PreconditionScenario, PreconditionWrite } from './fixtures/contracts';
 import { mockBudget } from './fixtures/mockBudget';
@@ -19,7 +19,7 @@ import { routeShim } from './fixtures/routeShim';
  */
 
 const ORIGIN = 'http://localhost:5173';
-const IDS: Record<string, number> = { trip: 1, dest: 11, dest2: 12, day: 21, day2: 22, act: 31, act2: 32, leg: 41, expense: 51 };
+const IDS: Record<string, number> = { trip: 1, dest: 11, dest2: 12, day: 21, day2: 22, act: 31, act2: 32, leg: 41, expense: 51, bank: 61 };
 
 /** `{x}` in a path becomes the id; a string that is only `{x}` in a body becomes the number. */
 function fill<T>(value: T): T {
@@ -35,7 +35,7 @@ function fill<T>(value: T): T {
 
 function seedTrip(): unknown {
   return tripDetail(
-    { id: IDS.trip, name: 'Kansai', start_date: '2026-03-01', end_date: '2026-03-05', transits: [transitRow({ id: IDS.leg, trip_id: IDS.trip, from_destination_id: IDS.dest, to_destination_id: IDS.dest2 })] },
+    { id: IDS.trip, name: 'Kansai', start_date: '2026-03-01', end_date: '2026-03-05', transits: [transitRow({ id: IDS.leg, trip_id: IDS.trip, from_destination_id: IDS.dest, to_destination_id: IDS.dest2 })], bank: [bankPlaceRow({ id: IDS.bank, trip_id: IDS.trip, name: 'Nanzen-ji' })] },
     [
       {
         ...destinationRow({ id: IDS.dest, trip_id: IDS.trip, city_name: 'Kyoto', order_index: 0 }),
@@ -81,12 +81,13 @@ async function fakes(as: PreconditionScenario['as']) {
     if (row === 'expense') return ((await api('GET', `/trips/${IDS.trip}/expenses`)).body as { data: Array<{ id: number }> }).data.find((e) => e.id === IDS.expense) ?? null;
     const res = await api('GET', `/trips/${IDS.trip}`);
     if (res.status === 404) return null;
-    const trip = (res.body as { data: Record<string, unknown> & { destinations: Array<Record<string, unknown> & { id: number; hotel: unknown; days: Array<{ id: number; activities: Array<{ id: number }> }> }>; transits: Array<{ id: number }> } }).data;
+    const trip = (res.body as { data: Record<string, unknown> & { destinations: Array<Record<string, unknown> & { id: number; hotel: unknown; days: Array<{ id: number; activities: Array<{ id: number }> }> }>; transits: Array<{ id: number }>; bank: Array<{ id: number }> } }).data;
     const dest = trip.destinations.find((d) => d.id === IDS.dest);
     if (row === 'trip') return strip(trip, 'destinations', 'transits');
     if (row === 'destination') return strip(dest, 'days', 'hotel');
     if (row === 'hotel') return strip(dest?.hotel);
     if (row === 'transit') return strip(trip.transits.find((l) => l.id === IDS.leg));
+    if (row === 'bank') return strip(trip.bank.find((b) => b.id === IDS.bank));
     const days = trip.destinations.flatMap((d) => d.days);
     if (row === 'dayOrder') {
       const day = days.find((d) => d.id === IDS.day) as { order_version?: number; activities: Array<{ id: number; order_index?: number }> } | undefined;

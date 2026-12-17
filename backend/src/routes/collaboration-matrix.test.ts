@@ -17,6 +17,7 @@ import { call, snapshotDb } from '../test-utils/app';
 import {
   closeTestPool,
   insertActivity,
+  insertBankPlace,
   insertDay,
   insertDestination,
   insertHotel,
@@ -61,6 +62,8 @@ interface World {
   day2Id: number;
   actId: number;
   act2Id: number;
+  /** an idea in the trip's place bank (0039). */
+  bankId: number;
   /** collaborators row of the pending invitee (the owner's target for PATCH / DELETE). */
   pendingRowId: number;
   /** collaborators row of the viewer. */
@@ -104,6 +107,7 @@ async function world(): Promise<World> {
   const day2 = await insertDay(dest.id, { date: '2026-03-02' });
   const act = await insertActivity(day.id, { order_index: 0 });
   const act2 = await insertActivity(day.id, { order_index: 1 });
+  const bank = await insertBankPlace(trip.id);
   await testPool().query(
     `INSERT INTO trip_covers (trip_id, content_type, data, width, height, version) VALUES ($1, 'image/webp', $2, 640, 360, $3)`,
     [trip.id, Buffer.from(COVER_BYTES), '0123456789abcdef'],
@@ -135,6 +139,7 @@ async function world(): Promise<World> {
     day2Id: day2.id,
     actId: act.id,
     act2Id: act2.id,
+    bankId: bank.id,
     pendingRowId,
     viewerRowId,
     otherTripId: other.id,
@@ -205,6 +210,11 @@ const ROWS: Row[] = [
   { method: 'POST', template: `${A}/move`, needs: 'edit_content', ok: 200, body: (w) => ({ target_day_id: w.day2Id }) },
   { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Renamed' }) },
   { method: 'DELETE', template: A, needs: 'edit_content', guarded: true, ok: 200 },
+  // Place bank (0039): every member reads it, the content writers add, remove and schedule
+  { method: 'GET', template: `${T}/bank`, needs: 'read', ok: 200 },
+  { method: 'POST', template: `${T}/bank`, needs: 'edit_content', ok: 201, body: () => ({ name: 'Nanzen-ji' }) },
+  { method: 'DELETE', template: `${T}/bank/:bankId`, needs: 'edit_content', guarded: true, ok: 200 },
+  { method: 'POST', template: `${T}/bank/:bankId/schedule`, needs: 'edit_content', guarded: true, ok: 200, body: (w) => ({ day_id: w.day2Id }) },
   // Hotel
   { method: 'GET', template: `${D}/hotel`, needs: 'read', ok: 200 },
   { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Ryokan' }) },
@@ -249,6 +259,7 @@ function fill(template: string, w: World, tripId = w.tripId): string {
     .replace(':destId', String(w.destId))
     .replace(':dayId', String(w.dayId))
     .replace(':actId', String(w.actId))
+    .replace(':bankId', String(w.bankId))
     .replace(':transitId', String(w.transitId))
     .replace(':expenseId', String(w.expenseId))
     .replace(':currency', 'USD')
@@ -325,8 +336,8 @@ describe('guarded writes without If-Match (COLLAB-02)', () => {
   // editor AND the owner must say what they saw, a viewer still gets the role answer first, nothing is ever written.
   const guarded = ROWS.filter((r) => r.guarded);
 
-  it('names the eleven guarded routes (five saves, since SV-02 the five deletes of the same rows, since SV-04 the reorder)', () => {
-    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(11);
+  it('names the thirteen guarded routes (five saves, since SV-02 the five deletes of the same rows, since SV-04 the reorder, since 0039 the removal and the scheduling of an idea)', () => {
+    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(13);
   });
 
   describe.each(guarded.map((r) => [name(r), r] as const))('%s', (_n, row) => {

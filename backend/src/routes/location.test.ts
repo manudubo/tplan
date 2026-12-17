@@ -72,6 +72,11 @@ const CREATES: Array<{ route: string; send: (w: W) => Promise<CallResult>; locat
     location: (w, res) => `/api/trips/${w.trip}/transits/${idOf(res)}`,
   },
   {
+    route: 'post /api/trips/{tripId}/bank',
+    send: (w) => call('POST', `/api/trips/${w.trip}/bank`, { sub: 'owner', body: { name: 'Nanzen-ji' } }),
+    location: (w, res) => `/api/trips/${w.trip}/bank/${idOf(res)}`,
+  },
+  {
     route: 'post /api/trips/{tripId}/expenses',
     send: (w) =>
       call('POST', `/api/trips/${w.trip}/expenses`, {
@@ -155,6 +160,7 @@ describe('Idempotency-Key replays keep the Location (BE-08 point 5)', () => {
     ['destination', (w) => `/api/trips/${w.trip}/destinations`, { city_name: 'Nara', country: 'Japan' }],
     ['day', (w) => `/api/trips/${w.trip}/destinations/${w.dest}/days`, { date: '2026-03-06' }],
     ['activity', (w) => `/api/trips/${w.trip}/destinations/${w.dest}/days/${w.day}/activities`, { name: 'Kasuga' }],
+    ['idea of the place bank', (w) => `/api/trips/${w.trip}/bank`, { name: 'Gion' }],
     ['expense', (w) => `/api/trips/${w.trip}/expenses`, { kind: 'actual', category: 'food', description: 'Tea', amount_minor: 500, currency: 'JPY', paid_on: '2026-03-02' }],
   ];
 

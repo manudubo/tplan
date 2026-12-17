@@ -1214,3 +1214,27 @@ describe('0036 text and URL length CHECKs (SV-03 / BE-02)', () => {
     expect(Object.keys(await state())).toHaveLength(names.length);
   });
 });
+
+describe('0039 place bank', () => {
+  it('applies on a database with trips, keeps them, enforces its CHECKs and goes with its trip; running it again is a no-op', async () => {
+    db = await scratchDbAt('0038_agent_runs');
+    const u = await seedUser('bank@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Kyoto') RETURNING id`, [u]);
+
+    await db.migrateToLatest();
+
+    expect(await q('SELECT count(*)::int AS n FROM trips')).toEqual([{ n: 1 }]);
+    await q(`INSERT INTO bank_places (trip_id, name, lat, lng) VALUES ($1, 'Gion', 35.0037, 135.7788)`, [trip.id]);
+    await expect(q(`INSERT INTO bank_places (trip_id, name, lat) VALUES ($1, 'x', 91)`, [trip.id])).rejects.toMatchObject({ code: '23514' });
+    await expect(q(`INSERT INTO bank_places (trip_id, name, notes) VALUES ($1, 'x', $2)`, [trip.id, 'n'.repeat(5001)])).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'bank_places_notes_length_check',
+    });
+    await expect(q(`INSERT INTO bank_places (trip_id, name) VALUES (999999, 'x')`)).rejects.toMatchObject({ code: '23503' });
+
+    const sql = readFileSync(new URL('./migrations/0039_place_bank.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    await q(`DELETE FROM trips WHERE id = $1`, [trip.id]);
+    expect(await q('SELECT count(*)::int AS n FROM bank_places')).toEqual([{ n: 0 }]);
+  });
+});

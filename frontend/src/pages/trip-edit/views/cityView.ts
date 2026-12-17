@@ -35,6 +35,8 @@ import { recallLastDay, rememberLastDay } from '../lastDay';
 import type { AddHow, AddPlaceUi } from '../addPlace';
 import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
 import type { ReorderMode } from './reorderMode';
+import { isPlaceBankEnabled } from '@/modules/placeBankFlag';
+import type { PlaceBankView } from './placeBank';
 
 /**
  * A disclosure: a 44px toggle (`aria-expanded`, `aria-controls`) and the panel it shows or hides. Unlike <details> the toggle can
@@ -88,6 +90,11 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     ? initialDate
     : recalled ?? (initialChips.find((c) => c.activityCount > 0) ?? initialChips[0])?.date ?? null;
   let addUi: AddPlaceUi | null = null;
+  // The place bank (docs/design/PLACE-BANK.md, VITE_FEATURE_PLACE_BANK): while it is shown, what the add box, the pin and the
+  // suggestions add goes to the trip's ideas instead of the selected day. A trip without any place yet opens on it.
+  const bankFlag = isPlaceBankEnabled();
+  let bankOn = bankFlag && !initialDate && store.trip.destinations.every((x) => x.days.every((d) => d.activities.length === 0));
+  let bank: PlaceBankView | null = null;
   let lastRemembered = '';
   const remember = (d: string | null): void => {
     if (!addDefaultOn || !d || d === lastRemembered) return;
@@ -130,6 +137,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // ---- days ------------------------------------------------------------------------
   const chipsHost = h('div', { class: 'day-selector te-days', id: 'day-chips', attrs: { role: 'tablist', 'aria-label': tr('editor.city.daysLabel') } });
   const noDates = h('p', { class: 'te-empty te-empty--inline', id: 'no-dates', hidden: true, text: tr('editor.city.noDates') });
+  const bankToggle = bankFlag
+    ? h('button', { type: 'button', class: 'btn btn-secondary btn-small te-bank-toggle', id: 'place-bank-toggle', attrs: { 'aria-pressed': 'false', 'aria-controls': 'place-bank', 'data-allow-readonly': '' } })
+    : null;
+  const bankSlot = bankFlag ? h('div', { class: 'te-bank-slot' }) : null;
   // The day is named once, by its chip; this heading stays for the panel's name and the sheet's title, read but not drawn.
   const dayTitle = h('h3', { class: 'te-day-title sr-only', id: 'day-title' });
   const dayLabelInput = withFieldAttrs(h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: tr('editor.city.dayTitlePlaceholder') }), 'title');
@@ -199,12 +210,12 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     ? h('button', { type: 'button', class: 'btn btn-secondary btn-small te-reorder-btn', id: 'reorder-toggle', hidden: true, attrs: { 'aria-pressed': 'false' } }, icon('grip', 16), tr('editor.reorder.mode'))
     : null;
   const dayHead = h('div', { class: 'te-day-head' }, dayTitle, dayOptionsToggle, reorderBtn);
-  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayHead, dayOptions, emptyDay, list, timeSwitch, composer);
+  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayHead, dayOptions, emptyDay, list, timeSwitch, bankSlot, composer);
 
   const el = h('div', { class: 'te-view te-city' },
     h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle), cityToggle),
     cityDetails,
-    chipsHost,
+    bankToggle ? h('div', { class: 'te-days-row' }, bankToggle, chipsHost) : chipsHost,
     noDates,
     dayPanel,
     suggestionsSection,
@@ -220,6 +231,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   /** `animate`: a tap or key press of the person on a day tab (motion v2 may slide the day in); anything else is instant. */
   function selectDate(next: string | null, animate = false): void {
     const was = date;
+    bankOn = false;
     date = next;
     const apply = (): void => {
       ctx.go({ step: 'city', destKey, date });
@@ -230,6 +242,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }
 
   function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place'): EActivity | null {
+    if (bankOn) { addIdea(a); return null; }
     if (!date) return null;
     // maps_url: what the owner pasted, else a Google Maps search for "name, city" so "View on Maps" opens the
     // PLACE (free, no Places API; modules/mapsLink.ts). Null only when the name says nothing a search could find.
@@ -250,6 +263,21 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     return act;
   }
 
+  /** Save a place as an idea of the trip (the bank is shown): no day yet. */
+  function addIdea(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }): void {
+    const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
+    store.addBankPlace({ name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
+    announce(tr('editor.bank.added', { name: a.name }));
+    addBox.focus();
+  }
+
+  function setBank(on: boolean): void {
+    if (!bankFlag || on === bankOn) return;
+    bankOn = on;
+    render();
+  }
+  bankToggle?.addEventListener('click', () => setBank(!bankOn));
+
   // ---- suggestions -----------------------------------------------------------------------------
   // The candidates are fetched once per visit; what is shown is re-picked from them on every change, so an
   // added place is replaced by the next candidate and a place that is already planned is never offered.
@@ -268,10 +296,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }
 
   function renderSuggestions(): void {
-    const shown = candidates && dest && date ? pickSuggestions(candidates, dest.days.flatMap((d) => d.activities.map((x) => {
+    const shown = candidates && dest && date ? pickSuggestions(candidates, [...dest.days.flatMap((d) => d.activities), ...(bankFlag ? store.trip.bank : [])].map((x) => {
       const c = toCoords(x.lat, x.lng);
       return { name: x.name, lat: c?.[0], lng: c?.[1] };
-    }))) : [];
+    })) : [];
     if (shown.length === 0) { suggestionsSection.hidden = true; suggestionsSection.replaceChildren(); shownKey = ''; return; }
     if (!dest) return;
     const cur = dest;
@@ -329,6 +357,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   function onPin(lat: number, lng: number): void {
     ctx.pickOnMap(null);
     syncPick();
+    if (bankOn) { addIdea({ name: pinnedPlaceName(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }); return; }
     if (!date) return;
     const act = store.addActivity(destKey, date, { name: pinnedPlaceName(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 });
     if (!act) return;
@@ -570,6 +599,43 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     chipsHost.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
   }
 
+  // The bank's own panel is a lazy chunk (views/placeBank.ts), loaded the first time it is shown.
+  let bankLoading = false;
+  function renderBank(dayCount: number): void {
+    if (!bankToggle || !bankSlot) return;
+    const n = store.trip.bank.length;
+    bankToggle.textContent = tr('editor.bank.toggle', { n });
+    bankToggle.setAttribute('aria-pressed', String(bankOn));
+    bankToggle.classList.toggle('is-on', bankOn);
+    // The bank works without days too (a city with no dates yet): the panel and the add box stay.
+    bankToggle.hidden = false;
+    if (bankOn) {
+      dayPanel.hidden = false;
+      for (const part of [dayHead, emptyDay, list, timeSwitch]) part.hidden = true;
+      setDisclosure(dayOptionsToggle, dayOptions, false);
+      dayPanel.setAttribute('aria-labelledby', 'place-bank-toggle');
+    } else {
+      dayHead.hidden = false;
+      dayPanel.setAttribute('aria-labelledby', 'day-title');
+      dayPanel.hidden = dayCount === 0;
+    }
+    bankSlot.hidden = !bankOn;
+    if (bank) { bank.update(); return; }
+    if (!bankOn || bankLoading) return;
+    bankLoading = true;
+    void import('./placeBank').then((m) => {
+      if (destroyed || bank) return;
+      bank = m.mountPlaceBank({
+        store,
+        destKey: () => destKey,
+        days: curChips,
+        centre: () => { const c = dest ? toCoords(dest.lat, dest.lng) : undefined; return c ? { lat: c[0], lng: c[1] } : null; },
+        afterLast: () => addBox.focus(),
+      });
+      bankSlot.replaceChildren(bank.el);
+    }, () => announce(tr('editor.bank.loadFailed'))).finally(() => { bankLoading = false; });
+  }
+
   // ---- render ---------------------------------------------------------------------------------------
   function render(): void {
     dest = store.dest(destKey);
@@ -601,7 +667,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     chips.forEach((c) => {
       const btn = byKey(chipsHost, c.date);
       if (!btn) return;
-      const on = c.date === date;
+      // With the bank shown no day is the selected one; the chosen day keeps the tab stop, so the arrows still reach the days.
+      const on = !bankOn && c.date === date;
       // The chip is redrawn from everything it shows; the same signature means the DOM already says it (a delete changes the
       // count on one chip, not on all of them).
       const sig = JSON.stringify([c.label, c.color, c.activityCount, c.outOfRange, c.number, on, document.documentElement.lang]);
@@ -616,7 +683,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       (btn.querySelector('.te-day-dot') as HTMLElement).style.setProperty('background', c.color);
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
-      btn.tabIndex = on ? 0 : -1;
+      btn.tabIndex = c.date === date ? 0 : -1;
       btn.title = c.outOfRange ? tr('editor.city.chipOutside', { label: c.label }) : c.label;
     });
     centreActiveChip();
@@ -642,7 +709,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const color = chip?.color ?? dayColor(0);
     acts.forEach((a, i) => updateActivityRow(rows.get(a._key)!, { act: a, index: i, count: acts.length, label: labels[i]!, color, moveTargets }));
 
-    const label = chip ? tr('editor.city.addToDay', { label: chip.label }) : tr('editor.city.addPlace');
+    if (bankFlag) renderBank(chips.length);
+    const label = bankOn ? tr('editor.bank.addLabel') : chip ? tr('editor.city.addToDay', { label: chip.label }) : tr('editor.city.addPlace');
     addBox.el.querySelector('label')!.textContent = label;
     syncPick();
     renderHotel();
@@ -708,6 +776,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       addUi?.destroy();
       mode?.stop();
       hints?.destroy();
+      bank?.destroy();
       clearTimeout(suggestTimer);
       for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();
