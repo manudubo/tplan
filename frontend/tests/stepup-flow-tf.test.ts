@@ -23,7 +23,6 @@ function attr(body: string, key: string): string | undefined {
 
 const v2 = resources(read('stepup-flow.tf'));
 const v1 = resources(read('flows.tf'));
-const byName = new Map(v2.map((b) => [b.name, b]));
 
 /** Children of a v2 flow alias: [authenticator or subflow alias, requirement, priority]. */
 function children(parentResource: string): Array<{ name: string; id: string; requirement: string; priority: number }> {

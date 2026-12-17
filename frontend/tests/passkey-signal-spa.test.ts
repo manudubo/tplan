@@ -178,7 +178,7 @@ describe('signalAllAcceptedCredentials (after the profile lists the passkeys)', 
     ['fewer ids than passkeys on screen', { ...ACCEPTED, credentialIds: [ID_A] }, 2, 'shorter_than_listed'],
     ["another account's user handle", { ...ACCEPTED, userId: base64UrlOfUtf8('someone-else') }, 2, 'other_user'],
     ['an id that is not base64url', { ...ACCEPTED, credentialIds: [ID_A, 'not+base64/url=='] }, 2, 'bad_id'],
-  ] as const)('sends nothing when %s', (_l, accepted, listed, outcome) => {
+  ] as Array<[string, AcceptedIds | null, number, string]>)('sends nothing when %s', (_l, accepted, listed, outcome) => {
     const a = allApis();
     const e = env({ api: a.api });
     expect(signalAllAcceptedCredentials(accepted, listed, USER.id, e.keycloakUrl, e)).toBe(outcome);
@@ -201,7 +201,7 @@ describe('signalAllAcceptedCredentials (after the profile lists the passkeys)', 
     const a = allApis();
     const e = env({ api: a.api });
     expect(signalAllAcceptedCredentials({ ...ACCEPTED, credentialIds: [ID_A, ID_B, ID_A] }, 2, USER.id, e.keycloakUrl, e)).toBe('sent');
-    expect(a.accepted.mock.calls[0]![0]).toMatchObject({ allAcceptedCredentialIds: [ID_A, ID_B] });
+    expect((a.accepted.mock.calls[0] as unknown[])[0]).toMatchObject({ allAcceptedCredentialIds: [ID_A, ID_B] });
     expect(signalAllAcceptedCredentials({ ...ACCEPTED, credentialIds: [ID_B, ID_A] }, 2, USER.id, e.keycloakUrl, e)).toBe('already_sent');
     expect(signalAllAcceptedCredentials({ ...ACCEPTED, credentialIds: [ID_A] }, 1, USER.id, e.keycloakUrl, e)).toBe('sent');
     expect(a.accepted).toHaveBeenCalledTimes(2);
