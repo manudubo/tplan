@@ -102,7 +102,10 @@
     var nameGroups = nameInputs.map(function (input) { return input.closest('.jp-field'); });
     var foldable = addNameLabel && nameInputs.length > 0 && nameGroups.every(function (g) { return g !== null; }) &&
       nameInputs.every(function (input) {
-        return !input.required && input.getAttribute('aria-required') !== 'true' && !input.value &&
+        // Keycloak's base template marks a required profile field with "*" in its label, not on the input.
+        var label = registerForm.querySelector('label[for="' + input.id + '"]');
+        var starred = label !== null && label.textContent.indexOf('*') !== -1;
+        return !input.required && input.getAttribute('aria-required') !== 'true' && !starred && !input.value &&
           input.getAttribute('aria-invalid') !== 'true';
       });
     if (foldable) {

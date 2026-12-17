@@ -10,11 +10,11 @@ const v6 = (f: string) => readFileSync(resolve(repo, 'keycloak/themes/japan-trip
 const script = v6('resources/js/jp-login.js');
 
 /** The markup of Keycloak's base register.ftl with this theme's classes (kcFormGroupClass=jp-field). */
-function registerPage(opts: { firstName?: string; invalid?: boolean; required?: boolean } = {}): void {
+function registerPage(opts: { firstName?: string; invalid?: boolean; required?: boolean; starred?: boolean } = {}): void {
   document.body.setAttribute('data-jp-add-name', 'Agregá tu nombre (opcional)');
   document.body.innerHTML = `<form id="kc-register-form">
     <div class="jp-field"><label for="email">Email</label><input id="email" name="email" type="text"></div>
-    <div class="jp-field"><label for="firstName">Nombre</label><input id="firstName" name="firstName" type="text"
+    <div class="jp-field"><label for="firstName">Nombre${opts.starred ? ' *' : ''}</label><input id="firstName" name="firstName" type="text"
       value="${opts.firstName ?? ''}"${opts.invalid ? ' aria-invalid="true"' : ''}${opts.required ? ' aria-required="true"' : ''}></div>
     <div class="jp-field"><label for="lastName">Apellido</label><input id="lastName" name="lastName" type="text"></div>
     <button type="submit">Registrarse</button></form>`;
@@ -46,6 +46,7 @@ describe('japan-trip-v6 sign-up form (K-01)', () => {
     ['already filled (the form came back with an error elsewhere)', { firstName: 'Ana' }],
     ['carrying an error', { invalid: true }],
     ['required by the realm', { required: true }],
+    ['marked required by the base template (a "*" in its label)', { starred: true }],
   ])('keeps the name in view when it is %s', (_why, opts) => {
     registerPage(opts);
     window.eval(script);
