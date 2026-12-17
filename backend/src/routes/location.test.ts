@@ -96,6 +96,12 @@ const CREATES: Array<{ route: string; send: (w: W) => Promise<CallResult>; locat
     location: (w) => `/api/trips/${w.trip}/transfer`,
   },
   {
+    // Invite links (0040): the link row, never the token.
+    route: 'post /api/trips/{tripId}/invite-links',
+    send: (w) => call('POST', `/api/trips/${w.trip}/invite-links`, { sub: 'owner', body: { role: 'viewer' } }),
+    location: (w, res) => `/api/trips/${w.trip}/invite-links/${idOf(res)}`,
+  },
+  {
     // Item 15: the planner agent's run (flag on only here; the model answers through a stubbed fetch, no network).
     route: 'post /api/agent/trips/{tripId}/runs',
     send: async (w) => {
