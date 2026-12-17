@@ -37,7 +37,7 @@ import '@/components/SearchBar';
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { mountCommandPalette, setTripPaletteContext } from '@/modules/commandPalette/launcher';
-import { runViewTransition } from '@/modules/motion';
+import { dayTabTransition, runViewTransition } from '@/modules/motion';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
@@ -1064,22 +1064,25 @@ function setupDayFilter(
     setNote('city-map-note', null); // the "no location" note of a focused activity belongs to that focus
     const selectedDay = target.dataset['day']!;
 
+    // Motion v2 slides the list in for a tap or key press of the person; a scripted click (deep link, map reset) is instant.
+    const showGroups = (apply: () => void, to: string | null): void => dayTabTransition(e.isTrusted, apply, Object.keys(data.days), activeDay, to);
+
     if (activeDay === selectedDay) {
+      showGroups(() => groups().forEach((g) => { g.hidden = false; }), null);
       activeDay = null;
       clearPressed();
       focus.focus(null);
-      groups().forEach((g) => { g.hidden = false; });
       announceToScreenReader(t('tripPage.showingAll'));
       return;
     }
 
+    showGroups(() => groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; }), selectedDay);
     activeDay = selectedDay;
     clearPressed();
     target.classList.add('active');
     target.setAttribute('aria-pressed', 'true');
     const dayMarkers = markersByDay[selectedDay] ?? [];
     focus.focus(selectedDay);
-    groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; });
     announceToScreenReader(t('tripPage.showingDay', { day: data.days[selectedDay]?.label ?? t('tripPage.dayFallback'), n: dayMarkers.length }));
   };
 }

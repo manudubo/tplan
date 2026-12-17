@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runMotionTransition, supportsViewTransitions } from '@/modules/motion';
+import { dayTabTransition, motionDirection, runMotionTransition, supportsViewTransitions } from '@/modules/motion';
 import { isMotionV2Enabled } from '@/modules/motionFlag';
 
 type Doc = { startViewTransition?: unknown };
@@ -174,5 +174,40 @@ describe('runMotionTransition', () => {
     const selectors = [...body.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1]!.trim()).filter((s) => !s.startsWith('@media'));
     expect(selectors.length).toBeGreaterThan(5);
     for (const s of selectors) for (const part of s.split(',')) expect(part.trim(), part).toMatch(/^html\[data-motion-vt/);
+  });
+});
+
+describe('day tabs: motionDirection and dayTabTransition', () => {
+  it('motionDirection says forward for a later tab, back for an earlier one, nothing when it cannot tell', () => {
+    const order = ['a', 'b', 'c'];
+    expect(motionDirection(order, 'a', 'c')).toBe('forward');
+    expect(motionDirection(order, 'c', 'b')).toBe('back');
+    expect(motionDirection(order, null, 'b')).toBeUndefined();
+    expect(motionDirection(order, 'b', null)).toBeUndefined();
+    expect(motionDirection(order, 'b', 'b')).toBeUndefined();
+    expect(motionDirection(order, 'x', 'b')).toBeUndefined();
+  });
+
+  it("a scripted click is never animated, even with the switch on: its caller reads the list on the next line", () => {
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
+    const vt = stubVt();
+    const apply = vi.fn();
+    dayTabTransition(false, apply, ['a', 'b'], 'a', 'b');
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(vt.calls).toHaveLength(0);
+  });
+
+  it("the person's own tap slides the day in from its side when the switch is on, and is instant when it is off", async () => {
+    const vt = stubVt();
+    const apply = vi.fn();
+    dayTabTransition(true, apply, ['a', 'b'], 'a', 'b');
+    expect(apply).toHaveBeenCalledTimes(1); // off: at once
+    expect(vt.calls).toHaveLength(0);
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
+    dayTabTransition(true, apply, ['a', 'b'], 'b', 'a');
+    expect(vt.calls).toHaveLength(1);
+    expect(document.documentElement.dataset['motionVt']).toBe('day');
+    expect(document.documentElement.dataset['motionDir']).toBe('back');
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
   });
 });

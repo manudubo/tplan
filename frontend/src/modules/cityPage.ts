@@ -15,7 +15,7 @@ import { setStyle, setText } from './dom';
 import { paintMarker } from './markerColors';
 import { announceToScreenReader, createDirectionsUrl } from './utils';
 import { selectDayAndFocusActivity } from './activityFocus';
-import { prefersReducedMotion } from './motion';
+import { dayTabTransition, prefersReducedMotion } from './motion';
 import './itineraryStyles';
 
 const PIN_ICON =
@@ -236,7 +236,9 @@ function createShell(city: string, data: CityData, daySelector: HTMLElement | nu
   let active: string | null = null;
   const listeners: Array<(dayKey: string | null) => void> = [];
 
-  const setActive = (dayKey: string | null): void => {
+  /** `animate`: a tap or key press of the person (motion v2 may slide the list in); a scripted click changes it at once. */
+  const setActive = (dayKey: string | null, animate = false): void => {
+    const was = active;
     active = dayKey;
     document.querySelectorAll<HTMLElement>('.day-btn').forEach((b) => {
       const on = dayKey !== null && b.dataset['day'] === dayKey;
@@ -248,9 +250,10 @@ function createShell(city: string, data: CityData, daySelector: HTMLElement | nu
       // Centre the chosen day in the sideways bar without moving the page.
       daySelector.scrollTo({ left: activeBtn.offsetLeft - (daySelector.clientWidth - activeBtn.offsetWidth) / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
-    document.querySelectorAll<HTMLElement>('.day-group').forEach((g) => {
+    const showDays = (): void => document.querySelectorAll<HTMLElement>('.day-group').forEach((g) => {
       g.style.display = dayKey === null || g.dataset['day'] === dayKey ? 'block' : 'none';
     });
+    dayTabTransition(animate, showDays, Object.keys(data.days), was, dayKey);
     if (dayKey === null) {
       announceToScreenReader(t('demo.showingAll'));
     } else {
@@ -264,7 +267,7 @@ function createShell(city: string, data: CityData, daySelector: HTMLElement | nu
     const target = (e.target as HTMLElement).closest<HTMLElement>('.day-btn');
     const selected = target?.dataset['day'];
     if (!target || !selected || !daySelector.contains(target)) return;
-    setActive(active === selected ? null : selected);
+    setActive(active === selected ? null : selected, e.isTrusted);
   });
 
   return {

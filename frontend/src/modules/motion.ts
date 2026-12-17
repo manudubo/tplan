@@ -184,3 +184,22 @@ export function runMotionTransition(kind: MotionKind, update: () => void, opts: 
   }
   return true;
 }
+
+/** Which way a day switch goes in `order` (the tabs' order): forward to a later tab, back to an earlier one; none when unknown. */
+export function motionDirection(order: readonly string[], from: string | null, to: string | null): 'forward' | 'back' | undefined {
+  if (from === null || to === null) return undefined;
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return undefined;
+  return b > a ? 'forward' : 'back';
+}
+
+/**
+ * A day tab switch (city pages, the trip page, the editor). `person`: the event came from the person's own tap or key press
+ * (`event.isTrusted`); a scripted `el.click()` (a deep link, the map's reset) must see the new list at once, because its caller
+ * reads it on the next line. Motion v2 then slides the day in from the side its tab is on; otherwise `apply` runs now.
+ */
+export function dayTabTransition(person: boolean, apply: () => void, order: readonly string[], from: string | null, to: string | null): void {
+  if (person) runMotionTransition('day', apply, { direction: motionDirection(order, from, to) });
+  else apply();
+}
