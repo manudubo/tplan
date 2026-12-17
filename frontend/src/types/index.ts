@@ -4,6 +4,11 @@ export interface Activity {
   /** Stable id of a saved activity (user trips); the demo's activities have none. */
   id?: string;
   name: string;
+  /**
+   * Demo only (P-01): the place's stable key in src/data/itinerary.ts, set by modules/demoCity.ts when `name` is the
+   * text in the app's language. data/maps.ts and the `activity=` deep link use it. User trips have none.
+   */
+  key?: string;
   coords?: [number, number];
   notes: string | null;
   optional?: string;

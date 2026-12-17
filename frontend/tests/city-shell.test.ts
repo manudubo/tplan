@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { ITINERARY } from '@/data/itinerary';
+import { demoText } from '@/modules/demoCity';
 import { applyCityDeepLink, renderCityShell } from '@/modules/cityPage';
 
 /**
@@ -107,7 +108,8 @@ describe('renderCityShell', () => {
     expect(applyCityDeepLink(shell, `?day=${dayKey}&activity=${encodeURIComponent(name)}`)).toBe(true);
     expect(shell.activeDay()).toBe(dayKey);
     const row = document.querySelector(`#day-${dayKey} .legend-item.is-focused`);
-    expect(row?.textContent).toContain(name);
+    // The link carries the stable key; the row shows the name in the app's language (P-01).
+    expect(row?.textContent).toContain(demoText(name));
   });
 
   it('ignores a link without a day and an activity', () => {

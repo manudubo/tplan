@@ -1,5 +1,6 @@
 // The landing page and the demo city pages in Spanish (I18N-01 step 4, the rest), and the same pieces in English, which must read
-// exactly as before. The itinerary (city, activity and hotel names, notes) is data and is never translated.
+// exactly as before. City and hotel names are never translated; place names and notes follow the language since P-01
+// (data/demoText.ts, tests/demo-text-i18n.test.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
