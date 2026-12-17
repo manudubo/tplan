@@ -196,3 +196,20 @@ describe('CORS on the real app', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
   });
 });
+
+describe('ficha 04: the DPoP proof header', () => {
+  const allowed = async (env: Record<string, string>) =>
+    (
+      await app.request(
+        '/test',
+        { method: 'OPTIONS', headers: { Origin: PAGES, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization,dpop' } },
+        { ...PROD, ...env },
+      )
+    ).headers.get('Access-Control-Allow-Headers');
+
+  it('is allowed only while DPOP_MODE=log, next to the agent key when both are on', async () => {
+    expect(await allowed({})).toBe('Content-Type,Authorization,If-Match,Idempotency-Key');
+    expect(await allowed({ DPOP_MODE: 'log' })).toBe('Content-Type,Authorization,If-Match,Idempotency-Key,DPoP');
+    expect(await allowed({ DPOP_MODE: 'log', AI_AGENT_ENABLED: 'true' })).toBe('Content-Type,Authorization,If-Match,Idempotency-Key,X-AI-Key,DPoP');
+  });
+});

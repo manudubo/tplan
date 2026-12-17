@@ -178,6 +178,9 @@ services:
       AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: ${AGENT_TOKEN_EXCHANGE_CLIENT_SECRET:-}
       AGENT_TOKEN_EXCHANGE_AUDIENCE: ${AGENT_TOKEN_EXCHANGE_AUDIENCE:-japan-trip-api}
       AGENT_TOKEN_EXCHANGE_SCOPE: ${AGENT_TOKEN_EXCHANGE_SCOPE:-tplan:read}
+      # DPoP proofs checked and only logged (docs/security/dpop-log-only.md): off unless "log".
+      DPOP_MODE: ${DPOP_MODE:-off}
+      DPOP_PUBLIC_ORIGIN: ${DPOP_PUBLIC_ORIGIN:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       NODE_OPTIONS: --max-old-space-size=192

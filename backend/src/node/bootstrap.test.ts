@@ -74,6 +74,8 @@ const SELFHOST: RawEnv = {
   AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: 'x'.repeat(32),
   AGENT_TOKEN_EXCHANGE_AUDIENCE: 'japan-trip-api',
   AGENT_TOKEN_EXCHANGE_SCOPE: 'tplan:read',
+  DPOP_MODE: 'off',
+  DPOP_PUBLIC_ORIGIN: 'https://legion-server.tailad4a36.ts.net',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',

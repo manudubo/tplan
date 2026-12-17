@@ -161,6 +161,10 @@ export interface Env {
   AGENT_TOKEN_EXCHANGE_AUDIENCE?: string;
   /** Scopes asked for, space-separated (default tplan:read); the first one is required in the answer. */
   AGENT_TOKEN_EXCHANGE_SCOPE?: string;
+  /** Roadmap ficha 04: "log" checks DPoP proofs (RFC 9449) and only logs the outcome; anything else checks nothing. auth/dpop.ts. */
+  DPOP_MODE?: string;
+  /** Public origin the browser calls (https://host), for the proof's htu behind the proxy. Unset: X-Forwarded-* from trusted proxies. */
+  DPOP_PUBLIC_ORIGIN?: string;
 }
 
 // ---------------------------------------------------------------------------

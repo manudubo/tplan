@@ -2,6 +2,7 @@ import type { Context, Next } from 'hono';
 import type { Env, ContextVariables } from '../types';
 import { verifyJwt } from '../auth/keycloak';
 import { missingScope } from '../auth/scopes';
+import { dpopMode, observeDpop } from '../auth/dpop';
 import { log } from '../observability/logger';
 import { problem } from '../http/problem';
 
@@ -70,6 +71,9 @@ export async function authMiddleware(
     return problem(c, 403, 'insufficient_scope');
   }
   c.set('user', payload);
+
+  // Roadmap ficha 04: DPoP proofs checked and only logged (DPOP_MODE=log); never changes this answer.
+  if (dpopMode(c.env) === 'log') await observeDpop(c, token, payload);
 
   await next();
 }
