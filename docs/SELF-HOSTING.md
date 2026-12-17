@@ -508,6 +508,13 @@ anything else keeps the default colours).
 `bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
 `FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
 
+**Frontend note, the map as a canvas (docs/design/MAP-CANVAS.md).** Day chips over the editor's map and "add here" by a long
+press, a right click or the context-menu key. The place's name comes from `GET /api/geocode/reverse`, a route of the same
+Nominatim proxy (same `NOMINATIM_CONTACT`, the same 1 request per second and per-user limits, cached for a day), so a
+self-hosted Nominatim must also serve `/reverse` next to `/search`. The switch is `FEATURE_MAP_CANVAS` in `deploy/selfhost/.env`
+(opt-in, off by default, read at the next frontend build, which `update.sh` runs). With `FEATURE_PLACE_BANK` on too, the ideas
+show on the map as hollow squares.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
