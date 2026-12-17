@@ -172,3 +172,27 @@ describe('upgrade-compat.yml: Node 24 suites (ficha 01, first experiment)', () =
     expect(step.env?.['PG_SERVICE_CONTAINER']).toBe('${{ job.services.postgres.id }}');
   });
 });
+
+describe('upgrade-compat.yml: Postgres 18 with PostGIS (fichas 01 and 07)', () => {
+  const job = compat.jobs['postgres18-backend']!;
+  const image = job.services!['postgres']!.image;
+
+  it('runs the PostGIS image of the target major, pinned by digest', () => {
+    expect(image).toMatch(/^docker\.io\/postgis\/postgis:18-\d+\.\d+-alpine@sha256:[0-9a-f]{64}$/);
+  });
+
+  it('on the current Node major, with the PostGIS tests required and pg_dump inside the service', () => {
+    const setup = job.steps.find((s) => /^actions\/setup-node@/.test(s.uses ?? ''))!;
+    expect(major(String(setup.with?.['node-version']))).toBe(major(text('.nvmrc').trim()));
+    expect(job.env?.['REQUIRE_POSTGIS']).toBe('1');
+    const step = job.steps.find((s) => s.run === 'npm run test --workspace=backend')!;
+    expect(step.env?.['PG_DUMP']).toBe('${{ github.workspace }}/scripts/ci/pg-dump-service.sh');
+    expect(step.env?.['PG_SERVICE_CONTAINER']).toBe('${{ job.services.postgres.id }}');
+  });
+
+  it('runs the whole backend suite (upgrade-path.test.ts included), not a subset', () => {
+    const runs = job.steps.map((s) => s.run ?? '');
+    expect(runs).toContain('npm run test --workspace=backend');
+    expect(runs.join('\n')).not.toMatch(/vitest run \S/);
+  });
+});
