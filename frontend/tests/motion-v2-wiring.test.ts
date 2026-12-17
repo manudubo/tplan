@@ -13,10 +13,15 @@ import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
 import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import { mountCityView } from '@/pages/trip-edit/views/cityView';
+import { mountRouteView } from '@/pages/trip-edit/views/routeView';
+import { makeSortable } from '@/pages/trip-edit/ui/sortable';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import type { ApiTrip } from '@/types';
 
-const rec = vi.hoisted(() => ({ day: [] as Array<{ person: boolean; order: readonly string[]; from: string | null; to: string | null }> }));
+const rec = vi.hoisted(() => ({
+  day: [] as Array<{ person: boolean; order: readonly string[]; from: string | null; to: string | null }>,
+  motion: [] as Array<{ kind: string; named: number }>,
+}));
 vi.mock('@/modules/motion', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/motion')>();
   return {
@@ -25,12 +30,17 @@ vi.mock('@/modules/motion', async (importOriginal) => {
       rec.day.push({ person, order, from, to });
       apply();
     },
+    runMotionTransition: (kind: string, update: () => void, opts: { named?: () => readonly HTMLElement[] } = {}) => {
+      rec.motion.push({ kind, named: opts.named?.().length ?? 0 });
+      update();
+      return true;
+    },
   };
 });
 
 const src = (rel: string): string => readFileSync(join(__dirname, '..', 'src', rel), 'utf8');
 
-beforeEach(() => { rec.day.length = 0; document.body.innerHTML = ''; });
+beforeEach(() => { rec.day.length = 0; rec.motion.length = 0; document.body.innerHTML = ''; });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('day tab on the demo city pages', () => {
@@ -92,5 +102,61 @@ describe('day tab in the editor', () => {
     chip('2027-03-06').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     expect(rec.day[1]).toMatchObject({ from: '2027-03-06', to: '2027-03-05' });
     expect(chip('2027-03-05').getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+const ptr = (type: string, y = 0): Event =>
+  Object.assign(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: y, button: 0 }), { pointerId: 1, pointerType: 'touch' });
+const rect = (top: number): DOMRect => ({ top, bottom: top + 40, height: 40, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) } as DOMRect);
+const rowsAt = (rows: Element[]): void => rows.forEach((li, i) => { vi.spyOn(li, 'getBoundingClientRect').mockReturnValue(rect(i * 50)); });
+
+describe('a stop moved in the editor route', () => {
+  it('the sortable hands a released drag to onDrop, and a key press never goes through it', () => {
+    const ul = document.body.appendChild(document.createElement('ul'));
+    for (let i = 0; i < 3; i++) {
+      const li = ul.appendChild(document.createElement('li'));
+      li.dataset['key'] = `k${i}`;
+      li.appendChild(document.createElement('button')).className = 'grip';
+    }
+    rowsAt([...ul.children]);
+    const onMove = vi.fn();
+    const onDrop = vi.fn((commit: () => void) => commit());
+    makeSortable(ul, { handle: '.grip', onMove, onDrop });
+    const grip = ul.children[0]!.querySelector<HTMLElement>('.grip')!;
+    grip.dispatchEvent(ptr('pointerdown', 20));
+    grip.dispatchEvent(ptr('pointermove', 140));
+    grip.dispatchEvent(ptr('pointerup', 140));
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(0, 2);
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(onMove).toHaveBeenCalledTimes(2);
+    expect(onDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it("dropping a stop runs the move inside runMotionTransition('reorder') with every row named; the buttons stay instant", () => {
+    const dest = (id: string, name: string, i: number) => ({ id, trip_id: '1', city_name: name, country: 'Japan', start_date: null, end_date: null, lat: 35, lng: 135, zoom_level: 12, order_index: i, days: [] });
+    const api = new Proxy({}, { get: () => vi.fn(async () => ({ id: 9 })) }) as unknown as EditorApi;
+    const tripWith: ApiTrip = { id: '1', user_id: '1', name: 'Japan', description: null, start_date: null, end_date: null, cover_image_url: null, is_public: false, public_slug: null,
+      destinations: [dest('1', 'Tokyo', 0), dest('2', 'Kyoto', 1), dest('3', 'Osaka', 2)] } as unknown as ApiTrip;
+    const store = new EditorStore(tripWith, api, new SaveQueue({ retryDelaysMs: [] }), { debounceMs: 5 });
+    const ctx = { store, go: vi.fn(), access: accessOf(null), createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
+      pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false, createTrip: vi.fn(async () => {}),
+      tripPageUrl: (id: string) => `https://x/${id}`, publicPageUrl: (s: string) => `https://x/${s}`, copyText: vi.fn(async () => true),
+      highlight: vi.fn(), confirmDeleteTrip: vi.fn() } as unknown as ViewCtx;
+    const view = mountRouteView(ctx);
+    document.body.append(view.el);
+    store.subscribe(() => view.update({ kind: 'structure' }));
+    const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-key]')].filter((r) => r.querySelector('[data-role="grip"]'));
+    expect(rows()).toHaveLength(3);
+    rowsAt(rows());
+    const grip = rows()[0]!.querySelector<HTMLElement>('[data-role="grip"]')!;
+    grip.dispatchEvent(ptr('pointerdown', 20));
+    grip.dispatchEvent(ptr('pointermove', 140));
+    grip.dispatchEvent(ptr('pointerup', 140));
+    expect(rec.motion).toEqual([{ kind: 'reorder', named: 3 }]);
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Kyoto', 'Osaka', 'Tokyo']);
+    rows()[0]!.querySelector<HTMLElement>('[data-role="down"]')!.click();
+    expect(rec.motion).toHaveLength(1);
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Osaka', 'Kyoto', 'Tokyo']);
   });
 });
