@@ -15,7 +15,6 @@ export const en = {
   'profile.metaDescription': 'My Profile – TPlan',
   'profile.info.title': 'Account Information',
   'profile.info.name': 'Name',
-  'profile.info.email': 'Email',
   'profile.info.username': 'Username',
   'profile.info.password': 'Password',
   'profile.info.changePassword': 'Change password',
@@ -97,4 +96,5 @@ export const en = {
   'accountDelete.export.rate': 'Too many exports for now. Wait a while and try again.',
   'accountDelete.export.large': 'Your data is too large to export in one file. Ask the person who runs this site.',
   'accountDelete.export.failed': 'Could not export your data. Try again in a moment.',
+  'profile.info.noName': 'No name',
 } as const satisfies Record<string, CatalogValue>;

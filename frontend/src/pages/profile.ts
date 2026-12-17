@@ -30,6 +30,7 @@ import { readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
+import { showUsernameRow } from '@/modules/profileUsername';
 import { stepUpLoginOptions } from '@/modules/stepUpFlag';
 import { isPasskeySignalEnabled } from '@/modules/passkeySignalFlag';
 import {
@@ -464,13 +465,13 @@ async function loadProfile(): Promise<void> {
   // Fill header info from token (fast)
   const info = getUserInfo();
   if (info) {
-    const shown = cleanPersonName(info.name) || info.preferredUsername || '';
-    setText('profile-name', shown || t('profile.title'));
+    // R-01 / UX-06: the e-mail once (under the title), never as a stand-in for the name or the username.
+    const name = cleanPersonName(info.name);
+    setText('profile-name', name || t('profile.title'));
     setText('profile-email', info.email);
     accountEmail = info.email ?? '';
-    setText('info-name', shown || '—');
-    setText('info-email', info.email || '—');
-    setText('info-username', info.preferredUsername || '—');
+    setText('info-name', name || t('profile.info.noName'));
+    showUsernameRow(info.preferredUsername, info.email);
   }
 
   // Wire the buttons now, before any network wait: the name and e-mail above are already on screen, and a click
@@ -494,7 +495,7 @@ async function loadProfile(): Promise<void> {
     if (user.email) {
       accountEmail = user.email;
       setText('profile-email', user.email);
-      setText('info-email', user.email);
+      showUsernameRow(info?.preferredUsername, user.email);
     }
   } catch {
     // Non-critical

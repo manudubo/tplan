@@ -380,6 +380,12 @@
   color: var(--jp-text-secondary);
 }
 
+/* R-01 / UX-06: the e-mail line holds its height before the token is read, so nothing below moves when it arrives. */
+#profile-email {
+  min-height: 1.5em;
+  min-height: 1lh;
+}
+
 /* Sign out, top of the account page (the phone header does not carry it): a 44px target at every pointer type. */
 .profile-header .profile-session {
   margin-top: 12px;

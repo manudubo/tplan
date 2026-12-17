@@ -52,12 +52,12 @@
         <section class="profile-section" aria-labelledby="section-info-title">
           <h2 class="profile-section-title" id="section-info-title" data-i18n="profile.info.title">Account Information</h2>
           <dl class="profile-dl">
+            <!-- R-01 / UX-06: the e-mail is said once, under the title. The username shows only when it is not that e-mail
+                 (in this realm it always is: registration_email_as_username), so it starts hidden and never pushes the page. -->
             <dt data-i18n="profile.info.name">Name</dt>
             <dd id="info-name">—</dd>
-            <dt data-i18n="profile.info.email">Email</dt>
-            <dd id="info-email">—</dd>
-            <dt data-i18n="profile.info.username">Username</dt>
-            <dd id="info-username">—</dd>
+            <dt data-username-row hidden data-i18n="profile.info.username">Username</dt>
+            <dd data-username-row hidden id="info-username">—</dd>
             <dt data-i18n="profile.info.password">Password</dt>
             <dd><button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button></dd>
           </dl>
