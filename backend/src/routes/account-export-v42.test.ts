@@ -158,7 +158,7 @@ describe('GET /api/users/me/export, version 3: invitation settings and block lis
   });
 });
 
-describe('GET /api/users/me/export, version 6 (place bank, 0039)', () => {
+describe('GET /api/users/me/export, versions 6 and 7 (place bank, 0039, and the city of an idea, 0043)', () => {
   it('carries the ideas without a day of each of the owner\'s trips, oldest first, and `bank: []` for a trip without any', async () => {
     const owner = await signUp('ana@example.com', 'Ana Owner');
     const trip = await insertTrip(owner.id, { name: 'Ideas' });
@@ -171,8 +171,8 @@ describe('GET /api/users/me/export, version 6 (place bank, 0039)', () => {
     expect(res.body['version']).toBe(EXPORT_VERSION);
     const trips = res.body['trips'] as Array<{ name: string; bank: unknown[] }>;
     expect(trips.find((t) => t.name === 'Ideas')!.bank).toEqual([
-      { name: 'Gion', lat: 35.0037, lng: 135.7788, notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion' },
-      { name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null },
+      { name: 'Gion', lat: 35.0037, lng: 135.7788, notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion', stop: null },
+      { name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null, stop: null },
     ]);
     expect(trips.find((t) => t.name === 'Empty')!.bank).toEqual([]);
     expect(JSON.stringify(res.body)).not.toMatch(/"trip_id"|"version":1\b/);
@@ -212,5 +212,19 @@ describe('GET /api/users/me/export, version 7 (invitations, 0040)', () => {
     expect(text).not.toContain('friend-of-ana');
     expect(text).not.toContain(token);
     expect(text).not.toMatch(/token_hash|[0-9a-f]{64}/);
+  });
+});
+
+describe('GET /api/users/me/export, version 7: the city of an idea (0043)', () => {
+  it('says the index of its city in the trip\'s destinations, like a leg\'s from_stop', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const trip = await insertTrip(owner.id, { name: 'Kansai' });
+    await q(`INSERT INTO destinations (trip_id, city_name, country, order_index) VALUES ($1, 'Kyoto', 'Japan', 0)`, [trip.id]);
+    const osaka = (await q(`INSERT INTO destinations (trip_id, city_name, country, order_index) VALUES ($1, 'Osaka', 'Japan', 1) RETURNING id`, [trip.id])).rows[0] as { id: number };
+    await q(`INSERT INTO bank_places (trip_id, name, destination_id) VALUES ($1, 'Dotonbori', $2)`, [trip.id, osaka.id]);
+    const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
+    const trips = res.body['trips'] as Array<{ name: string; bank: Array<{ name: string; stop: number | null }> }>;
+    expect(trips[0]!.bank).toMatchObject([{ name: 'Dotonbori', stop: 1 }]);
+    expect(JSON.stringify(res.body)).not.toContain('destination_id');
   });
 });

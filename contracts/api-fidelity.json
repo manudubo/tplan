@@ -182,7 +182,7 @@
       }],
       "bank?": [{
         "id": "int", "version": "int", "trip_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
-        "notes": "string|null", "maps_url": "string|null", "created_at": "datetime"
+        "notes": "string|null", "maps_url": "string|null", "created_at": "datetime", "destination_id": "int|null"
       }],
       "role": "string",
       "permissions": ["string"]

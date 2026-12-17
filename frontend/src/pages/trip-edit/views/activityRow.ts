@@ -17,6 +17,7 @@ import { typedTimeField } from '@/modules/typedTime';
 import { paintMarker } from '@/modules/markerColors';
 import { effect } from '../signals';
 import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
+import { isPlaceBankEnabled } from '@/modules/placeBankFlag';
 
 export interface RowInfo {
   act: EActivity;
@@ -91,13 +92,17 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const showMap = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.showOnMap'), attrs: { [ROLE]: 'show-on-map' } }, icon('pin', 16), btnText('editor.act.showOnMap'));
   const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
   const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16), btnText('editor.act.delete'));
+  // Place bank, round 5 (VITE_FEATURE_PLACE_BANK): the place goes back to the ideas of the trip, with an undo window.
+  const toBank = isPlaceBankEnabled()
+    ? h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.bank.toBank'), attrs: { [ROLE]: 'to-bank' } }, icon('back', 16), btnText('editor.bank.toBank'))
+    : null;
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
   // WP-16: who added the place, on its own line (a tag next to the buttons was cut to "Added ..." on a phone).
   const by = h('p', { class: 'te-act-by', hidden: true, attrs: { [ROLE]: 'by' } });
   // In a narrow list (under 480px of its own width, see trip-edit-activity.css) the move-to-day select, up, down and
   // delete open as a menu from "More"; wider, they stay inline. Up and down are the button alternative to dragging
   // (WCAG 2.5.7): they exist in both layouts.
-  const extra = h('div', { class: 'te-act-extra', id: uid('extra'), attrs: { role: 'group', 'aria-label': tr('editor.act.moreActions') } }, showMap, moveDay, up, down, del);
+  const extra = h('div', { class: 'te-act-extra', id: uid('extra'), attrs: { role: 'group', 'aria-label': tr('editor.act.moreActions') } }, showMap, moveDay, up, down, toBank, del);
   const more = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-more-btn', attrs: { [ROLE]: 'more', 'aria-expanded': 'false', 'aria-controls': extra.id } }, icon('more', 16), tr('editor.act.more'));
 
   const li = h('li', { class: 'te-act' },
@@ -197,6 +202,13 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     setMenu(false);
     store.removeActivity(actKey);
     if (act) announce(tr('editor.act.deleted', { name: act.name }));
+    (next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
+  });
+  toBank?.addEventListener('click', () => {
+    const next = (li.nextElementSibling ?? li.previousElementSibling) as HTMLElement | null;
+    setMenu(false);
+    const idea = store.moveActivityToBank(actKey);
+    if (idea) announce(tr('editor.bank.toBanked', { name: idea.name }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
   });
   num.addEventListener('click', () => ctx.focusOnMap(actKey));
@@ -375,6 +387,7 @@ function paintFields(li: HTMLElement, act: EActivity, label: string): void {
   get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
   get<HTMLElement>('move-day').setAttribute('aria-label', tr('editor.act.moveDayLabel', { name: act.name }));
   get<HTMLElement>('delete').setAttribute('aria-label', tr('editor.act.deleteLabel', { name: act.name }));
+  li.querySelector(`[${ROLE}="to-bank"]`)?.setAttribute('aria-label', tr('editor.bank.toBankLabel', { name: act.name }));
   get<HTMLElement>('grip').setAttribute('aria-label', isReorderModeEnabled() ? tr('editor.reorder.handleLabel', { name: act.name }) : tr('editor.act.gripLabel', { name: act.name }));
   get<HTMLElement>('toggle').setAttribute('aria-label', tr('editor.act.detailsLabel', { name: act.name }));
   get<HTMLElement>('more').setAttribute('aria-label', tr('editor.act.moreLabel', { name: act.name }));

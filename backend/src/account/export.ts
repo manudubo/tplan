@@ -61,6 +61,8 @@ import { getCoversForExport } from '../db/queries/covers';
  * to an address without an account yet, as role, dates and when the invitation e-mail went out (`emailed_at`, null when
  * none did), never the address (it belongs to someone else); and `invite_links`, the invite links the owner made, as role,
  * `max_uses`, `uses`, dates and `revoked`, never the token (only its hash is stored, and the hash is a lookup key).
+ * Version 7 also adds, on each idea of `bank`, `stop`: the index of the city it is for in the same trip's `destinations` (0043),
+ * or null for an idea of the whole trip, the same convention as a leg's `from_stop`.
  *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
@@ -91,6 +93,8 @@ export interface ExportedBankPlace {
   lng: number | null;
   notes: string | null;
   maps_url: string | null;
+  /** The index of its city in the trip's `destinations`, or null for the whole trip (version 7). */
+  stop: number | null;
 }
 export interface ExportedDay {
   date: string;
@@ -274,7 +278,10 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       is_public: t.is_public,
       created_at: iso(t.created_at) as string,
       updated_at: iso(t.updated_at) as string,
-      bank: t.bank.map((b) => ({ name: b.name, lat: num(b.lat), lng: num(b.lng), notes: b.notes, maps_url: b.maps_url })),
+      bank: t.bank.map((b) => {
+        const stop = b.destination_id === null ? -1 : t.destinations.findIndex((d) => d.id === b.destination_id);
+        return { name: b.name, lat: num(b.lat), lng: num(b.lng), notes: b.notes, maps_url: b.maps_url, stop: stop === -1 ? null : stop };
+      }),
       transits: t.transits.map((leg) => {
         const from = t.destinations.findIndex((d) => d.id === leg.from_destination_id);
         const to = t.destinations.findIndex((d) => d.id === leg.to_destination_id);

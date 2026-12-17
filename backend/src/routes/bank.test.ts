@@ -220,6 +220,196 @@ describe('giving an idea a day (POST /bank/:id/schedule)', () => {
   });
 });
 
+describe('editing an idea (PATCH /bank/:id)', () => {
+  it('an editor renames it and changes its notes at its version: the answer is the new version, also as ETag', async () => {
+    const s = await setup();
+    const idea = await insertBankPlace(s.trip.id, { name: 'Gion', notes: null });
+    const res = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'editor', body: { name: 'Gion at night', notes: 'Lanterns' }, headers: { 'If-Match': '"1"' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body['data']).toMatchObject({ id: idea.id, name: 'Gion at night', notes: 'Lanterns', version: 2 });
+    expect(res.headers.get('etag')).toBe('"2"');
+    expect(await q('SELECT name, notes, version FROM bank_places WHERE id = $1', [idea.id])).toEqual([{ name: 'Gion at night', notes: 'Lanterns', version: 2 }]);
+  });
+
+  it('a viewer cannot edit (403), a stranger gets the 404 of a missing trip, and nothing changes', async () => {
+    const s = await setup();
+    const idea = await insertBankPlace(s.trip.id, { name: 'Gion' });
+    const before = await snapshotDb();
+    const viewer = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'viewer', body: { name: 'x' }, headers: { 'If-Match': '"1"' } });
+    expect(viewer.status).toBe(403);
+    expect(viewer.body).toMatchObject({ code: 'insufficient_role' });
+    const stranger = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'stranger', body: { name: 'x' }, headers: { 'If-Match': '"1"' } });
+    expect(stranger.status).toBe(404);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('If-Match: none with an editor on the trip is 428, a stale one is 409 stale_trip; nothing changes', async () => {
+    const s = await setup();
+    const idea = await insertBankPlace(s.trip.id, { name: 'Gion' });
+    const before = await snapshotDb();
+    const none = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'editor', body: { name: 'x' } });
+    expect(none.status).toBe(428);
+    const stale = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'editor', body: { name: 'x' }, headers: { 'If-Match': '"4"' } });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'stale_trip' });
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('an empty body and an empty name are 422', async () => {
+    const s = await setup();
+    const idea = await insertBankPlace(s.trip.id);
+    for (const body of [{}, { name: '' }]) {
+      const res = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'owner', body, headers: { 'If-Match': '"1"' } });
+      expect(res.status).toBe(422);
+    }
+  });
+});
+
+describe('the city of an idea (0043)', () => {
+  it('an idea can be added for a city of the trip, moved to the whole trip (null) and to another city', async () => {
+    const s = await setup();
+    const osaka = await insertDestination(s.trip.id, { city_name: 'Osaka', order_index: 1 });
+    const res = await call('POST', `${T(s.trip.id)}/bank`, { sub: 'editor', body: { name: 'Gion', destination_id: s.dest.id } });
+    expect(res.status).toBe(201);
+    const idea = res.body['data'] as { id: number; destination_id: number | null };
+    expect(idea.destination_id).toBe(s.dest.id);
+    const whole = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'editor', body: { destination_id: null }, headers: { 'If-Match': '"1"' } });
+    expect(whole.body['data']).toMatchObject({ destination_id: null, version: 2 });
+    const moved = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'editor', body: { destination_id: osaka.id }, headers: { 'If-Match': '"2"' } });
+    expect(moved.body['data']).toMatchObject({ destination_id: osaka.id, version: 3 });
+    const trip = await call('GET', T(s.trip.id), { sub: 'viewer' });
+    expect((trip.body['data'] as { bank: Array<{ destination_id: number | null }> }).bank).toMatchObject([{ destination_id: osaka.id }]);
+  });
+
+  it('a city of another trip is 422 stop_not_in_trip on add and on edit, nothing written', async () => {
+    const s = await setup();
+    const other = await insertTrip(s.owner.id);
+    const foreign = await insertDestination(other.id);
+    const idea = await insertBankPlace(s.trip.id);
+    const before = await snapshotDb();
+    const add = await call('POST', `${T(s.trip.id)}/bank`, { sub: 'owner', body: { name: 'x', destination_id: foreign.id } });
+    const edit = await call('PATCH', `${T(s.trip.id)}/bank/${idea.id}`, { sub: 'owner', body: { destination_id: foreign.id }, headers: { 'If-Match': '"1"' } });
+    for (const res of [add, edit]) {
+      expect(res.status).toBe(422);
+      expect(JSON.stringify(res.body)).toContain('stop_not_in_trip');
+    }
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('a city that goes away leaves its ideas in the bank for the whole trip', async () => {
+    const s = await setup({ editor: false });
+    const idea = await insertBankPlace(s.trip.id, { name: 'Gion', destination_id: s.dest.id });
+    const res = await call('DELETE', `${T(s.trip.id)}/destinations/${s.dest.id}`, { sub: 'owner' });
+    expect(res.status).toBe(200);
+    expect(await q('SELECT id, destination_id FROM bank_places')).toEqual([{ id: idea.id, destination_id: null }]);
+  });
+});
+
+describe('giving a place back to the bank (POST .../activities/:id/to-bank)', () => {
+  const back = (s: Awaited<ReturnType<typeof setup>>, actId: number) => `${T(s.trip.id)}/destinations/${s.dest.id}/days/${s.day.id}/activities/${actId}/to-bank`;
+
+  it('the place leaves the day and becomes an idea of its city, with its name, place, notes and link; nothing of the day goes', async () => {
+    const s = await setup();
+    const keep = await insertActivity(s.day.id, { name: 'Kiyomizu', order_index: 0 });
+    const act = await insertActivity(s.day.id, { name: 'Gion', lat: '35.0037', lng: '135.7788', notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion', time: '19:00', order_index: 1 });
+    const res = await call('POST', back(s, act.id), { sub: 'editor', headers: { 'If-Match': '"1"' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body['data']).toMatchObject({ name: 'Gion', lat: '35.0037000', notes: 'Evening', maps_url: 'https://maps.google.com/?q=Gion', destination_id: s.dest.id, version: 1 });
+    expect(await q('SELECT id FROM activities ORDER BY id')).toEqual([{ id: keep.id }]);
+    expect(await q('SELECT name, destination_id FROM bank_places')).toEqual([{ name: 'Gion', destination_id: s.dest.id }]);
+  });
+
+  it('a viewer cannot (403) and a stranger gets a 404; nothing moves', async () => {
+    const s = await setup();
+    const act = await insertActivity(s.day.id, { name: 'Gion' });
+    const before = await snapshotDb();
+    const viewer = await call('POST', back(s, act.id), { sub: 'viewer', headers: { 'If-Match': '"1"' } });
+    expect(viewer.status).toBe(403);
+    expect(viewer.body).toMatchObject({ code: 'insufficient_role' });
+    const stranger = await call('POST', back(s, act.id), { sub: 'stranger', headers: { 'If-Match': '"1"' } });
+    expect(stranger.status).toBe(404);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('If-Match is required with an editor (428) and a stale one is 409 stale_trip; nothing moves; a lone owner may send none', async () => {
+    const s = await setup();
+    const act = await insertActivity(s.day.id, { name: 'Gion' });
+    const before = await snapshotDb();
+    expect((await call('POST', back(s, act.id), { sub: 'editor' })).status).toBe(428);
+    const stale = await call('POST', back(s, act.id), { sub: 'owner', headers: { 'If-Match': '"2"' } });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'stale_trip' });
+    expect(await snapshotDb()).toBe(before);
+
+    // A trip of the owner alone: no editor, no header needed.
+    const trip2 = await insertTrip(s.owner.id);
+    const dest2 = await insertDestination(trip2.id);
+    const day2 = await insertDay(dest2.id);
+    const act2 = await insertActivity(day2.id);
+    const free = await call('POST', `${T(trip2.id)}/destinations/${dest2.id}/days/${day2.id}/activities/${act2.id}/to-bank`, { sub: 'owner' });
+    expect(free.status).toBe(200);
+  });
+
+  it('a place of another day or city in the path is a 404, nothing moves', async () => {
+    const s = await setup();
+    const act = await insertActivity(s.day2.id);
+    const before = await snapshotDb();
+    const res = await call('POST', back(s, act.id), { sub: 'owner', headers: { 'If-Match': '"1"' } });
+    expect(res.status).toBe(404);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('a full bank refuses it (422 trip_quota_exceeded) and the place stays on its day', async () => {
+    const s = await setup();
+    await q(`INSERT INTO bank_places (trip_id, name) SELECT $1, 'I' || g FROM generate_series(1, $2::int) g`, [s.trip.id, TRIP_QUOTAS.bank_places]);
+    const act = await insertActivity(s.day.id);
+    const res = await call('POST', back(s, act.id), { sub: 'owner', headers: { 'If-Match': '"1"' } });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ code: 'trip_quota_exceeded', resource: 'bank_places' });
+    expect(await q('SELECT count(*)::int AS n FROM activities WHERE id = $1', [act.id])).toEqual([{ n: 1 }]);
+  });
+
+  it('is atomic: when the idea cannot be written, the place is not deleted either', async () => {
+    const s = await setup();
+    const act = await insertActivity(s.day.id, { name: 'REFUSED-IN-BANK' });
+    await q(`ALTER TABLE bank_places ADD CONSTRAINT bank_test_refuse CHECK (name <> 'REFUSED-IN-BANK')`);
+    try {
+      const before = await snapshotDb();
+      const res = await call('POST', back(s, act.id), { sub: 'owner', headers: { 'If-Match': '"1"' } });
+      expect(res.status).toBeGreaterThanOrEqual(400); // a database refusal (23514 is answered 400)
+      expect(await snapshotDb()).toBe(before);
+    } finally {
+      await q('ALTER TABLE bank_places DROP CONSTRAINT bank_test_refuse');
+    }
+  });
+
+  it('the outbox resends with the same Idempotency-Key after a lost answer: the first answer comes back, one idea exists', async () => {
+    const s = await setup();
+    const act = await insertActivity(s.day.id, { name: 'Gion' });
+    const opts = { sub: 'editor', headers: { 'If-Match': '"1"', 'Idempotency-Key': 'to-bank-0001' } };
+    const first = await call('POST', back(s, act.id), opts);
+    const again = await call('POST', back(s, act.id), opts);
+    expect(first.status).toBe(200);
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual(first.body);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(await q('SELECT count(*)::int AS n FROM bank_places')).toEqual([{ n: 1 }]);
+    // Without the key the place is simply gone.
+    expect((await call('POST', back(s, act.id), { sub: 'editor', headers: { 'If-Match': '"1"' } })).status).toBe(404);
+  });
+
+  it('schedule and back again round-trips the idea', async () => {
+    const s = await setup();
+    const idea = await insertBankPlace(s.trip.id, { name: 'Gion', notes: 'Evening' });
+    const placed = await call('POST', `${T(s.trip.id)}/bank/${idea.id}/schedule`, { sub: 'owner', body: { day_id: s.day.id }, headers: { 'If-Match': '"1"' } });
+    const actId = (placed.body['data'] as { id: number }).id;
+    const res = await call('POST', back(s, actId), { sub: 'owner', headers: { 'If-Match': '"1"' } });
+    expect(res.status).toBe(200);
+    expect(await q('SELECT name, notes FROM bank_places')).toEqual([{ name: 'Gion', notes: 'Evening' }]);
+    expect(await q('SELECT count(*)::int AS n FROM activities')).toEqual([{ n: 0 }]);
+  });
+});
+
 describe('removing ideas', () => {
   it('an editor removes an idea at its version; another version is 409 and nothing is removed', async () => {
     const s = await setup();

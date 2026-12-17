@@ -490,6 +490,9 @@ export const bankPlaces = pgTable(
     notes: text('notes'),
     maps_url: text('maps_url'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // 0043: the city the idea is for, or null for an idea of the whole trip (shown in every city). A city that goes away
+    // leaves its ideas in the bank for the whole trip (SET NULL), never deletes them.
+    destination_id: integer('destination_id'),
   },
   (table) => ({
     latLngRange: latLngRange('bank_places_lat_lng_range', table.lat, table.lng),
@@ -497,6 +500,8 @@ export const bankPlaces = pgTable(
     mapsUrlLength: textLength('bank_places_maps_url_length_check', table.maps_url, 2048),
     tripIdFk: foreignKey({ name: 'bank_places_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
     tripIdx: index('bank_places_trip_id_idx').on(table.trip_id),
+    destinationIdFk: foreignKey({ name: 'bank_places_destination_id_fkey', columns: [table.destination_id], foreignColumns: [destinations.id] }).onDelete('set null'),
+    destinationIdx: index('bank_places_destination_id_idx').on(table.destination_id),
   }),
 );
 

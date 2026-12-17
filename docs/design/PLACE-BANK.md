@@ -48,6 +48,24 @@ la imagen anterior).
 - En el editor el banco es parte del viaje (`trip.bank`) y usa la misma cola y outbox: intenciones `bank.create`,
   `bank.delete` y `bank.schedule`, refs `b#<id>` o `n:<clave>`.
 
+**Ronda 5** (migración `0043_bank_city`, aditiva como 0039):
+
+- `bank_places.destination_id` (nullable, FK a `destinations` con `ON DELETE SET NULL`, índice). Null = idea de todo el
+  viaje; si se borra la ciudad, sus ideas pasan a ser de todo el viaje en vez de perderse. `POST /bank` y el `PATCH`
+  aceptan `destination_id`; una ciudad de otro viaje es 422 `validation_error` (issue `stop_not_in_trip`), verificado
+  bajo el lock del viaje.
+- `PATCH /trips/:id/bank/:bankId` (nombre, notas, coordenadas, link, ciudad), `If-Match` requerido, devuelve la idea y
+  su `ETag`. Visor 403, extraño 404, versión vieja 409.
+- `POST /trips/:id/destinations/:destId/days/:dayId/activities/:actId/to-bank`: el espejo de `schedule`. En una
+  transacción, bajo el lock, borra el lugar en su versión (`If-Match` requerido) y crea la idea (cuota de 200, de la
+  ciudad del lugar); `Idempotency-Key` para que la outbox la reenvíe y reciba la primera respuesta. Lo que solo tiene un
+  lugar de un día (hora, orden, opcional, genérico, autor) no pasa al banco. Responde 200 con la idea.
+- "Descargar mis datos" sube a la versión 7: cada idea lleva `stop` (índice de su ciudad en `destinations`, o null),
+  como `from_stop` de un tramo.
+- Intenciones nuevas en la outbox: `bank.patch` (con `destRef` si cambia la ciudad) y `act.toBank` (`ref` del lugar,
+  `ideaRef` = `n:<clave>` de la idea que nace); `bank.create` guarda `destRef`. El id de la ciudad se resuelve al enviar,
+  así una ciudad recién creada sin conexión también sirve.
+
 ## 4. Interacción
 
 En la vista de una ciudad, delante de los días, un botón **"Ideas (n)"** (`aria-pressed`) muestra el banco en el panel
@@ -65,9 +83,30 @@ del día. Si el viaje todavía no tiene lugares en ningún día, la ciudad abre 
 - **Quitar:** "Quitar" en cada idea; si la idea no llegó al servidor, su alta se saca de la cola y no se envía nada.
 - **Visor:** ve el banco y no ve los botones: `ui/readOnly.ts` oculta las acciones como en el resto del editor; solo
   "Ideas (n)" queda usable (`data-allow-readonly`).
-- **Varias ciudades:** las ideas son del viaje, no de una ciudad (la tabla no tiene destino). Cada ciudad muestra todas
-  y "Repartir" las reparte entre los días de la ciudad que está abierta.
-- **Arrastrar** una idea a la pestaña de un día queda fuera de esta entrega (opcional en el pedido).
+- **Varias ciudades (ronda 5):** una idea es de una ciudad o de todo el viaje. Cada ciudad muestra las suyas y las de
+  todo el viaje (el contador de "Ideas (n)" también), y "Repartir" reparte esas. Con dos o más ciudades, una idea nueva
+  queda en la ciudad abierta, la lista dice "Para Kioto" debajo del nombre y el formulario de edición tiene "Ciudad"
+  ("Todo el viaje (se ve en cada ciudad)" o una ciudad). Con una sola ciudad no aparece nada de esto y el alta manda el
+  mismo cuerpo que antes. Si una idea pasa a otra ciudad sale de la lista y el foco va a la siguiente.
+- **Arrastrar (ronda 5, puntero y táctil):** cada idea tiene un asa ("Arrastrar X a un día") que se arrastra hasta la
+  pestaña de un día o hasta un día de una lista "Pasar a un día..." abierta. Es el gesto de `ui/sortable.ts`
+  (`ui/dragToTarget.ts`): captura del puntero, `elementFromPoint`, la pestaña marcada con `is-drop-target`, scroll al
+  borde de la pantalla, Escape o `pointercancel` lo devuelven. La idea queda atenuada en su lugar y un fantasma con su
+  nombre sigue al puntero (solo `transform`; aparece con `--jp-dur-press` y solo con
+  `prefers-reduced-motion: no-preference`). El asa tiene `touch-action: none`, 44 px y no es parada de tabulación: un
+  toque sin recorrido abre "Pasar a un día...", que sigue siendo el camino de teclado y lector (2.5.7). Una pista visible
+  lo dice. El visor no ve asa ni pista.
+- **Deshacer "Repartir" (ronda 5):** el reparto se ve al instante y abre una sola ventana de deshacer ("Se repartieron
+  15 lugares"). Los días se crean enseguida; los `bank.schedule` esperan a que la ventana se cierre, y cualquier otro
+  cambio la cierra antes de encolarse, para que nada corra antes de los lugares de los que depende. Deshacer devuelve
+  cada idea a su lugar y saca los días hechos solo para ellas que no se enviaron.
+- **Editar (ronda 5):** "Editar" abre en la fila un formulario con nombre (obligatorio, el error se dice en el lugar),
+  notas y, con varias ciudades, ciudad. Guardar manda un `PATCH` con `If-Match`; Escape o Cancelar cierran y devuelven el
+  foco. Lo escrito se conserva si la lista se redibuja.
+- **Volver a ideas (ronda 5):** cada lugar de un día tiene "Volver a ideas" entre sus acciones (en "Más" en una fila
+  angosta). Sale del día y aparece en el banco al instante, con deshacer ("“X” volvió a ideas"); al cerrarse la ventana
+  se manda una sola llamada `to-bank`. Sin conexión queda en la outbox y se reenvía con la misma clave; si ya había
+  llegado, no se repite.
 
 ## 5. Toques de la tarea Kioto (5 días, 3 lugares por día)
 
@@ -83,9 +122,16 @@ elecciones con 15 textos, 1 toque en "Repartir en los días". **Total: 21 toques
 y 1 texto. Sin repartir, pasar idea por idea cuesta 2 toques cada una (30): el ahorro viene de juntar primero y asignar en
 lote, no de la lista en sí. El objetivo de la auditoría era unos 20.
 
+**Ronda 5:** la cuenta del camino principal no cambia (21 toques y 16 textos); los `schedule` salen 8 s después, al
+cerrarse la ventana de deshacer. Pasar una idea suelta a un día cuesta 1 gesto de arrastre en vez de 2 toques; deshacer
+el reparto es 1 toque (antes había que devolver 15 lugares uno por uno, y no existía la vuelta al banco). Volver un lugar
+a ideas cuesta 1 toque (2 con "Más" en una fila angosta). Editar una idea: 1 toque, el texto y 1 toque en Guardar.
+
 ## 6. Pendiente
 
-Arrastrar a la pestaña del día, elegir la ciudad de cada idea, deshacer "Repartir" en un toque, editar una idea (nombre, notas) sin pasarla a un día,
-devolver un lugar de un día al banco, mostrar el banco en el mapa. Faltan las capturas de ui-review (vista de ciudad con el banco, 390, 768, 1280 y 1920,
-claro y oscuro). El E2E `tests/e2e/place-bank.spec.ts` está escrito y sin correr (necesita un build con el interruptor
-encendido y un navegador).
+Hecho en la ronda 5: arrastrar a la pestaña del día, la ciudad de cada idea, deshacer "Repartir", editar una idea y
+devolver un lugar al banco. Queda: mostrar el banco en el mapa (otra tarea), arrastrar a una posición dentro de la lista
+de un día (hoy la lista de lugares no se ve mientras el banco está abierto, así que el destino es la pestaña). Faltan las
+capturas de ui-review (vista de ciudad con el banco, con el formulario de edición abierto, con un arrastre en curso y con
+la barra de deshacer del reparto; 390, 768, 1280 y 1920, claro y oscuro). El E2E `tests/e2e/place-bank.spec.ts`, con el
+bloque "round 5", está escrito y sin correr (necesita un build con el interruptor encendido y un navegador).

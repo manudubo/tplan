@@ -18,7 +18,11 @@ export type CreateBankPlaceData = {
   lng?: string | null;
   notes?: string | null;
   maps_url?: string | null;
+  /** 0043: the city of the trip the idea is for; null = the whole trip. The route checks it is a city of this trip. */
+  destination_id?: number | null;
 };
+
+export type UpdateBankPlaceData = Partial<CreateBankPlaceData>;
 
 /** The ideas of a trip, oldest first (the order they were added in). */
 export async function getBankPlaces(db: Db, tripId: number): Promise<BankPlace[]> {
@@ -42,11 +46,27 @@ export async function createBankPlace(db: Db, tripId: number, data: CreateBankPl
         lng: data.lng ?? null,
         notes: data.notes ?? null,
         maps_url: data.maps_url ?? null,
+        destination_id: data.destination_id ?? null,
       })
       .returning(),
   );
   if (!created) throw new Error('createBankPlace: insert returned no rows');
   return created;
+}
+
+/**
+ * Change an idea (its name, notes, city or place) and bump its version. With a guard: only at that version and while the
+ * caller may still edit. Undefined when the idea is gone, at another version, or the caller may no longer edit.
+ */
+export async function updateBankPlace(db: Db, tripId: number, bankId: number, data: UpdateBankPlaceData, guard: WriteGuard = {}): Promise<BankPlace | undefined> {
+  const [updated] = await withConcurrencyRetry('updateBankPlace', () =>
+    asPgDatabase(db)
+      .update(bankPlaces)
+      .set({ ...data, version: sql`${bankPlaces.version} + 1` })
+      .where(and(eq(bankPlaces.id, bankId), eq(bankPlaces.trip_id, tripId), guardTerms(bankPlaces.version, guard)))
+      .returning(),
+  );
+  return updated;
 }
 
 /** Delete an idea. With a guard: only at that version and while the caller may still edit. */
@@ -101,4 +121,32 @@ export async function scheduleBankPlace(
     .set({ order_index: sql`CASE ${activities.id} ${cases} ELSE ${activities.order_index} END` })
     .where(and(eq(activities.day_id, p.dayId), inArray(activities.id, ids)));
   return { ...created, order_index: slot };
+}
+
+/**
+ * Give a place of a day back to the bank, the way back of scheduleBankPlace: in the transaction of withTripWriteLock (run it
+ * with the handle the lock gives, after the bank quota was checked) the place is deleted at its version and an idea with
+ * its fields is created for its city (`destination_id`), so the two commit together or not at all. What only a place of a
+ * day has (time, order, optional and general flags, its author) does not go to the bank. The day keeps the order of the
+ * others (a gap in order_index is harmless; the next reorder numbers the day again). Null when the place is gone, is at
+ * another version than `guard.expectedVersion`, or the caller may no longer edit: nothing is written then.
+ */
+export async function unscheduleActivity(
+  db: Db,
+  p: { tripId: number; actId: number; dayId: number; destinationId: number },
+  guard: WriteGuard = {},
+): Promise<BankPlace | null> {
+  const [place] = await db
+    .delete(activities)
+    .where(and(eq(activities.id, p.actId), eq(activities.day_id, p.dayId), guardTerms(activities.version, guard)))
+    .returning();
+  if (!place) return null;
+  return createBankPlace(db, p.tripId, {
+    name: place.name,
+    lat: place.lat,
+    lng: place.lng,
+    notes: place.notes,
+    maps_url: place.maps_url,
+    destination_id: p.destinationId,
+  });
 }

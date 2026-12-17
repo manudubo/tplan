@@ -213,6 +213,8 @@ export interface ApiBankPlace {
   lng: string | number | null;
   notes: string | null;
   maps_url: string | null;
+  /** 0043: the city of the trip the idea is for (a destination id), or null/absent for the whole trip. */
+  destination_id?: string | number | null;
   created_at?: string;
 }
 

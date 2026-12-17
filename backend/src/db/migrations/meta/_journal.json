@@ -302,6 +302,13 @@
       "when": 1792515607000,
       "tag": "0042_postgis_places",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1792515608000,
+      "tag": "0043_bank_city",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@
  *  - failed creates that the server refuses for good are rolled back locally
  */
 
-import { t as tr } from '@/i18n';
+import { plural, t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { newIdempotencyKey } from '@/api/idempotencyKey';
@@ -54,7 +54,7 @@ export type EditorApi = Pick<
   | 'createDay' | 'updateDay' | 'deleteDay'
   | 'upsertHotel' | 'deleteHotel'
   | 'createActivity' | 'updateActivity' | 'deleteActivity' | 'reorderActivities' | 'moveActivityToDay'
-  | 'createBankPlace' | 'deleteBankPlace' | 'scheduleBankPlace'
+  | 'createBankPlace' | 'deleteBankPlace' | 'scheduleBankPlace' | 'updateBankPlace' | 'unscheduleActivity'
 > & TransitApi;
 
 /** What changed, so views re-render only what they must. */
@@ -71,8 +71,11 @@ export type StoreEvent =
 export interface UndoInfo {
   label: string;
   /** What happened to `label`; default "Deleted". */
-  verb?: 'moved' | 'sorted';
+  verb?: UndoVerb;
 }
+
+/** What an undo window is for: moved, sorted, back to ideas (round 5) or spread over the days (round 5); none = deleted. */
+export type UndoVerb = 'moved' | 'sorted' | 'toBank' | 'spread';
 
 /** `silent`: no undo window and no Undo bar; the move is queued at once (the caller has its own Undo, WP-13). */
 export interface MoveOptions {
@@ -158,7 +161,7 @@ export class EditorStore {
    * the server's day, not the one the user already dropped the place on.
    */
   private home = new Map<string, { act: EActivity; dest: EDest; day: EDay; pending: number }>();
-  private lastDelete: { label: string; verb?: 'moved' | 'sorted'; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  private lastDelete: { label: string; verb?: UndoVerb; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
   /** The undo timer is paused while the user is on the undo bar (focus, hover or touch). */
   private undoHeld = false;
   /** FP-01: this device's outbox for the trip (null in tests and before the account is known). */
@@ -299,13 +302,20 @@ export class EditorStore {
   }
 
   private op(op: QueueOp): void {
+    this.settleSpread();
     this.queue.enqueue(op);
   }
 
   /** Queue a call that belongs to one place; for a place added in this session it is remembered so undoAdd can take it back. */
   private opOf(act: EActivity, op: QueueOp): void {
+    this.settleSpread();
     this.ownOps.get(act)?.push(op);
     this.queue.enqueue(op);
+  }
+
+  /** Any other change makes a pending "Spread over the days" final first: its calls go before the change that follows. */
+  private settleSpread(): void {
+    if (this.lastDelete?.verb === 'spread') this.commitDelete();
   }
 
   // ---- outbox on this device (FP-01) -----------------------------------------------------------
@@ -1024,6 +1034,27 @@ export class EditorStore {
     return this.trip.bank.find((b) => b._key === key);
   }
 
+  /**
+   * The ideas shown in the city `destKey` (0043): those of that city and those of the whole trip (no city), in the order
+   * they were added. A city that is not in the trip shows only the ideas of the whole trip.
+   */
+  ideasFor(destKey: string): EBankPlace[] {
+    return this.trip.bank.filter((b) => !b._dest || b._dest === destKey);
+  }
+
+  /** The server id of an idea's city when the call is sent: null for the whole trip, or for a city not saved yet. */
+  private cityId(idea: EBankPlace): number | null {
+    const dest = idea._dest ? this.dest(idea._dest) : undefined;
+    return dest && !isTempId(dest.id) ? Number(dest.id) : null;
+  }
+
+  /** The ref of an idea's city for the outbox (null = the whole trip, undefined = unknown, the change then stays in the tab). */
+  private cityRef(destKey: string | null | undefined): RowRef | null | undefined {
+    if (!destKey) return null;
+    const dest = this.dest(destKey);
+    return dest ? this.refOf(dest, 'c') ?? undefined : null;
+  }
+
   /** The idea a ref names (`b#<id>`, or `n:<key>` for one saved on this device and not confirmed yet). */
   private findIdea(ref: RowRef): EBankPlace | undefined {
     if (ref.startsWith('n:')) {
@@ -1037,19 +1068,26 @@ export class EditorStore {
    * Save a place as an idea of the trip, without a day. It shows at once (optimistic) and its create goes through the queue
    * and the outbox with an Idempotency-Key, like a place added to a day.
    */
-  addBankPlace(data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null }): EBankPlace {
+  addBankPlace(data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null; destKey?: string | null }): EBankPlace {
     const idea: EBankPlace = {
       _key: newKey('b'), id: newTempId(), name: data.name, lat: data.lat ?? null, lng: data.lng ?? null,
       notes: data.notes ?? null, maps_url: data.maps_url ?? null,
+      ...(data.destKey && this.dest(data.destKey) ? { _dest: data.destKey } : {}),
     };
     this.trip.bank.push(idea);
     this.emit('structure');
     const idem = newIdempotencyKey();
-    const body = { name: idea.name, lat: data.lat ?? null, lng: data.lng ?? null, notes: idea.notes, maps_url: idea.maps_url };
+    const plain = { name: idea.name, lat: data.lat ?? null, lng: data.lng ?? null, notes: idea.notes, maps_url: idea.maps_url };
+    // An idea of a city (0043) names it; an idea of the whole trip sends the body it always did.
+    const bodyOf = (): Parameters<EditorApi['createBankPlace']>[1] => (idea._dest ? { ...plain, destination_id: this.cityId(idea) } : plain);
+    const destRef = this.cityRef(idea._dest);
+    let body: Parameters<EditorApi['createBankPlace']>[1] | undefined;
     const createOp: QueueOp = {
       label: tr('editor.op.add', { name: idea.name }),
-      entry: this.entry({ kind: 'bank.create', ref: this.bornHere(idea, idem), idem, body }),
+      entry: this.entry(destRef === undefined ? null : { kind: 'bank.create', ref: this.bornHere(idea, idem), idem, body: bodyOf(), ...(destRef ? { destRef } : {}) }),
       run: async () => {
+        // The body is taken once (its city may have got its id since) and every retry sends it with the same key.
+        if (!body) { body = bodyOf(); await this.sameBody(createOp, body); }
         const created = await this.api.createBankPlace(this.tripId(), body, { idempotencyKey: idem });
         idea.id = String(created.id);
         keepVersion(idea, created);
@@ -1064,6 +1102,40 @@ export class EditorStore {
     this.bankOps.set(idea, createOp);
     this.op(createOp);
     return idea;
+  }
+
+  /**
+   * Edit an idea (its name, its notes) without giving it a day. Shown at once; one PATCH is queued with the fields and the
+   * idea's version as If-Match (outbox intent `bank.patch`), and the version the server answers is kept for what follows.
+   * False when the idea is not in the bank or nothing changed. A refusal is shown like any refused save (the store does not
+   * guess the server's value).
+   */
+  patchBankPlace(key: string, fields: { name?: string; notes?: string | null; dest?: string | null }): boolean {
+    const idea = this.idea(key);
+    if (!idea) return false;
+    const keys = (['name', 'notes'] as const).filter((k) => fields[k] !== undefined && fields[k] !== idea[k]);
+    // 0043: the city, by its client key (null = the whole trip); an unknown city is the whole trip.
+    const dest = fields.dest === undefined ? undefined : fields.dest && this.dest(fields.dest) ? fields.dest : null;
+    const moved = dest !== undefined && dest !== (idea._dest ?? null);
+    if (keys.length === 0 && !moved) return false;
+    Object.assign(idea, pick(fields, keys));
+    if (moved) idea._dest = dest;
+    this.emit('structure');
+    const plain = pick(idea, keys);
+    const ref = this.refOf(idea, 'b');
+    const destRef = moved ? this.cityRef(dest) : null;
+    this.op({
+      label: tr('editor.op.save', { name: idea.name }),
+      entry: this.entry(ref && destRef !== undefined ? { kind: 'bank.patch', ref, fields: plain, version: idea.version, ...(moved ? { destRef } : {}) } : null),
+      run: async () => {
+        if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
+        const body = moved ? { ...plain, destination_id: this.cityId(idea) } : plain;
+        const saved = await this.api.updateBankPlace(this.tripId(), this.liveId(idea.id), body as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
+        keepVersion(idea, saved);
+        this.track(this.refOf(idea, 'b'), idea.version);
+      },
+    });
+    return true;
   }
 
   /**
@@ -1105,15 +1177,62 @@ export class EditorStore {
     if (!day) return null;
     const at = this.trip.bank.indexOf(idea);
     this.trip.bank.splice(at, 1);
-    const act = this.placeFromIdea(idea, day);
+    const { act, op } = this.scheduleOp(idea, day, at);
     day.activities.push(act);
     this.emit('structure');
+    this.op(op);
+    return act;
+  }
+
+  /**
+   * "Spread over the days" (round 5): every idea of `plan` goes to its day at once, with one undo window for all of them.
+   * The days are created now (an empty day is harmless); the calls that move the ideas wait for the window to close, and any
+   * other change closes it first, so nothing queued can run before the places it relies on. Undo puts every idea back where
+   * it was and takes out the days made only for them that have not been sent. Returns how many ideas moved.
+   */
+  spreadBankPlaces(destKey: string, plan: ReadonlyArray<{ key: string; date: string }>): number {
+    const dest = this.dest(destKey);
+    if (!dest) return 0;
+    const moved: Array<{ idea: EBankPlace; at: number; day: EDay; act: EActivity; op: QueueOp }> = [];
+    for (const { key, date } of plan) {
+      const idea = this.idea(key);
+      const day = idea ? this.ensureDay(destKey, date) : null;
+      if (!idea || !day) continue;
+      const at = this.trip.bank.indexOf(idea);
+      this.trip.bank.splice(at, 1);
+      const { act, op } = this.scheduleOp(idea, day, at);
+      day.activities.push(act);
+      moved.push({ idea, at, day, act, op });
+    }
+    if (moved.length === 0) return 0;
+    this.emit('structure');
+    this.deferDelete(plural('editor.count.places', moved.length), () => {
+      for (const m of [...moved].reverse()) {
+        const i = m.day.activities.indexOf(m.act);
+        if (i >= 0) m.day.activities.splice(i, 1);
+        this.ownOps.delete(m.act);
+        if (!this.trip.bank.includes(m.idea)) this.trip.bank.splice(Math.min(m.at, this.trip.bank.length), 0, m.idea);
+      }
+      for (const day of new Set(moved.map((m) => m.day))) {
+        const op = this.dayOps.get(day);
+        if (op && day.activities.length === 0 && day.label === null && isTempId(day.id) && this.queue.cancel(op)) {
+          dest.days.splice(dest.days.indexOf(day), 1);
+        }
+      }
+      this.emit('structure');
+    }, () => { for (const m of moved) this.queue.enqueue(m.op); }, 'spread');
+    return moved.length;
+  }
+
+  /** The place an idea becomes on `day` and the call that moves it there (not queued yet). `at` is where the idea was. */
+  private scheduleOp(idea: EBankPlace, day: EDay, at: number): { act: EActivity; op: QueueOp } {
+    const act = this.placeFromIdea(idea, day);
     const idem = newIdempotencyKey();
     const ideaRef = this.refOf(idea, 'b');
     const dayRef = this.refOf(day, 'd');
     this.bornHere(act, idem);
     const scheduleOp: QueueOp = {
-      label: tr('editor.op.schedule', { name: idea.name, date }),
+      label: tr('editor.op.schedule', { name: idea.name, date: day.date }),
       entry: this.entry(ideaRef && dayRef ? { kind: 'bank.schedule', ref: ideaRef, dayRef, idem, version: idea.version } : null),
       run: async () => {
         const placed = await this.api.scheduleBankPlace(this.tripId(), this.liveId(idea.id), Number(this.liveId(day.id)), {
@@ -1133,8 +1252,58 @@ export class EditorStore {
       },
     };
     this.ownOps.set(act, [scheduleOp]);
-    this.op(scheduleOp);
-    return act;
+    return { act, op: scheduleOp };
+  }
+
+  /**
+   * Put a place of a day back among the ideas (round 5): it leaves the day and shows in the bank at once, with an undo
+   * window; then one atomic call (POST .../to-bank, If-Match with the place's version, Idempotency-Key) deletes the place
+   * and creates the idea. What only a place of a day has (time, order, flags) does not go to the bank. The idea is of the
+   * place's city. Null when the place is not in a day.
+   */
+  moveActivityToBank(actKey: string): EBankPlace | null {
+    const loc = this.locate(actKey);
+    if (!loc?.act || !loc.day) return null;
+    const { dest, day, act } = loc;
+    const at = day.activities.indexOf(act);
+    day.activities.splice(at, 1);
+    const idea: EBankPlace = {
+      _key: newKey('b'), id: newTempId(), name: act.name, lat: (act.lat as EBankPlace['lat']) ?? null, lng: (act.lng as EBankPlace['lng']) ?? null,
+      notes: act.notes ?? null, maps_url: act.maps_url ?? null, _dest: dest._key,
+    };
+    this.trip.bank.push(idea);
+    this.because('remove', () => this.emit('structure'));
+    const idem = newIdempotencyKey();
+    this.deferDelete(act.name, () => {
+      const k = this.trip.bank.indexOf(idea);
+      if (k >= 0) this.trip.bank.splice(k, 1);
+      day.activities.splice(Math.min(at, day.activities.length), 0, act);
+      this.emit('structure');
+    }, () => {
+      const ref = this.refOf(act, 'a');
+      const ideaRef = this.bornHere(idea, idem);
+      const server = this.home.get(act._key) ?? { dest, day };
+      this.op({
+        label: tr('editor.op.toBank', { name: act.name }),
+        entry: this.entry(ref ? { kind: 'act.toBank', ref, ideaRef, idem, version: act.version } : null),
+        run: async () => {
+          const saved = await this.api.unscheduleActivity(this.tripId(), this.liveId(server.dest.id), this.liveId(server.day.id), this.liveId(act.id), {
+            version: act.version, idempotencyKey: idem,
+          });
+          idea.id = String(saved.id);
+          keepVersion(idea, saved);
+          this.confirmed(idea, 'b');
+          this.emit('structure');
+        },
+        onDrop: () => {
+          const k = this.trip.bank.indexOf(idea);
+          if (k >= 0) this.trip.bank.splice(k, 1);
+          if (!this.locate(act._key)) day.activities.splice(Math.min(at, day.activities.length), 0, act);
+          this.emit('structure');
+        },
+      });
+    }, 'toBank');
+    return idea;
   }
 
   /** The place an idea becomes on `day` (shown until the server answers with its own row). */
@@ -1150,7 +1319,7 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved' | 'sorted', ms: number = this.undoMs): void {
+  deferDelete(label: string, undo: () => void, commit: () => void, verb?: UndoVerb, ms: number = this.undoMs): void {
     const held = this.undoHeld;
     this.commitDelete(); // one undo window at a time: the previous delete is final now
     this.undoHeld = held; // the user's finger or focus is still on the bar
@@ -1532,12 +1701,20 @@ export class EditorStore {
         if (!idea) {
           const b = i.body as Partial<EBankPlace>;
           idea = { _key: newKey('b'), id: newTempId(), name: String(b.name ?? ''), lat: b.lat ?? null, lng: b.lng ?? null, notes: b.notes ?? null, maps_url: b.maps_url ?? null };
+          if (i.destRef) idea._dest = this.findRef(i.destRef)?.dest._key ?? null;
           this.trip.bank.push(idea);
           this.adopt(idea, i.ref);
         }
         const idea2 = idea;
+        // A city that had no server id when the idea was kept is named now that it has one (the stored body is updated
+        // first, so a resend after another reload sends the same body with the same key).
+        const needsCity = Boolean(i.destRef) && (i.body as { destination_id?: unknown }).destination_id == null;
         return {
           run: async () => {
+            if (needsCity && this.cityId(idea2) !== null) {
+              i.body = { ...i.body, destination_id: this.cityId(idea2) };
+              await this.outbox?.add(e.id, e.label, i);
+            }
             const created = await api.createBankPlace(this.tripId(), i.body as Parameters<EditorApi['createBankPlace']>[1], { idempotencyKey: i.idem });
             idea2.id = String(created.id);
             keepVersion(idea2, created);
@@ -1553,12 +1730,67 @@ export class EditorStore {
           },
         };
       }
+      case 'bank.patch': {
+        const idea = this.findIdea(i.ref);
+        if (!idea) return 'gone';
+        Object.assign(idea, i.fields);
+        const moved = i.destRef !== undefined;
+        if (moved) idea._dest = i.destRef ? this.findRef(i.destRef)?.dest._key ?? null : null;
+        base(row, i.version, (v) => { idea.version = v; });
+        return {
+          run: async () => {
+            if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
+            const body = moved ? { ...i.fields, destination_id: this.cityId(idea) } : i.fields;
+            const saved = await api.updateBankPlace(this.tripId(), this.liveId(idea.id), body as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
+            keepVersion(idea, saved);
+            this.track(this.refOf(idea, 'b'), idea.version);
+          },
+        };
+      }
       case 'bank.delete': {
         const idea = this.findIdea(i.ref);
         if (!idea) return null; // already gone: nothing to delete
         this.trip.bank.splice(this.trip.bank.indexOf(idea), 1);
         base(row, i.version, (v) => { idea.version = v; });
         return { run: async () => { await api.deleteBankPlace(this.tripId(), this.liveId(idea.id), ...versionArg(idea)); } };
+      }
+      case 'act.toBank': {
+        const loc = this.findRef(i.ref);
+        const act = loc?.act;
+        // The call had reached the server before the tab went away: the trip just read has the idea and not the place.
+        if (!act || !loc?.day) return null;
+        let idea = this.byNewRef.get(i.ideaRef) as EBankPlace | undefined;
+        if (!idea) {
+          idea = {
+            _key: newKey('b'), id: newTempId(), name: act.name, lat: (act.lat as EBankPlace['lat']) ?? null, lng: (act.lng as EBankPlace['lng']) ?? null,
+            notes: act.notes ?? null, maps_url: act.maps_url ?? null, _dest: loc.dest._key,
+          };
+          this.trip.bank.push(idea);
+          this.adopt(idea, i.ideaRef);
+        }
+        const idea2 = idea;
+        loc.day.activities.splice(loc.day.activities.indexOf(act), 1);
+        base(row, i.version, (v) => { act.version = v; });
+        const at = { dest: loc.dest, day: loc.day };
+        return {
+          run: async () => {
+            const saved = await api.unscheduleActivity(this.tripId(), this.liveId(at.dest.id), this.liveId(at.day.id), this.liveId(act.id), {
+              version: act.version, idempotencyKey: i.idem,
+            });
+            idea2.id = String(saved.id);
+            keepVersion(idea2, saved);
+            const twin = this.trip.bank.find((x) => x !== idea2 && x.id === idea2.id);
+            if (twin) this.trip.bank.splice(this.trip.bank.indexOf(twin), 1);
+            this.confirmed(idea2, 'b');
+            this.emit('structure');
+          },
+          onDrop: () => {
+            const k = this.trip.bank.indexOf(idea2);
+            if (k >= 0) this.trip.bank.splice(k, 1);
+            if (!this.locate(act._key)) at.day.activities.push(act);
+            this.emit('structure');
+          },
+        };
       }
       case 'bank.schedule': {
         const loc = this.findRef(i.dayRef);

@@ -55,8 +55,12 @@ export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_
   price_currency: string;
   price_amount: string | null;
 };
-/** An idea of the place bank (0039, docs/design/PLACE-BANK.md): a place of the trip without a day. */
-export type EBankPlace = ApiBankPlace & { _key: string };
+/**
+ * An idea of the place bank (0039, docs/design/PLACE-BANK.md): a place of the trip without a day. `_dest` (0043) is the
+ * client key of the city it is for, null or absent for the whole trip (shown in every city); the server's
+ * `destination_id` is worked out from it when a call is sent (a city added on this device has no id yet).
+ */
+export type EBankPlace = ApiBankPlace & { _key: string; _dest?: string | null };
 export type ETrip = Omit<ApiTrip, 'destinations' | 'transits' | 'bank'> & { destinations: EDest[]; transits: ETransit[]; bank: EBankPlace[] };
 
 /**
@@ -168,7 +172,10 @@ export function normalizeTrip(t: ApiTrip): ETrip {
     destinations,
     transits: normalizeTransits(t.transits, destinations),
     // Oldest idea first, as the server orders them; an older backend sends none.
-    bank: (t.bank ?? []).map((b) => ({ ...b, id: str(b.id), _key: newKey('b') })),
+    bank: (t.bank ?? []).map((b) => ({
+      ...b, id: str(b.id), _key: newKey('b'),
+      _dest: b.destination_id === null || b.destination_id === undefined ? null : destinations.find((d) => d.id === str(b.destination_id))?._key ?? null,
+    })),
   };
 }
 
