@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { AI_KEY_HEADER, agentEnabled } from '../agent/flag';
+import { dpopMode } from '../auth/dpop';
 import { resolveEnvironment, type AppEnvironment } from '../config/environment';
 import { PAGES_ORIGIN } from '../config/deploy-defaults';
 import { log } from '../observability/logger';
@@ -121,6 +122,12 @@ const ALLOW_HEADERS = ['Content-Type', 'Authorization', 'If-Match', 'Idempotency
 const plainCors = cors({ ...CORS_BASE, allowHeaders: ALLOW_HEADERS });
 /** The planner agent's run carries the person's model key in X-AI-Key (routes/agent.ts); allowed only while the agent is on. */
 const agentCors = cors({ ...CORS_BASE, allowHeaders: [...ALLOW_HEADERS, AI_KEY_HEADER] });
+/** Roadmap ficha 04: the SPA's DPoP proof header, allowed only while DPOP_MODE=log (auth/dpop.ts). */
+const dpopCors = cors({ ...CORS_BASE, allowHeaders: [...ALLOW_HEADERS, 'DPoP'] });
+const agentDpopCors = cors({ ...CORS_BASE, allowHeaders: [...ALLOW_HEADERS, AI_KEY_HEADER, 'DPoP'] });
 
-export const corsMiddleware: MiddlewareHandler = (c, next) =>
-  (agentEnabled(c.env as { AI_AGENT_ENABLED?: string } | undefined) ? agentCors : plainCors)(c, next);
+export const corsMiddleware: MiddlewareHandler = (c, next) => {
+  const agent = agentEnabled(c.env as { AI_AGENT_ENABLED?: string } | undefined);
+  const dpop = dpopMode(c.env as { DPOP_MODE?: string } | undefined) === 'log';
+  return (agent ? (dpop ? agentDpopCors : agentCors) : dpop ? dpopCors : plainCors)(c, next);
+};

@@ -185,6 +185,15 @@ services:
       # Row-level security (docs/security/rls-runbook.md): off unless "true"; then DATABASE_URL_JOBS is required.
       DB_RLS_CONTEXT: ${DB_RLS_CONTEXT:-false}
       DATABASE_URL_JOBS: ${DATABASE_URL_JOBS:-}
+      # Agent token exchange (docs/security/agent-token-exchange-runbook.md): off | shadow | on; off by default.
+      AGENT_TOKEN_EXCHANGE: ${AGENT_TOKEN_EXCHANGE:-off}
+      AGENT_TOKEN_EXCHANGE_CLIENT_ID: ${AGENT_TOKEN_EXCHANGE_CLIENT_ID:-tplan-agent-runtime}
+      AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: ${AGENT_TOKEN_EXCHANGE_CLIENT_SECRET:-}
+      AGENT_TOKEN_EXCHANGE_AUDIENCE: ${AGENT_TOKEN_EXCHANGE_AUDIENCE:-japan-trip-api}
+      AGENT_TOKEN_EXCHANGE_SCOPE: ${AGENT_TOKEN_EXCHANGE_SCOPE:-tplan:read}
+      # DPoP proofs checked and only logged (docs/security/dpop-log-only.md): off unless "log".
+      DPOP_MODE: ${DPOP_MODE:-off}
+      DPOP_PUBLIC_ORIGIN: ${DPOP_PUBLIC_ORIGIN:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       # Places near the hotel (roadmap ficha 07): off unless "true"; PostGIS when installed, haversine otherwise.

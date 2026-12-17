@@ -26,6 +26,8 @@ import {
   type StoredProposal,
 } from '../agent/records';
 import { dbTripReader } from '../agent/trip-view';
+import { assertDelegationAllows, DelegationDeniedError, delegatedTripReader, delegationMode } from '../agent/delegation';
+import { exchangeForAgent, TokenExchangeError, type DelegatedToken } from '../auth/token-exchange';
 import { detectAtomicity } from '../db/queries/import';
 import { resolveTrip, type OwnershipError } from '../db/queries/ownership';
 import { quotaProblem } from '../db/queries/trip-quotas';
@@ -122,6 +124,37 @@ agentRoute.post(
     const access = await resolveTrip(db, tripId, userId, 'read');
     if ('error' in access) return denied(c, access, 'Trip not found');
 
+    // Ficha 05: the agent's own, narrower token (RFC 8693), asked before the daily count so a failure costs no run.
+    const mode = delegationMode(c.env);
+    let grant: DelegatedToken | null = null;
+    if (mode !== 'off') {
+      const subjectToken = /^bearer (.+)$/i.exec(c.req.header('Authorization') ?? '')?.[1] ?? '';
+      try {
+        // Reused only while it outlives this run's deadline, so it cannot expire half-way.
+        grant = await exchangeForAgent(c.env, subjectToken, c.get('user').sub, { minRemainingMs: runTimeoutMs + 10_000 });
+      } catch (err) {
+        if (!(err instanceof TokenExchangeError)) throw err;
+        log.warn('agent.delegation', { mode, outcome: 'failed', kind: err.kind });
+      }
+      // The grant must cover the agent's first read (GET /api/trips/:id); the reader below checks every read again.
+      if (grant) {
+        try {
+          assertDelegationAllows(grant, c.get('user').sub, 'GET', `/api/trips/${tripId}`, Date.now());
+        } catch (err) {
+          if (!(err instanceof DelegationDeniedError)) throw err;
+          log.warn('agent.delegation', { mode, outcome: 'denied', reason: err.reason });
+          grant = null;
+        }
+      }
+      if (mode === 'on' && !grant) {
+        return problem(c, 503, 'agent_delegation_unavailable', {
+          error: 'The planner cannot get its own limited access right now; try again later',
+          retryAfter: 60,
+        });
+      }
+      if (grant) log.info('agent.delegation', { mode, outcome: 'granted' });
+    }
+
     // The count and the audit row are one reserved step (records.ts reserveRun), so parallel requests cannot all pass
     // the count before any of them is recorded.
     const runId = await reserveRun(db, { userId, tripId, provider: body.provider, model, requestChars: body.request.length });
@@ -134,7 +167,9 @@ agentRoute.post(
     const provider = createProvider(body.provider, { apiKey, model, signal: deadline.signal });
     let result;
     try {
-      result = await runPlannerAgent({ env: c.env, provider, reader: dbTripReader(db, userId), tripId, request: body.request });
+      const ownReader = dbTripReader(db, userId);
+      const reader = mode === 'on' && grant ? delegatedTripReader(ownReader, grant, c.get('user').sub) : ownReader;
+      result = await runPlannerAgent({ env: c.env, provider, reader, tripId, request: body.request });
     } finally {
       clearTimeout(timer);
     }

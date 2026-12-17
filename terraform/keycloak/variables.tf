@@ -742,3 +742,9 @@ variable "api_scopes" {
   type        = bool
   default     = false
 }
+
+variable "agent_token_exchange" {
+  description = "Roadmap ficha 05: create the confidential client tplan-agent-runtime (standard token exchange v2, scope tplan:read) and put it in the SPA token's aud. Needs api_scopes = true. Backend switch: AGENT_TOKEN_EXCHANGE."
+  type        = bool
+  default     = false
+}

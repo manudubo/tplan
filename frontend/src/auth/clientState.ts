@@ -62,9 +62,15 @@ export const DOCS_COUNT_KEY_PREFIX = 'travelmap.docs.count.';
  */
 export const EDITOR_OUTBOX_DB_NAME = 'tplan-editor-outbox';
 
+/**
+ * IndexedDB database of the DPoP key pair (roadmap ficha 04, auth/dpop.ts DPOP_DB_NAME; not imported, for the same chunk
+ * reason as above). Holds a non-extractable private key, never a token; dropped with the rest so a new session gets a new key.
+ */
+export const DPOP_DB_NAME = 'tplan-dpop';
+
 /** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
 export function deleteOfflineDb(): void {
-  for (const name of [OFFLINE_DB_NAME, EDITOR_OUTBOX_DB_NAME]) {
+  for (const name of [OFFLINE_DB_NAME, EDITOR_OUTBOX_DB_NAME, DPOP_DB_NAME]) {
     try {
       if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(name);
     } catch {

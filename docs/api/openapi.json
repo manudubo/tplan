@@ -553,7 +553,14 @@
             }
           },
           "503": {
-            "$ref": "#/components/responses/Unavailable"
+            "description": "Unavailable: agent_delegation_unavailable, schema_not_migrated, service_unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "504": {
             "description": "Error: ai_provider_timeout.",

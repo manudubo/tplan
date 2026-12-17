@@ -737,7 +737,7 @@ export const ROUTES: readonly RouteDoc[] = [
     headers: [{ name: 'X-AI-Key', description: "The caller's own key for the chosen provider. Used for this request only: never stored, logged or echoed.", required: true }],
     description: AGENT_OFF,
     ok: [created('The run, its answer and its proposal (null when nothing valid was proposed).')],
-    problems: { 400: ['ai_key_required', 'ai_key_in_model'], 429: ['agent_daily_limit'], 502: ['ai_provider_error'], 504: ['ai_provider_timeout'] },
+    problems: { 400: ['ai_key_required', 'ai_key_in_model'], 429: ['agent_daily_limit'], 502: ['ai_provider_error'], 503: ['agent_delegation_unavailable'], 504: ['ai_provider_timeout'] },
   },
   { method: 'get', path: '/api/agent/runs/{runId}', response: R.envelope(R.AgentRun), summary: "One of the caller's planner runs, with its proposal.", tag: AGENT, description: AGENT_OFF },
   {

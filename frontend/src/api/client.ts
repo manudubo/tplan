@@ -14,6 +14,7 @@ import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
 import { parseRetryAfter } from '@/modules/retryAfter';
 import { resolveConfigUrl } from '@/config/configUrl';
+import { isDpopEnabled } from '@/modules/dpopFlag';
 import type { TripDraft } from '@/types/aiDraft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
@@ -228,6 +229,12 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
 
   const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey, options.rawBody?.type || undefined);
   if (options.aiKey !== undefined) (headers as Record<string, string>)['X-AI-Key'] = options.aiKey;
+  // Roadmap ficha 04: a DPoP proof for the backend's log-only check, only with VITE_FEATURE_DPOP; never blocks the call.
+  const bearer = /^Bearer (.+)$/.exec((headers as Record<string, string>)['Authorization'] ?? '')?.[1];
+  if (bearer && isDpopEnabled()) {
+    const proof = await import('@/auth/dpop').then((m) => m.dpopHeaderFor(method, apiUrl(path), bearer), () => null);
+    if (proof) (headers as Record<string, string>)['DPoP'] = proof;
+  }
 
   let response: Response;
   try {

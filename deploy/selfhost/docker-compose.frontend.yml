@@ -57,6 +57,8 @@ services:
         VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-false}
         # Invite links in the share dialog of the trip editor (docs/design/INVITATIONS.md, migration 0040): opt-in, off by default.
         VITE_FEATURE_INVITE_LINK: ${FEATURE_INVITE_LINK:-false}
+        # DPoP proofs on API calls, checked and only logged by the backend (docs/security/dpop-log-only.md, DPOP_MODE=log): opt-in, off by default.
+        VITE_FEATURE_DPOP: ${FEATURE_DPOP:-false}
         # Deployed commit in /version.json (deploy.sh exports it from git; audit 2026-12-12 annex 14).
         APP_COMMIT: ${APP_COMMIT:-}
     image: ${PROXY_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local}
