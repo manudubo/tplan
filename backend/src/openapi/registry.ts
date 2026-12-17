@@ -39,6 +39,7 @@ import {
 import { CreateExpenseSchema, SetBaseCurrencySchema, SetRateSchema, UpdateExpenseSchema } from '../validation/budget';
 import { ImportTripSchema } from '../validation/import';
 import { ClientErrorSchema } from '../routes/client-errors';
+import { WebVitalsSchema } from '../routes/web-vitals';
 import { AgentRunRequestSchema } from '../agent/http-schemas';
 
 /**
@@ -639,5 +640,14 @@ export const ROUTES: readonly RouteDoc[] = [
     auth: 'none',
     body: ClientErrorSchema,
     ok: [{ status: 204, kind: 'empty', description: 'Recorded.' }],
+  },
+  {
+    method: 'post',
+    path: '/api/web-vitals',
+    summary: 'Report the Web Vitals of one sampled page load (page kind and five numbers). Off unless WEB_VITALS_BEACON_ENABLED: then 404.',
+    tag: FEEDS,
+    auth: 'none',
+    body: WebVitalsSchema,
+    ok: [{ status: 204, kind: 'empty', description: 'Logged (no table).' }],
   },
 ];

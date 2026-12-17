@@ -68,6 +68,7 @@ const SELFHOST: RawEnv = {
   API_STATUS_V2: 'false',
   PASSKEYS_FROM_BACKEND: 'false',
   AI_AGENT_ENABLED: 'false',
+  WEB_VITALS_BEACON_ENABLED: 'false',
   STEPUP_REQUIRE_ACR: 'false',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',

@@ -110,9 +110,57 @@ si la página tenía `#map` y `<link rel="expect">`. Dos builds iguales nunca se
 El laboratorio no reemplaza la medición en un teléfono real que pide la ficha (Chrome y Safari, con y sin red lenta,
 transiciones saltadas por cada 100 navegaciones): la acota. Encender el flag en el deploy sigue siendo decisión del dueño.
 
-## Datos de campo
+## Baliza de Web Vitals de campo (apagada)
 
-Ver la sección "Baliza de Web Vitals de campo" más abajo cuando exista; hasta entonces, solo laboratorio.
+El laboratorio dice cómo carga la app en un teléfono simulado; la baliza dice cómo cargó para personas reales. Está
+detrás de **dos** flags y ambos vienen apagados:
+
+| Flag | Dónde | Efecto |
+|---|---|---|
+| `VITE_WEB_VITALS_BEACON` | build del frontend (`WEB_VITALS_BEACON` en `deploy/selfhost/.env.example`) | vacío o `false`: el módulo ni se incluye. `true`/`1`/`yes`: muestrea 10 % de las visitas. `0.25`: muestrea 25 %. |
+| `WEB_VITALS_BEACON_ENABLED` | backend | sin `true`/`1`, `POST /api/web-vitals` responde 404. |
+
+Qué manda, una vez por visita muestreada (al pasar la pestaña a oculta o al salir):
+
+- `page`: un tipo de página de una lista cerrada (`landing`, `dashboard`, `trip`, `trip-edit`, `profile`, `city`,
+  `account`, `other`). Nunca la URL, ni el id del viaje, ni la ciudad elegida.
+- `nav`: el tipo de navegación (`navigate`, `reload`, `back-forward`, `prerender`, `other`).
+- `lcp`, `fcp`, `ttfb`, `inp` en milisegundos enteros y `cls`; cada uno opcional.
+
+Qué **no** manda: usuario, cookies propias de la baliza, user agent, idioma, tamaño de pantalla ni texto de la página.
+Quien escribe `travelmap.webVitals = off` en `localStorage` no manda nada.
+
+Límites en el backend: esquema cerrado (campo de más o valor fuera de rango: 422), cuerpo de hasta 1 KB (413), 30 por IP
+cada 15 minutos y 1200 por hora en total (429). No hay tabla: cada muestra válida queda como una línea de log
+estructurada `webvitals.sample` con esos campos y nada más, en nivel `info` (con `LOG_LEVEL=warn` no queda nada). No se
+agregó migración.
+
+Cómo leerlo: filtrar las líneas `webvitals.sample` del log del backend y sacar percentiles por `page`. Por ejemplo, con el
+log en JSON por línea (`{"level","ts","event",...}`, ver `backend/src/observability/logger.ts`):
+
+```bash
+docker compose logs backend --no-log-prefix --since 24h \
+  | jq -cR 'fromjson? | select(.event? == "webvitals.sample")' \
+  | jq -s 'group_by(.page) | map({page: .[0].page, n: length,
+      lcp_p75: (map(.lcp // empty) | sort | .[(length*0.75|floor)])})'
+```
+
+Activación (acción del dueño): poner `WEB_VITALS_BEACON_ENABLED=true` en el backend, `WEB_VITALS_BEACON=true` (o una
+fracción) en el build del frontend, reconstruir y desplegar. Para apagar: volver cualquiera de los dos a `false`.
+
+Decisión del dueño, no tomada: si hiciera falta guardar las muestras para comparar semanas, una tabla mínima sería
+
+```sql
+CREATE TABLE web_vitals_samples (
+  id BIGSERIAL PRIMARY KEY,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  page TEXT NOT NULL,
+  nav TEXT NOT NULL,
+  lcp INTEGER, fcp INTEGER, ttfb INTEGER, inp INTEGER, cls REAL
+);
+```
+
+con un borrado periódico de lo que tenga más de 30 días. No está creada; el log alcanza para empezar.
 
 ## Cómo activarlo
 

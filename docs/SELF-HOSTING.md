@@ -508,6 +508,11 @@ anything else keeps the default colours).
 `bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
 `FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
 
+**Field Web Vitals (opt-in; `docs/practices/web-vitals-budgets.md`).** Two switches in `deploy/selfhost/.env`, both off:
+`WEB_VITALS_BEACON_ENABLED=true` makes `/api/web-vitals` accept samples (otherwise 404), and `WEB_VITALS_BEACON=true` (10 % of
+page loads, or a share between 0 and 1) builds the frontend that sends them. No table and no migration: each sample is one
+`webvitals.sample` line in the backend log (page kind, navigation type, LCP, CLS, INP, FCP, TTFB; no address, no user).
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

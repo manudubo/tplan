@@ -171,6 +171,8 @@ services:
       PASSKEYS_FROM_BACKEND: ${PASSKEYS_FROM_BACKEND:-false}
       # Planner agent (docs/design/agente-planner.md): off unless "true"; the key is each person's own (X-AI-Key).
       AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-false}
+      # Field Web Vitals beacon (docs/practices/web-vitals-budgets.md): off unless "true"; logs only, no table.
+      WEB_VITALS_BEACON_ENABLED: ${WEB_VITALS_BEACON_ENABLED:-false}
       STEPUP_REQUIRE_ACR: ${STEPUP_REQUIRE_ACR:-false}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
