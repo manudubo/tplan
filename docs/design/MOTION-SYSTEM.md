@@ -36,6 +36,10 @@ Rangos (los fija el test): respuesta inmediata entre 150 y 250 ms, cambio de con
 4. `prefers-reduced-motion: reduce` pone todos los tokens de duración en 0,01 ms y `--jp-motion-shift` en 0. La regla
    general que ya existía (`*, *::before, *::after` con `0.01ms !important`) sigue abajo para lo que no use token. El
    movimiento nuevo va además dentro de `@media (prefers-reduced-motion: no-preference)`.
+   Única excepción: los indicadores de carga (`.loader`, `.loading-bar`). Congelados dejaban de decir que algo pasa
+   (UX-22, C-04 de la ronda 4), así que con `reduce` dejan de desplazarse y laten en opacidad (0,35 a 1) con
+   `--jp-loading-pulse` (1,5 s), un token que no es de duración de movimiento: el cambio de opacidad no es movimiento
+   para WCAG 2.3.3.
 5. Desde TypeScript, un `scrollTo`/`scrollIntoView` con `behavior: 'smooth'` pregunta antes `prefersReducedMotion()`
    (`modules/motion.ts`): la regla CSS `scroll-behavior: auto` no gana contra el `behavior` que pasa el script.
 6. Una View Transition se arranca sólo con `runViewTransition`, `withStageTransition` o `runMotionTransition`

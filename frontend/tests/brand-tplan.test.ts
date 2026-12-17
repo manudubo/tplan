@@ -87,12 +87,12 @@ describe('Keycloak clone japan-trip-v3', () => {
   });
   it('the realm points at the TPlan theme through ONE local (rollback = one line), for login and e-mail', () => {
     const tf = readFileSync(resolve(repo, 'terraform/keycloak/main.tf'), 'utf8');
-    expect(tf).toMatch(/active_login_theme\s*=\s*"japan-trip-v5"/); // PRD-02 and PRD-05 (production pass)
+    expect(tf).toMatch(/active_login_theme\s*=\s*"japan-trip-v6"/); // K-02 a K-04 (ronda 4); v5 is the rollback target
     expect(tf).toMatch(/login_theme\s*=\s*local\.active_login_theme/);
     expect(tf).toMatch(/email_theme\s*=\s*local\.active_login_theme/);
     expect(tf).toMatch(/display_name\s*=\s*"TPlan"/);
     // v1 and v2 stay in the image and selectable (the pointer is the only thing that moves).
-    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
+    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5', 'japan-trip-v6']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
   });
 });
 

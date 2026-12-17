@@ -394,6 +394,14 @@ jobs:
           PW_NO_WEBSERVER: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
           IDP_THEME: japan-trip-v5
+      - name: Run the IdP theme static specs against japan-trip-v6
+        run: npx playwright test --project=chromium e2e/idp-autofill-static e2e/idp-theme-static e2e/idp-theme-cache e2e/idp-theme-render e2e/idp-theme-mobile e2e/idp-theme-escape-static e2e/idp-mobile-ergonomics e2e/idp-passkey-first-static e2e/idp-passkey-first-unit e2e/idp-passkey-first-render e2e/idp-passkey-recovery-static e2e/idp-passkey-signal-unit e2e/idp-passkey-error-static e2e/idp-passkey-labels-static e2e/idp-i18n-static
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+          IDP_THEME: japan-trip-v6
       # In-document handoff trip page <-> editor (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): off by default, so the specs above
       # run against a build without it. This one builds with the switch on and runs only its spec (a fixme without HANDOFF_BUILD).
       - name: Build with the in-document handoff on

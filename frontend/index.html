@@ -172,6 +172,17 @@
       margin: 0 0 32px;
     }
 
+    /* L-01 / UX-04: on a short phone (iPhone SE 320x568, 375x667 with the browser bars) the photo band, the headline and
+       the tagline pushed "Sign up" below the fold. There the band is 24svh and the headline and gaps are smaller, so the
+       first action is in view without scrolling. */
+    @media (max-width: 768px) and (max-height: 700px) {
+      .landing-hero { padding-top: calc(24svh + 12px); }
+      .landing-hero::before { height: 24svh; }
+      .landing-eyebrow { margin-bottom: 8px; }
+      .landing-title { font-size: clamp(30px, 9vw, 40px); margin-bottom: 12px; }
+      .landing-tagline { margin-bottom: 20px; }
+    }
+
     .landing-actions {
       display: flex;
       gap: 12px;

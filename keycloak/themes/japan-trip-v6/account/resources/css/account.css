@@ -1,0 +1,225 @@
+/* Inter, self-hosted (PRIV-01): files in ../fonts, SIL OFL 1.1 (OFL.txt). */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-400.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/inter-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-500.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/inter-latin-500.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-600.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/inter-latin-600.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-700.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/inter-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* jp-tokens:begin account (generated from config/design-tokens.json by scripts/gen-idp-tokens.mjs: do not edit) */
+:root {
+  --jp-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --jp-bg: #f6f3ee;
+  --jp-surface: #fffdf9;
+  --jp-text: #14110f;
+  --jp-text-secondary: #4f4a44;
+  --jp-text-tertiary: #857d74;
+  --jp-border: rgba(20, 17, 15, 0.1);
+  --jp-border-strong: #d3cdc4;
+  --jp-accent: #234a8f;
+  --jp-accent-hover: #2c5aa8;
+  --jp-danger: #c70013;
+  --jp-accent-subtle: rgba(35, 74, 143, 0.08);
+  --jp-white: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --jp-bg: #121214;
+    --jp-surface: #1a1a1e;
+    --jp-text: #f3f0ea;
+    --jp-text-secondary: #b3ada4;
+    --jp-text-tertiary: #6b665f;
+    --jp-border: rgba(255, 255, 255, 0.08);
+    --jp-border-strong: rgba(255, 255, 255, 0.18);
+    --jp-accent: #8fabe8;
+    --jp-accent-hover: #a9bdf0;
+    --jp-danger: #ff6961;
+  }
+}
+/* jp-tokens:end */
+
+body,
+.pf-v5-c-page,
+.pf-v5-c-page__main,
+.pf-v5-c-page__main-section {
+  background: var(--jp-bg) !important;
+  color: var(--jp-text) !important;
+  font-family: var(--jp-font) !important;
+}
+
+.pf-v5-c-masthead,
+.pf-v5-c-page__sidebar,
+.pf-v5-c-page__sidebar-body,
+.pf-v5-c-card,
+.pf-v5-c-card__body,
+.pf-v5-c-form,
+.pf-v5-c-modal-box {
+  background: var(--jp-surface) !important;
+  border-color: var(--jp-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.pf-v5-c-title,
+.pf-v5-c-form__label,
+.pf-v5-c-form__label-text,
+.pf-v5-c-nav__link,
+.pf-v5-c-menu__item,
+.pf-v5-c-content,
+.pf-v5-c-description-list__text {
+  color: var(--jp-text) !important;
+  font-family: var(--jp-font) !important;
+}
+
+.pf-v5-c-nav__link:hover,
+.pf-v5-c-nav__link.pf-m-current,
+.pf-v5-c-nav__link.pf-m-current::after {
+  color: var(--jp-accent) !important;
+  background: var(--jp-accent-subtle) !important;
+}
+
+.pf-v5-c-button {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--jp-font) !important;
+  font-weight: 500 !important;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background: var(--jp-accent) !important;
+  border-color: var(--jp-accent) !important;
+  color: var(--jp-white) !important;
+}
+
+.pf-v5-c-button.pf-m-primary:hover {
+  background: var(--jp-accent-hover) !important;
+  border-color: var(--jp-accent-hover) !important;
+}
+
+.pf-v5-c-button.pf-m-secondary,
+.pf-v5-c-button.pf-m-tertiary,
+.pf-v5-c-button.pf-m-link {
+  background: var(--jp-surface) !important;
+  border-color: var(--jp-border-strong) !important;
+  color: var(--jp-text) !important;
+}
+
+.pf-v5-c-button.pf-m-danger {
+  background: transparent !important;
+  border-color: var(--jp-danger) !important;
+  color: var(--jp-danger) !important;
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-text-input-group,
+input,
+select,
+textarea {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--jp-font) !important;
+}
+
+/* Same finger-sized field as the login theme (.jp-input) and the app: 44px tall, 10px 12px inside, 16px type (no iOS zoom). */
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]),
+select,
+textarea {
+  min-height: 44px;
+  padding: 10px 12px !important;
+  font-size: 16px !important;
+}
+
+.pf-v5-c-form-control:focus-within,
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--jp-accent) !important;
+  outline: 2px solid var(--jp-accent) !important;
+  outline-offset: 1px !important;
+}
+
+.pf-v5-c-alert,
+.pf-v5-c-label,
+.pf-v5-c-badge {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Brand: the TPlan logo in the account console header (account v3 reads these variables). Light logo on the dark surface. */
+:root {
+  --keycloak-logo-url: url('../img/tplan-logo.svg');
+  --keycloak-logo-height: 28px;
+  --keycloak-logo-width: 73px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --keycloak-logo-url: url('../img/tplan-logo-dark.svg');
+  }
+}

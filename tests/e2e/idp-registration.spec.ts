@@ -130,6 +130,8 @@ async function fillRegistration(page: Page, email: string, extra: { first?: stri
   await expect(page.locator('#kc-register-form input[type="password"]')).toHaveCount(0);
   await expect(page.locator('#kc-register-form input[name="username"]')).toHaveCount(0);
   await page.locator('input[name="email"]').fill(email);
+  // K-01 (japan-trip-v6): the optional name is folded behind "Add your name (optional)"; older themes show it at once.
+  if ((extra.first || extra.last) && (await page.locator('#jp-add-name').count()) > 0) await page.locator('#jp-add-name').click();
   if (extra.first) await page.locator('input[name="firstName"]').fill(extra.first);
   if (extra.last) await page.locator('input[name="lastName"]').fill(extra.last);
   await submitForm(page, '#kc-register-form [type="submit"]');

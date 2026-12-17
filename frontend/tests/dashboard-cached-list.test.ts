@@ -132,3 +132,36 @@ describe('dashboard with a last known list', () => {
     expect(titles()).toEqual([]);
   });
 });
+
+// B-02 / UX-07 (round 4, docs/design/ux-ronda-4/heuristica-wcag22.md): the copy paints as soon as the session is known,
+// before the profile request, and loadTrips() takes over those cards without a skeleton in between.
+describe('dashboard: the last known list before the profile answers (UX-07)', () => {
+  it('paintLastKnownTrips shows the copy; loadTrips keeps it on screen and then refreshes it', async () => {
+    const { paintLastKnownTrips } = await import('@/pages/dashboard');
+    await tripCache().saveList('u1', [trip('1', 'Old name')]);
+    paintLastKnownTrips();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual(['Old name']);
+
+    const d = deferred<ApiTrip[]>();
+    api.getMyTrips.mockReturnValue(d.promise);
+    const p = loadTrips();
+    expect(titles()).toEqual(['Old name']); // no skeleton over the cards
+    expect(grid().querySelector('.trip-card--skeleton')).toBeNull();
+    await vi.advanceTimersByTimeAsync(SLOW_TRIPS_MS + 1000);
+    expect(grid().querySelector('#trips-slow')).toBeNull();
+    d.resolve([trip('1', 'New name')]);
+    await p;
+    expect(titles()).toEqual(['New name']);
+  });
+
+  it('the dashboard asks for the copy before it waits for the profile, and only for an account seen verified here', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const src = readFileSync(resolve(__dirname, '../src/pages/dashboard.ts'), 'utf8');
+    const body = src.slice(src.indexOf('async function loadAuthenticated'));
+    const paint = body.indexOf('paintLastKnownTrips();');
+    expect(paint).toBeGreaterThan(body.indexOf('if (info && hasVerifiedHint(info.id)) {'));
+    expect(paint).toBeLessThan(body.indexOf('user = await getMe();'));
+  });
+});

@@ -16,7 +16,7 @@ locals {
   # The ONE place the theme pointer lives (docs/practices/keycloak-theme-flow-versioning.md): the
   # login and e-mail themes both follow it. Switching theme is a one-line change here; rollback is
   # setting the previous value back and running keycloak-apply.sh.
-  active_login_theme = "japan-trip-v5"
+  active_login_theme = "japan-trip-v6"
 
   deploy_defaults = jsondecode(file("${path.module}/../../config/deploy-defaults.json"))
   production      = var.profile == "production"
@@ -382,6 +382,9 @@ resource "keycloak_realm_user_profile" "japan_trip" {
     name               = "email"
     display_name       = "$${email}"
     required_for_roles = ["user"]
+    # K-01 / UX-10 (round 4): the sign-up form renders <input type="email"> (the phone keyboard with "@"), not
+    # type="text". Only how the field is drawn; the value and its validators do not change.
+    annotations = { inputType = "html5-email" }
     permissions {
       view = ["admin", "user"]
       edit = ["admin", "user"]

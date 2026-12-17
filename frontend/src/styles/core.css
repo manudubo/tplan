@@ -341,6 +341,9 @@ html {
   text-size-adjust: 100%;
   /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
   scroll-padding-top: calc(var(--jp-space-4) + var(--jp-nav-h));
+  /* C-02 (round 4, WCAG 2.4.11): a control reached with Tab is never left under the fixed bottom bar (its height already
+     includes the safe area; 0px while it is hidden). The editor adds the keyboard on top (trip-edit.css). */
+  scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-space-4));
 }
 
 body {
@@ -357,6 +360,12 @@ body {
   /* room for the bottom bar (0px until BottomNav sets it) */
   padding-bottom: var(--jp-bottomnav-h, 0px);
   transition: background-color var(--jp-dur-context) var(--jp-ease), color var(--jp-dur-context) var(--jp-ease);
+}
+
+/* B-01 / UX-19: a link with no rule of its own takes the accent ink of the palette (both themes), never the browser's
+   #0000ee. :where() keeps it at zero specificity, so every component's own link colour still wins. */
+:where(a) {
+  color: var(--jp-accent-text);
 }
 
 [hidden] {
@@ -1948,6 +1957,23 @@ input.sr-only { font-size: var(--jp-text-md); }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* C-04 / UX-22: a frozen loading bar says nothing is happening. Here it stops travelling and pulses its opacity, which
+     is not motion (WCAG 2.3.3); --jp-loading-pulse is not a motion duration token (docs/design/MOTION-SYSTEM.md). */
+  :root { --jp-loading-pulse: 1500ms; }
+  .loader::before, .loading-bar::before {
+    width: 100%;
+    transform: none;
+    animation-name: jp-loading-pulse !important;
+    animation-duration: var(--jp-loading-pulse) !important;
+    animation-iteration-count: infinite !important;
+    animation-direction: alternate !important;
+    animation-timing-function: ease-in-out !important;
+  }
+}
+
+@keyframes jp-loading-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }
 
 @media (pointer: coarse) {

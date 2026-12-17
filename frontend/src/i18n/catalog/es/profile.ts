@@ -12,7 +12,6 @@ export const es: CatalogOf<typeof en> = {
   'profile.metaDescription': 'Mi perfil – Planificador de viajes',
   'profile.info.title': 'Información de la cuenta',
   'profile.info.name': 'Nombre',
-  'profile.info.email': 'Correo electrónico',
   'profile.info.username': 'Nombre de usuario',
   'profile.info.password': 'Contraseña',
   'profile.info.changePassword': 'Cambiar contraseña',
@@ -95,4 +94,5 @@ export const es: CatalogOf<typeof en> = {
   'accountDelete.export.large': 'Tus datos son demasiado grandes para exportarlos en un solo archivo. Consultá a quien administra este sitio.',
   'accountDelete.export.failed': 'No pudimos exportar tus datos. Probá de nuevo en un momento.',
   'profile.passkeys.stepUp': 'Para eliminar una passkey tenés que iniciar sesión con una de tus passkeys. No se eliminó la passkey. Elegí Eliminar para intentarlo de nuevo.',
+  'profile.info.noName': 'Sin nombre',
 };

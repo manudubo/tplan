@@ -394,6 +394,15 @@ function paintCachedTrips(seq: number): void {
   }).catch(() => undefined);
 }
 
+/**
+ * B-02 / UX-07 (round 4): the last known list paints as soon as the session is known, not after the profile answers
+ * (that round trip sat in front of the cards: LCP of about 3 s on a mid phone). loadTrips() then keeps those cards and
+ * replaces them when the server answers, with no skeleton in between.
+ */
+export function paintLastKnownTrips(): void {
+  paintCachedTrips(beginLoading());
+}
+
 function rememberTrips(trips: ApiTrip[]): void {
   const sub = getUserInfo()?.id;
   if (sub) void tripCache().saveList(sub, trips);
@@ -403,10 +412,12 @@ export async function loadTrips(retry = false): Promise<void> {
   const grid = tripsGrid();
   if (!grid) return;
   awaitingSession = false; // only a signed-in session loads the trips
-  paintedFromCache = false;
-  const seq = beginLoading(retry);
+  // Cards painted from this device a moment ago (paintLastKnownTrips) stay up while the request runs: no skeleton flash.
+  const keepCached = !retry && paintedFromCache && tripsShown;
+  if (!keepCached) paintedFromCache = false;
+  const seq = keepCached ? tripsSeq : beginLoading(retry);
   const born = epoch;
-  if (!retry) paintCachedTrips(seq);
+  if (!retry && !keepCached) paintCachedTrips(seq);
   try {
     const early = retry ? null : prefetchedTrips;
     prefetchedTrips = null;
@@ -1149,6 +1160,7 @@ async function loadAuthenticated(): Promise<void> {
   if (info && hasVerifiedHint(info.id)) {
     prefetchedTrips = getMyTrips();
     prefetchedTrips.catch(() => {}); // a profile answer that ends this load leaves it unread: no unhandled rejection
+    paintLastKnownTrips();
   }
   try {
     user = await getMe();

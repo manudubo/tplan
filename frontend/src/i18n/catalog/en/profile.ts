@@ -15,7 +15,6 @@ export const en = {
   'profile.metaDescription': 'My Profile – TPlan',
   'profile.info.title': 'Account Information',
   'profile.info.name': 'Name',
-  'profile.info.email': 'Email',
   'profile.info.username': 'Username',
   'profile.info.password': 'Password',
   'profile.info.changePassword': 'Change password',
@@ -98,4 +97,5 @@ export const en = {
   'accountDelete.export.large': 'Your data is too large to export in one file. Ask the person who runs this site.',
   'accountDelete.export.failed': 'Could not export your data. Try again in a moment.',
   'profile.passkeys.stepUp': 'Deleting a passkey needs a sign-in with one of your passkeys. The passkey was not deleted. Choose Delete to try again.',
+  'profile.info.noName': 'No name',
 } as const satisfies Record<string, CatalogValue>;
