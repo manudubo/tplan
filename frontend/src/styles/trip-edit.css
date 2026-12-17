@@ -221,6 +221,11 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te:is([data-step="route"], [data-step="city"], [data-step="trip"]) {
     padding-bottom: calc(32px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px));
   }
+  /* E-01 (WCAG 2.4.11): while the switch shows, a focused control stops above it too, not only above the bottom bar.
+     58px = the switch (44px and its two borders) and the 12px it floats over the bottom bar. */
+  html:not(.te-sheet-on):has(.te:is([data-step="route"], [data-step="city"], [data-step="trip"])) {
+    scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px) + 58px + 16px);
+  }
 }
 
 @media (min-width: 640px) {
