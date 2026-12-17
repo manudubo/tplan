@@ -38,115 +38,185 @@ GRANT USAGE ON SCHEMA app_rls TO PUBLIC;--> statement-breakpoint
 -- --------------------------------------------------------------------------------------------------------------------
 -- Settings (no table access, not SECURITY DEFINER)
 -- --------------------------------------------------------------------------------------------------------------------
+-- Plain SQL with schema-qualified built-ins and no SET clause, so the planner inlines them into the callers.
 CREATE OR REPLACE FUNCTION app_rls.uid() RETURNS integer
-  LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
-  SELECT CASE WHEN current_setting('app.user_id', true) ~ '^[1-9][0-9]{0,8}$'
-              THEN current_setting('app.user_id', true)::integer END
+  LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN pg_catalog.current_setting('app.user_id', true) OPERATOR(pg_catalog.~) '^[1-9][0-9]{0,8}$'
+              THEN pg_catalog.current_setting('app.user_id', true)::pg_catalog.int4 END
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_rls.auth_sub() RETURNS text
-  LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
-  SELECT CASE WHEN length(current_setting('app.auth_sub', true)) BETWEEN 1 AND 255
-              THEN current_setting('app.auth_sub', true) END
+  LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN pg_catalog.length(pg_catalog.current_setting('app.auth_sub', true)) OPERATOR(pg_catalog.>=) 1
+               AND pg_catalog.length(pg_catalog.current_setting('app.auth_sub', true)) OPERATOR(pg_catalog.<=) 255
+              THEN pg_catalog.current_setting('app.auth_sub', true) END
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_rls.share_slug() RETURNS uuid
-  LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
-  SELECT CASE WHEN current_setting('app.share_slug', true) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-              THEN current_setting('app.share_slug', true)::uuid END
+  LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN pg_catalog.current_setting('app.share_slug', true)
+                   OPERATOR(pg_catalog.~*) '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              THEN pg_catalog.current_setting('app.share_slug', true)::pg_catalog.uuid END
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_rls.feed_token() RETURNS text
-  LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
-  SELECT CASE WHEN current_setting('app.feed_token', true) ~ '^[A-Za-z0-9_-]{43}$'
-              THEN current_setting('app.feed_token', true) END
+  LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN pg_catalog.current_setting('app.feed_token', true) OPERATOR(pg_catalog.~) '^[A-Za-z0-9_-]{43}$'
+              THEN pg_catalog.current_setting('app.feed_token', true) END
 $$;--> statement-breakpoint
 
 -- --------------------------------------------------------------------------------------------------------------------
--- Trip sets of the caller (SECURITY DEFINER: they read trips and trip_collaborators past the policies)
+-- Trip sets of the caller (SECURITY DEFINER: they read trips and trip_collaborators past the policies). PL/pgSQL
+-- keeps the body's plan for the whole connection; a SQL function that cannot be inlined is planned on every call.
 -- --------------------------------------------------------------------------------------------------------------------
 -- Owner of the trip.
 CREATE OR REPLACE FUNCTION app_rls.owned_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(t.id), '{}') FROM trips t WHERE t.user_id = app_rls.uid()
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(t.id), '{}') FROM trips t WHERE t.user_id = app_rls.uid()
+  );
+END
 $$;--> statement-breakpoint
 -- Owner or accepted collaborator, any role (the app's 'read').
 CREATE OR REPLACE FUNCTION app_rls.member_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(x.id), '{}') FROM (
-    SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
-    UNION
-    SELECT c.trip_id FROM trip_collaborators c WHERE c.user_id = app_rls.uid() AND c.status = 'accepted'
-  ) x
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(x.id), '{}') FROM (
+      SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
+      UNION
+      SELECT c.trip_id FROM trip_collaborators c WHERE c.user_id = app_rls.uid() AND c.status = 'accepted'
+    ) x
+  );
+END
 $$;--> statement-breakpoint
 -- Owner or accepted editor (the app's 'edit_content').
 CREATE OR REPLACE FUNCTION app_rls.writer_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(x.id), '{}') FROM (
-    SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
-    UNION
-    SELECT c.trip_id FROM trip_collaborators c
-     WHERE c.user_id = app_rls.uid() AND c.status = 'accepted' AND c.role = 'editor'
-  ) x
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(x.id), '{}') FROM (
+      SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
+      UNION
+      SELECT c.trip_id FROM trip_collaborators c
+       WHERE c.user_id = app_rls.uid() AND c.status = 'accepted' AND c.role = 'editor'
+    ) x
+  );
+END
 $$;--> statement-breakpoint
 -- Owner, or the recipient of an ownership offer: accepting it (transfers.ts, one statement) moves the trip and rewrites
 -- its member rows and calendar feed while the snapshot still shows the old owner.
 CREATE OR REPLACE FUNCTION app_rls.manager_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(x.id), '{}') FROM (
-    SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
-    UNION
-    SELECT x.trip_id FROM trip_transfers x WHERE x.to_user_id = app_rls.uid()
-  ) x
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(x.id), '{}') FROM (
+      SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
+      UNION
+      SELECT x.trip_id FROM trip_transfers x WHERE x.to_user_id = app_rls.uid()
+    ) x
+  );
+END
 $$;--> statement-breakpoint
 -- The trip a public share slug opens (only while it is public).
 CREATE OR REPLACE FUNCTION app_rls.shared_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(t.id), '{}') FROM trips t WHERE t.is_public AND t.public_slug = app_rls.share_slug()
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(t.id), '{}') FROM trips t WHERE t.is_public AND t.public_slug = app_rls.share_slug()
+  );
+END
 $$;--> statement-breakpoint
 -- The trip a calendar feed token opens.
 CREATE OR REPLACE FUNCTION app_rls.feed_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT coalesce(array_agg(f.trip_id), '{}') FROM trip_calendar_feeds f WHERE f.token = app_rls.feed_token()
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(f.trip_id), '{}') FROM trip_calendar_feeds f WHERE f.token = app_rls.feed_token()
+  );
+END
 $$;--> statement-breakpoint
--- The plan of a trip (stops, hotels, days, places, legs): members, the public page and the calendar feed.
+-- The plan of a trip (stops, hotels, days, places, legs): members, the public page and the calendar feed. One
+-- statement each, no nested SECURITY DEFINER calls: every call pays a search_path switch.
 CREATE OR REPLACE FUNCTION app_rls.plan_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT app_rls.member_trip_ids() || app_rls.shared_trip_ids() || app_rls.feed_trip_ids()
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(x.id), '{}') FROM (
+      SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
+      UNION
+      SELECT c.trip_id FROM trip_collaborators c WHERE c.user_id = app_rls.uid() AND c.status = 'accepted'
+      UNION
+      SELECT t.id FROM trips t WHERE t.is_public AND t.public_slug = app_rls.share_slug()
+      UNION
+      SELECT f.trip_id FROM trip_calendar_feeds f WHERE f.token = app_rls.feed_token()
+    ) x
+  );
+END
 $$;--> statement-breakpoint
 -- The trip row itself: the plan, plus trips the caller is invited to or offered (their names show in the inbox).
 CREATE OR REPLACE FUNCTION app_rls.visible_trip_ids() RETURNS integer[]
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT app_rls.plan_trip_ids() || coalesce((
-    SELECT array_agg(x.id) FROM (
-      SELECT c.trip_id AS id FROM trip_collaborators c WHERE c.user_id = app_rls.uid() AND c.status = 'pending'
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT coalesce(array_agg(x.id), '{}') FROM (
+      SELECT t.id FROM trips t WHERE t.user_id = app_rls.uid()
+      UNION
+      SELECT c.trip_id FROM trip_collaborators c WHERE c.user_id = app_rls.uid() AND c.status IN ('accepted', 'pending')
+      UNION
+      SELECT t.id FROM trips t WHERE t.is_public AND t.public_slug = app_rls.share_slug()
+      UNION
+      SELECT f.trip_id FROM trip_calendar_feeds f WHERE f.token = app_rls.feed_token()
       UNION
       SELECT x.trip_id FROM trip_transfers x WHERE x.to_user_id = app_rls.uid()
-    ) x), '{}')
+    ) x
+  );
+END
 $$;--> statement-breakpoint
 
 -- --------------------------------------------------------------------------------------------------------------------
 -- Row facts read with the statement's snapshot (the row before an UPDATE changes it)
 -- --------------------------------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION app_rls.trip_owner(p_trip integer) RETURNS integer
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT t.user_id FROM trips t WHERE t.id = p_trip
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT t.user_id FROM trips t WHERE t.id = p_trip
+  );
+END
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_rls.collaborator_role(p_id integer) RETURNS text
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT c.role FROM trip_collaborators c WHERE c.id = p_id
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT c.role FROM trip_collaborators c WHERE c.id = p_id
+  );
+END
 $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_rls.collaborator_trip(p_id integer) RETURNS integer
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT c.trip_id FROM trip_collaborators c WHERE c.id = p_id
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT c.trip_id FROM trip_collaborators c WHERE c.id = p_id
+  );
+END
 $$;--> statement-breakpoint
 -- The caller's address as pending_email_invitations stores it (lower, trimmed).
 CREATE OR REPLACE FUNCTION app_rls.my_email() RETURNS text
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT lower(btrim(u.email)) FROM users u WHERE u.id = app_rls.uid() AND u.email <> ''
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT lower(btrim(u.email)) FROM users u WHERE u.id = app_rls.uid() AND u.email <> ''
+  );
+END
 $$;--> statement-breakpoint
 -- A live invitation kept for the caller's address (V4-10): lets the invitee turn it into their pending member row.
 CREATE OR REPLACE FUNCTION app_rls.email_invited(p_trip integer, p_by integer) RETURNS boolean
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT EXISTS (SELECT 1 FROM pending_email_invitations p
-                  WHERE p.trip_id = p_trip AND p.invited_by = p_by AND p.email = app_rls.my_email() AND p.expires_at > now())
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  RETURN (
+    SELECT EXISTS (SELECT 1 FROM pending_email_invitations p
+                    WHERE p.trip_id = p_trip AND p.invited_by = p_by AND p.email = app_rls.my_email() AND p.expires_at > now())
+  );
+END
 $$;--> statement-breakpoint
 
 -- --------------------------------------------------------------------------------------------------------------------

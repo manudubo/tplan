@@ -367,3 +367,33 @@ describe('with row-level security enabled (as scripts/rls.sh enable all leaves i
     expect(r).toEqual({ toOther: '42501', toSelf: 1 });
   });
 });
+
+describe('the policies stay cheap (ficha 06 metric: p95 of the trip routes)', () => {
+  it('the setting readers carry no SET clause, so the planner inlines them', async () => {
+    const { rows } = await testPool().query<{ f: string; config: string[] | null; lang: string }>(
+      `SELECT p.proname AS f, p.proconfig AS config, l.lanname AS lang FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+        WHERE p.pronamespace = 'app_rls'::regnamespace AND p.proname IN ('uid', 'auth_sub', 'share_slug', 'feed_token') ORDER BY 1`,
+    );
+    expect(rows).toEqual(['auth_sub', 'feed_token', 'share_slug', 'uid'].map((f) => ({ f, config: null, lang: 'sql' })));
+  });
+
+  it('every SECURITY DEFINER helper is PL/pgSQL (its plan is kept per connection) and pins search_path', async () => {
+    const { rows } = await testPool().query<{ f: string; lang: string; config: string[] | null }>(
+      `SELECT p.proname AS f, l.lanname AS lang, p.proconfig AS config FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+        WHERE p.pronamespace = 'app_rls'::regnamespace AND p.prosecdef ORDER BY 1`,
+    );
+    expect(rows.length).toBeGreaterThanOrEqual(13);
+    for (const r of rows) {
+      expect(r.lang, r.f).toBe('plpgsql');
+      expect(r.config, r.f).toEqual(['search_path=pg_catalog, public']);
+    }
+  });
+
+  it('the plan and visible sets call no other SECURITY DEFINER helper', async () => {
+    const { rows } = await testPool().query<{ f: string; src: string }>(
+      `SELECT proname AS f, prosrc AS src FROM pg_proc WHERE pronamespace = 'app_rls'::regnamespace AND proname IN ('plan_trip_ids', 'visible_trip_ids')`,
+    );
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.src, r.f).not.toMatch(/app_rls\.\w+_trip_ids\(/);
+  });
+});

@@ -169,9 +169,10 @@ export function openRlsScope(databaseUrl: string, initial: Partial<Record<RlsSet
     taking ??= (async () => {
       const cl = await pool.connect();
       try {
-        // A connection never carries an identity in from the pool: clear first, then set this request's values.
-        await cl.query(CLEAR_ALL);
-        await apply(cl, [...values.entries()]);
+        // A connection never carries an identity in from the pool: every setting is written, this request's value or
+        // empty, in one round trip.
+        const all = Object.keys(RLS_SETTINGS) as RlsSetting[];
+        await apply(cl, all.map((k): [RlsSetting, string] => [k, values.get(k) ?? '']));
       } catch (err) {
         cl.release(err instanceof Error ? err : true);
         throw err;
