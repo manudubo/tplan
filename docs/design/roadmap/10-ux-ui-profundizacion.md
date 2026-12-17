@@ -117,8 +117,46 @@ Cada una detrás de un flag y medida contra las tareas del paso 1:
 - **Prueba con personas:** tres o cuatro personas del círculo del dueño hacen las cinco tareas en su teléfono, en
   voz alta. Es lo único que ningún análisis reemplaza.
 
+## Ronda 4 (2026-12-17): lo que se ejecutó
+
+Siete líneas de trabajo en paralelo, integradas en la rama `claude/clever-hypatia-ntv99h` (merge 0efda694). Suites
+completas en verde después de integrar: frontend 384 archivos y 10390 tests, backend 164 y 5161, `tsc -p tests`, MCP,
+scripts de agentes y QA, deploy 1147, runner 169 y revisión de UX 17. Nada de esto está desplegado.
+
+| Línea | Qué quedó | Estado |
+|---|---|---|
+| P-01 idioma del demo | El demo sigue el idioma de la app. Las cadenas de `itinerary.ts` quedan como claves estables (Maps, seed, enlaces ya compartidos) y el texto por idioma vive en `data/demoText.ts` y `demoText.es.ts`, cargado solo en páginas en español. La búsqueda encuentra por clave y por el nombre en el otro idioma. El seed usa los mismos nombres. | hecho, con tests |
+| P-02 primer pintado | Causa: el HTML de cada página sale en inglés y el script lo reemplaza recién cuando cargan, uno tras otro, los textos en español. Arreglo: un script en línea en las 16 páginas oculta el texto traducible hasta que llega el español (máximo 8 s), pone el título correcto y precarga los textos en paralelo. | hecho, con tests |
+| P-03 widgets | La CSP no era la causa. Noticias y eventos dependían de un proxy público gratuito (allorigins). Ahora las páginas demo los piden a una ruta pública nueva del backend, `GET /api/public/city-feed`, que solo acepta las 8 ciudades del demo y tiene límite por IP. El mensaje de error dejó de culpar a la conexión del usuario. Lo más probable es que la falla en bloque del 17 haya sido la red del navegador remoto. | hecho, con tests; necesita despliegue |
+| P-04 marcadores | Con varios días y ninguno elegido, los marcadores son cuadrados chicos del color del día, sin número. Al elegir un día, ese día se ve con números y el resto atenuado. El área táctil no cambia. | hecho, con tests |
+| P-05 atribución | "colaboradores de OpenStreetMap" en español. | hecho, con tests |
+| Sistema de motion | Tokens de duración y curva en `core.css`, unas 50 transiciones migradas y un test que falla ante duraciones sueltas o propiedades de layout. Detrás de `VITE_FEATURE_MOTION_V2`: View Transitions al cambiar de día, al soltar una parada y al cerrar un sheet. Nota: [MOTION-SYSTEM.md](../MOTION-SYSTEM.md). | hecho, flag apagado |
+| Tema por portada | Color del viaje tomado de la portada subida, con contraste AA calculado en OKLCH y probado en 720 semillas. Solo en la tarjeta del viaje, la cabecera y la barra del editor. Nota: [COVER-THEME.md](../COVER-THEME.md). | hecho, flag `VITE_FEATURE_COVER_THEME` apagado |
+| Banco de lugares | Tabla `bank_places` (migración 0039, hasta 200 ideas por viaje), rutas `/api/trips/:id/bank` con If-Match e Idempotency-Key, exportación v6 y roles. En el editor: "Ideas (n)", "Pasar a un día...", "Quitar" con deshacer y "Repartir en los días". Toques de Kioto calculados del código: 24 a 21 escribiendo, 23 a 20 con sugerencias. Nota: [PLACE-BANK.md](../PLACE-BANK.md). | hecho, flag `VITE_FEATURE_PLACE_BANK` apagado; E2E escrito, sin correr |
+| Revisión de UX en CI | Workflow por PR en runners de GitHub: capturas en 4 anchos, claro y oscuro, axe y comparación con líneas base, y un comentario en el PR. Apagado hasta `UX_REVIEW_ENABLED=true`. Guía: [ux-review-ci.md](../../practices/ux-review-ci.md). | escrito, sin correr |
+| Evaluación y benchmark | [Heurística y WCAG 2.2 por vista](../ux-ronda-4/heuristica-wcag22.md): sin hallazgos de severidad 3 o 4; las fallas de 2.2 son foco tapado (2.4.11) en el selector Plan/Mapa, la fila fija de "Crear viaje" y la barra inferior, y entrada redundante (3.3.7) en "Redactarlo con IA". [Protocolo de las cinco tareas](../ux-ronda-4/tareas-nucleo.md). [Benchmark](../ux-ronda-4/benchmark-tareas.md): TPlan va adelante en reordenar, a la par en crear y sin conexión, y atrás en compartir (no avisa a quien se invita). | hecho, documentos |
+| Línea base pública | Capturas sin sesión de producción, antes de desplegar esta ronda: inicio en 1280 claro y oscuro, Kioto en 500 y 1280. Muestran P-01, P-04 y P-05 tal como estaban. Guardadas fuera del repo, en la carpeta compartida del proyecto (`tplan/ux-baseline-2026-12-17`). | parcial: faltan 768 y 1920 y las vistas con sesión |
+
+Decisiones que tomé en esta ronda:
+
+- El demo público sigue el idioma de la app. Los nombres de ciudades y hoteles quedan como están.
+- El presupuesto `largestJs` sube de 52499 a 52600 bytes: el código de trip-edit no cambió, solo los nombres de los
+  chunks que importa.
+- El banco de lugares es una tabla aparte, para que `activities.day_id` siga sin nulos y ninguna vista existente vea
+  un lugar sin día.
+- El tema por portada solo usa portadas subidas; una portada por enlace es otro origen y el canvas no la puede leer.
+
+Pendiente, sin cambios respecto de lo de arriba: capturas de ui-review con los flags encendidos (no hay navegador de
+Playwright en este entorno), las cinco tareas medidas en un teléfono real, Web Vitals en producción y la prueba con
+usuarios.
+
 ## Decisiones del dueño
 
-- Cuenta de prueba en producción para los pasos 1 y 2 (crearla es tuyo).
-- Hasta dónde llegar con el mapa vectorial (unos 445 kB) antes del paso 4.
-- Si el demo público debe seguir el idioma de la app (P-01) o quedar como un viaje real escrito en un idioma.
+- Cuenta de prueba en producción para los pasos 1 y 2 (crearla es tuyo). La medición de compartir pide dos.
+- Hasta dónde llegar con el mapa vectorial (unos 445 kB).
+- Encender `FEATURE_MOTION_V2`, `FEATURE_COVER_THEME` y `FEATURE_PLACE_BANK`, después de ver capturas y medir.
+- Si TPlan avisa a quien se invita a un viaje, por mail o con un enlace de invitación.
+- Activar la revisión de UX en CI con la variable `UX_REVIEW_ENABLED`.
+
+Acciones manuales: desplegar backend y frontend (la ruta pública de noticias y los arreglos de idioma solo se ven
+después) y correr [tareas-nucleo.md](../ux-ronda-4/tareas-nucleo.md) en un teléfono real.
