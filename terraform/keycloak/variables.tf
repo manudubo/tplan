@@ -745,6 +745,10 @@ variable "api_scopes" {
 
 variable "agent_token_exchange" {
   description = "Roadmap ficha 05: create the confidential client tplan-agent-runtime (standard token exchange v2, scope tplan:read) and put it in the SPA token's aud. Needs api_scopes = true. Backend switch: AGENT_TOKEN_EXCHANGE."
+  type        = bool
+  default     = false
+}
+
 variable "enable_mcp" {
   description = "Roadmap ficha 09: create the Keycloak side of the remote MCP server (mcp.tf): the public client tplan-mcp-client, the scope tplan-mcp:read with its audience mapper and the MCP server's own client for token exchange. Needs api_scopes = true and mcp_resource_url. Runbook: docs/security/mcp-remoto-runbook.md."
   type        = bool
@@ -766,6 +770,8 @@ variable "browser_flow_version" {
     condition     = contains(["v1", "v2"], var.browser_flow_version)
     error_message = "browser_flow_version must be \"v1\" or \"v2\"."
   }
+}
+
 variable "mcp_resource_url" {
   description = "Canonical URL of the MCP endpoint (RFC 8707 resource), for example https://api.example.com/mcp. No trailing slash, query or fragment. Must equal TPLAN_MCP_RESOURCE of tools/mcp-tplan."
   type        = string
