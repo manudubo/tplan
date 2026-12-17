@@ -92,7 +92,7 @@ describe('Keycloak clone japan-trip-v3', () => {
     expect(tf).toMatch(/email_theme\s*=\s*local\.active_login_theme/);
     expect(tf).toMatch(/display_name\s*=\s*"TPlan"/);
     // v1 and v2 stay in the image and selectable (the pointer is the only thing that moves).
-    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
+    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5', 'japan-trip-v6']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
   });
 });
 

@@ -69,10 +69,10 @@ export function findRoundedCorners(text: string): string[] {
 
 describe('square corners everywhere (--jp-radius: 0)', () => {
   it('the token itself is 0 in the app and the Keycloak theme', () => {
-    for (const f of ['frontend/src/styles/core.css', 'keycloak/themes/japan-trip/login/resources/css/login.css', 'keycloak/themes/japan-trip-v2/login/resources/css/login.css', 'keycloak/themes/japan-trip-v3/login/resources/css/login.css', 'keycloak/themes/japan-trip-v4/login/resources/css/login.css', 'keycloak/themes/japan-trip-v5/login/resources/css/login.css']) {
+    for (const f of ['frontend/src/styles/core.css', 'keycloak/themes/japan-trip/login/resources/css/login.css', 'keycloak/themes/japan-trip-v2/login/resources/css/login.css', 'keycloak/themes/japan-trip-v3/login/resources/css/login.css', 'keycloak/themes/japan-trip-v4/login/resources/css/login.css', 'keycloak/themes/japan-trip-v5/login/resources/css/login.css', 'keycloak/themes/japan-trip-v6/login/resources/css/login.css']) {
       expect(readFileSync(join(REPO, f), 'utf8'), f).toMatch(/--jp-radius:\s*0;/);
     }
-    for (const t of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5']) {
+    for (const t of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4', 'japan-trip-v5', 'japan-trip-v6']) {
       expect(readFileSync(join(REPO, `keycloak/themes/${t}/email/html/template.ftl`), 'utf8'), t).toContain('"radius":0');
     }
   });

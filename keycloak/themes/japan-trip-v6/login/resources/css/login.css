@@ -1,0 +1,600 @@
+/* ============================================================
+   TPlan - Keycloak login theme
+
+   Same look as the app (frontend/src/styles/main.css): flat surfaces, 1px borders,
+   Inter, the --jp-* tokens (copied from there, light and dark by prefers-color-scheme).
+   One centred card per screen, nothing nested inside it. Mobile first: 16px gutters,
+   controls at least 44px tall.
+
+   The theme extends `base` (theme.properties), so these are the only styles on the page:
+   every selector below matches a class set in theme.properties or in a template.
+   ============================================================ */
+
+/* Metric-matched fallback for Inter, as in the app: no layout shift when the web font lands. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Helvetica'), local('Liberation Sans');
+  size-adjust: 107.64%;
+  ascent-override: 89.79%;
+  descent-override: 22.36%;
+  line-gap-override: 0%;
+}
+
+/* Inter, self-hosted (PRIV-01): files in ../fonts, SIL OFL 1.1 (OFL.txt). */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-400.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/inter-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-500.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/inter-latin-500.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-600.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/inter-latin-600.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/inter-latin-ext-700.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/inter-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* jp-tokens:begin login (generated from config/design-tokens.json by scripts/gen-idp-tokens.mjs: do not edit) */
+:root {
+  color-scheme: light dark;
+
+  --jp-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --jp-radius: 0;
+
+  --jp-bg: #f6f3ee;
+  --jp-surface: #fffdf9;
+  --jp-surface-raised: #fffdf9;
+  --jp-border: rgba(20, 17, 15, 0.08);
+  --jp-border-strong: rgba(20, 17, 15, 0.14);
+  --jp-field-border: #857d74; /* 3.9:1 on the warm white: a field edge must be visible (WCAG 1.4.11) */
+  --jp-text: #14110f;
+  --jp-text-secondary: #4f4a44;
+  --jp-text-tertiary: #675f57;
+  --jp-accent: #234a8f;
+  --jp-accent-text: #234a8f;
+  --jp-accent-solid: #234a8f;
+  --jp-accent-solid-hover: #1b3b75;
+  --jp-accent-subtle: rgba(35, 74, 143, 0.08);
+  --jp-success: #1c8a3a;
+  --jp-success-subtle: rgba(52, 199, 89, 0.1);
+  --jp-danger: #c70013;
+  --jp-danger-subtle: rgba(255, 59, 48, 0.08);
+  --jp-warning: #b25e00;
+  --jp-warning-subtle: rgba(255, 149, 0, 0.1);
+  --jp-white: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --jp-bg: #121214;
+    --jp-surface: #1a1a1e;
+    --jp-surface-raised: #232328;
+    --jp-border: rgba(255, 255, 255, 0.08);
+    --jp-border-strong: rgba(255, 255, 255, 0.12);
+    --jp-field-border: #8e8880;
+    --jp-text: #f3f0ea;
+    --jp-text-secondary: #b3ada4;
+    --jp-text-tertiary: #a39d94;
+    --jp-accent: #8fabe8;
+    --jp-accent-text: #a9bdf0;
+    --jp-accent-solid: #2f5bb0;
+    --jp-accent-solid-hover: #2a53a3;
+    --jp-accent-subtle: rgba(143, 171, 232, 0.15);
+    --jp-success: #30d158;
+    --jp-success-subtle: rgba(48, 209, 88, 0.14);
+    --jp-danger: #ff6961;
+    --jp-danger-subtle: rgba(255, 105, 97, 0.14);
+    --jp-warning: #ffb340;
+    --jp-warning-subtle: rgba(255, 179, 64, 0.14);
+  }
+}
+/* jp-tokens:end */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+.jp-html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--jp-bg); /* also behind the overscroll area */
+}
+
+.jp-body {
+  margin: 0;
+  background: var(--jp-bg);
+  color: var(--jp-text);
+  font: 400 15px/1.5 var(--jp-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---- Page: brand, one card, footer links ---- */
+.jp-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px;
+}
+
+.jp-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--jp-text);
+}
+
+.jp-brand__logo {
+  display: block;
+  height: 40px;
+  width: auto;
+  aspect-ratio: 1657 / 638;
+  color: var(--jp-text);
+  flex-shrink: 0;
+}
+
+.jp-brand__name {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.jp-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 32px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+}
+
+@media (max-width: 480px) {
+  .jp-card { padding: 24px 20px; }
+  /* A phone: start at the top (the keyboard and the browser bars take half the screen). */
+  .jp-page { justify-content: flex-start; padding-top: 32px; }
+}
+
+.jp-card__header { margin-bottom: 24px; }
+
+h1 {
+  margin: 0;
+  font-size: clamp(20px, 4vw, 26px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--jp-text);
+}
+
+h1:focus { outline: none; }
+
+.jp-subtitle {
+  margin: 8px 0 0;
+  color: var(--jp-text-secondary);
+}
+
+/* Account the flow is already working on, with a way back to the e-mail step.
+   V4-06: the address is NOT broken mid-word any more (it read "...@gmail.co / m" at 390 px). The row
+   wraps instead: the "Not you?" link drops under the address when they do not fit side by side, and the
+   address keeps the full row. It is a little smaller on narrow screens, and only an address that is
+   still wider than the card (a very long one) breaks, at the edge (overflow-wrap: break-word, never
+   `anywhere`, which lets a flex item squeeze to one character). */
+.jp-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  margin-top: 16px;
+  padding: 4px 4px 4px 12px;
+  background: var(--jp-accent-subtle);
+  border: 1px solid var(--jp-border-strong);
+}
+
+.jp-user__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .jp-user__name { font-size: 14px; }
+}
+
+.jp-user__change { display: inline-flex; flex-shrink: 0; align-items: center; min-height: 44px; padding: 0 8px 0 0; }
+
+/* Content typography for the stock pages (info, update password, TOTP, terms, ...) */
+#kc-content p { margin: 0 0 16px; }
+#kc-content ol, #kc-content ul { margin: 0 0 16px; padding-left: 20px; }
+#kc-content li { margin-bottom: 8px; }
+#kc-content img { max-width: 100%; height: auto; }
+#kc-content hr { border: 0; border-top: 1px solid var(--jp-border-strong); margin: 20px 0; }
+.instruction { color: var(--jp-text-secondary); }
+
+a {
+  color: var(--jp-accent-text);
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible, .jp-btn:focus-visible, .jp-check__input:focus-visible,
+.checkbox input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--jp-accent);
+  outline-offset: 2px;
+}
+
+/* ---- Alerts ---- */
+.jp-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  background: var(--jp-surface-raised);
+  border: 1px solid var(--jp-border-strong);
+  border-left-width: 3px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.jp-alert__text { min-width: 0; overflow-wrap: anywhere; }
+.jp-alert .jp-icon { margin-top: 1px; }
+.jp-alert--error { background: var(--jp-danger-subtle); border-left-color: var(--jp-danger); }
+.jp-alert--error .jp-icon { color: var(--jp-danger); }
+.jp-alert--warning { background: var(--jp-warning-subtle); border-left-color: var(--jp-warning); }
+.jp-alert--warning .jp-icon { color: var(--jp-warning); }
+.jp-alert--success { background: var(--jp-success-subtle); border-left-color: var(--jp-success); }
+.jp-alert--success .jp-icon { color: var(--jp-success); }
+.jp-alert--info { background: var(--jp-accent-subtle); border-left-color: var(--jp-accent); }
+.jp-alert--info .jp-icon { color: var(--jp-accent-text); }
+
+/* ---- Error page: friendly copy, one action, original message folded away ---- */
+.jp-error, .jp-actions { display: flex; flex-direction: column; gap: 8px; }
+.jp-details { margin: 0; color: var(--jp-text-secondary); font-size: 14px; }
+.jp-details > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; color: var(--jp-text-secondary); }
+.jp-details > summary::after { content: '\25BE'; }
+.jp-details[open] > summary::after { content: '\25B4'; }
+.jp-details > summary:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+.jp-details p { margin: 0 0 8px; overflow-wrap: anywhere; }
+
+/* ---- Icons: single-colour SVG masks, tinted by the text colour ---- */
+.jp-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: var(--jp-icon) center / contain no-repeat;
+  mask: var(--jp-icon) center / contain no-repeat;
+}
+.jp-icon--alert { --jp-icon: url('../img/alert.svg'); }
+.jp-icon--warning { --jp-icon: url('../img/warning.svg'); }
+.jp-icon--check { --jp-icon: url('../img/check.svg'); }
+.jp-icon--info { --jp-icon: url('../img/info.svg'); }
+.jp-icon--eye { --jp-icon: url('../img/eye.svg'); }
+.jp-icon--eye-off { --jp-icon: url('../img/eye-off.svg'); }
+.jp-icon--key { --jp-icon: url('../img/key.svg'); }
+.jp-icon--lock { --jp-icon: url('../img/lock.svg'); }
+.jp-icon--phone { --jp-icon: url('../img/phone.svg'); }
+.jp-icon--list { --jp-icon: url('../img/list.svg'); }
+.jp-icon--chevron { --jp-icon: url('../img/chevron.svg'); }
+
+/* ---- Forms ---- */
+.jp-form { margin: 0; }
+
+.jp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.jp-label, .jp-label-row label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--jp-text);
+}
+.jp-label-row { display: flex; gap: 4px; align-items: baseline; }
+.required { color: var(--jp-danger); }
+
+.jp-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--jp-surface-raised);
+  border: 1px solid var(--jp-field-border);
+  border-radius: var(--jp-radius);
+  color: var(--jp-text);
+  font: inherit;
+  font-size: 16px; /* 16px: iOS Safari does not zoom the page on focus */
+  -webkit-appearance: none;
+  appearance: none;
+}
+.jp-input:focus-visible {
+  outline: 2px solid var(--jp-accent);
+  outline-offset: 2px; /* the ring sits clear of the 1px border: a red border never overlaps it */
+}
+.jp-input:focus-visible:not([aria-invalid="true"]) { border-color: var(--jp-accent); }
+.jp-input[aria-invalid="true"] { border-color: var(--jp-danger); }
+.jp-input:disabled, .jp-input[readonly] { color: var(--jp-text-tertiary); background: var(--jp-bg); }
+textarea.jp-input { min-height: 96px; resize: vertical; }
+
+.jp-field__error {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--jp-danger);
+}
+.jp-field__hint { font-size: 13px; color: var(--jp-text-tertiary); }
+
+/* Password + show/hide toggle share one outline */
+.jp-input-group { display: flex; }
+.jp-input-group .jp-input { flex: 1; min-width: 0; border-right: 0; }
+.jp-input-group .jp-input:focus-visible { outline: none; }
+.jp-input-group:has(.jp-input:focus-visible) { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+/* An invalid field keeps its red border on input AND toggle while focused (one edge colour all round,
+   no notch where the two meet); only a valid one turns blue. */
+.jp-input-group:has(.jp-input:focus-visible:not([aria-invalid="true"])) .jp-input,
+.jp-input-group:has(.jp-input:focus-visible:not([aria-invalid="true"])) .jp-input-group__toggle { border-color: var(--jp-accent); }
+.jp-input-group__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--jp-surface-raised);
+  border: 1px solid var(--jp-field-border);
+  border-left: 0;
+  border-radius: var(--jp-radius);
+  color: var(--jp-text-secondary);
+  cursor: pointer;
+}
+.jp-input-group:has(.jp-input[aria-invalid="true"]) .jp-input-group__toggle { border-color: var(--jp-danger); }
+.jp-input-group__toggle:hover { color: var(--jp-text); }
+.jp-input-group__toggle:focus-visible { outline-offset: -4px; }
+
+/* Checkboxes (remember me, "sign out other sessions") */
+.jp-check__label, .checkbox label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.jp-check__input, .checkbox input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--jp-accent-solid);
+  flex-shrink: 0;
+}
+.checkbox { margin-bottom: 8px; }
+
+.jp-form__aside { margin: -8px 0 16px; text-align: right; }
+.jp-form__aside a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Stock forms put "Back to sign in" before the submit button: show it after */
+.jp-field > .jp-form__options:has(a) { order: 2; margin-top: 4px; text-align: center; }
+.jp-form__options a { display: inline-flex; align-items: center; min-height: 44px; }
+#kc-form-buttons, .jp-form__buttons { margin-bottom: 0; }
+#kc-form-buttons { display: flex; flex-direction: column; gap: 12px; }
+
+/* Create account / info text under the form */
+#kc-info { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--jp-border-strong); text-align: center; }
+#kc-info p { margin: 0; color: var(--jp-text-secondary); }
+#kc-info a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+
+/* ---- Buttons ---- */
+.jp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-radius: var(--jp-radius);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.jp-btn:hover { text-decoration: none; }
+.jp-btn--block { display: flex; width: 100%; }
+.jp-btn--primary { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.jp-btn--primary:hover { background: var(--jp-accent-solid-hover); border-color: var(--jp-accent-solid-hover); }
+.jp-btn--secondary { background: var(--jp-surface); border-color: var(--jp-field-border); color: var(--jp-text); }
+.jp-btn--secondary:hover { border-color: var(--jp-text-secondary); }
+.jp-btn:disabled, .jp-btn--disabled { opacity: 0.6; cursor: default; pointer-events: none; }
+.jp-mt { margin-top: 12px; }
+
+/* "Try another way" sits under the primary action, as a quiet secondary button */
+.jp-try-another { margin: 12px 0 0; }
+
+/* ---- Authenticator chooser and registered passkeys ---- */
+.jp-choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.jp-choices__title { margin: 0 0 8px; font-size: 14px; font-weight: 500; color: var(--jp-text-secondary); }
+
+.jp-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-field-border);
+  border-radius: var(--jp-radius);
+  color: var(--jp-text);
+  font: inherit;
+  text-align: left;
+}
+button.jp-choice { cursor: pointer; }
+button.jp-choice:hover { border-color: var(--jp-accent); background: var(--jp-accent-subtle); }
+.jp-choice__icon { display: flex; flex-shrink: 0; color: var(--jp-accent-text); }
+.jp-choice__icon .jp-icon { width: 24px; height: 24px; }
+.jp-choice__body { flex: 1; min-width: 0; }
+.jp-choice__title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.jp-choice__desc { font-size: 13px; color: var(--jp-text-secondary); }
+.jp-choice__fill { display: none; }
+.jp-choice__arrow { flex-shrink: 0; color: var(--jp-text-tertiary); }
+.jp-choice__input { position: absolute; opacity: 0; pointer-events: none; }
+label.jp-choice { cursor: pointer; }
+.jp-choice__input:checked + .jp-choice { border-color: var(--jp-accent); background: var(--jp-accent-subtle); }
+.jp-choice__input:focus-visible + .jp-choice { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+
+/* Passkey enrolment: the key as the page's one illustration */
+.jp-passkey-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 0 20px;
+  background: var(--jp-accent-subtle);
+  color: var(--jp-accent-text);
+}
+.jp-passkey-hero .jp-icon { width: 32px; height: 32px; }
+/* Enrolment page only: the tile is centred (the passkey-first panel has its own layout). */
+#kc-content-wrapper > .jp-passkey-hero { margin: 0 auto 24px; }
+#register { margin: 0; }
+#kc-webauthn-settings-form { margin-top: 12px; }
+
+/* ---- Passkey-first sign-in (username page, js/passkey-first.js) ----
+   The panel replaces the e-mail form while the browser asks for the passkey, and stays above it
+   when the user cancels. The status line is a polite live region: it is announced, not focused. */
+.jp-passkey-first { display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }
+.jp-passkey-first .jp-passkey-hero { margin: 0; }
+#kc-content .jp-passkey-lead { margin: 4px 0 0; font-size: 15px; color: var(--jp-text); }
+#kc-content .jp-passkey-status { margin: 0; min-height: 1.5em; font-size: 14px; color: var(--jp-text-secondary); }
+.jp-passkey-alt { margin-top: 12px; }
+.jp-passkey-alt .jp-passkey-status { margin-top: 8px; }
+/* Nothing to say: the live region stays in the page but takes no room (no gap under the button). */
+#kc-content .jp-passkey-status:empty { min-height: 0; margin: 0; }
+.jp-passkey-first .jp-btn { margin: 0; }
+.jp-passkey-first[aria-busy="true"] .jp-passkey-hero { animation: jp-pulse 1.4s ease-in-out infinite; }
+@keyframes jp-pulse { 50% { opacity: 0.55; } }
+
+/* ---- One-time codes, recovery codes ---- */
+#kc-totp-secret-key, .jp-codes { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.jp-codes { padding: 12px 14px; background: var(--jp-bg); border: 1px solid var(--jp-border-strong); }
+#kc-totp-secret-qr-code { display: block; margin: 8px 0; border: 1px solid var(--jp-border-strong); }
+
+/* ---- Footer: passkey recovery and the way back to the app ---- */
+.jp-foot { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; max-width: 440px; text-align: center; }
+/* In-card divider row, same pattern as #kc-info ("New here? Create account") */
+.jp-passkey-recovery {
+  margin: 24px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--jp-border-strong);
+  text-align: center;
+  font-size: 14px;
+  color: var(--jp-text-secondary);
+}
+.jp-passkey-recovery a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 500; text-wrap: balance; }
+.jp-passkey-recovery--primary { font-weight: 600; }
+.jp-passkey-recovery--primary { margin-top: 12px; padding-top: 0; border-top: 0; }
+.jp-passkey-recovery--primary a { width: 100%; border: 1px solid var(--jp-accent-solid); background: var(--jp-accent-solid); color: var(--jp-white); padding: 4px 12px; text-decoration: none; }
+/* No WebAuthn in this browser: the enrolment button would only fail, the e-mail code is the one action. */
+.jp-no-webauthn #registerWebAuthn { display: none; }
+.jp-idp-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--jp-radius);
+  color: var(--jp-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.jp-idp-exit { gap: 8px; }
+.jp-idp-exit__icon { flex-shrink: 0; width: 16px; height: 16px; }
+.jp-idp-exit:hover { color: var(--jp-text); }
+
+/* ---- Identity providers (none configured today) ---- */
+.jp-social { margin-top: 24px; }
+.jp-social__title { margin: 0 0 12px; font-size: 14px; font-weight: 500; color: var(--jp-text-secondary); }
+.jp-social__list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.jp-social__list li { margin: 0; }
+
+/* Required-fields note (registration, profile) */
+.jp-required-note { margin: 0 0 16px; font-size: 13px; color: var(--jp-text-tertiary); }
+
+/* Visually hidden, still announced */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Component rules above set `display`; the hidden attribute must still win (passkey panel, form). */
+html [hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jp-btn { transition: none; }
+  .jp-passkey-first[aria-busy="true"] .jp-passkey-hero { animation: none; }
+}
