@@ -30,7 +30,7 @@ import { passkeyListFromBackend, readAccountPasskeys } from '@/modules/passkeySo
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
-import { stepUpLoginOptions } from '@/modules/stepUpFlag';
+import { deletionAcrValues, stepUpLoginOptions } from '@/modules/stepUpFlag';
 import { isPasskeySignalEnabled } from '@/modules/passkeySignalFlag';
 import {
   accountDeletedUrl,
@@ -50,6 +50,7 @@ import {
   deleteGoneMessage,
   deleteLastMessage,
   deleteNotFreshMessage,
+  deleteStepUpMessage,
   deletedMessage,
   rememberDelete,
   takeDeleteMarker,
@@ -225,10 +226,14 @@ function changePassword(): void {
 // Export and account deletion (ACC-01)
 // ---------------------------------------------------------------------------
 
-/** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
-function startDeleteReauth(): Promise<void> {
+/**
+ * Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. With
+ * VITE_STEPUP_ACR the sign-in asks for the level the server named (`acrValues`, from its 403 step_up_required) or,
+ * before it has said anything, the passkey when the profile listed one and a fresh password otherwise.
+ */
+function startDeleteReauth(acrValues?: string): Promise<void> {
   rememberDeleteReauth();
-  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions());
+  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions(undefined, acrValues ?? deletionAcrValues(listedPasskeyIds.length)));
 }
 
 // The dialogs load on first use: most visits to the profile never open them (bundle budget).
@@ -238,7 +243,7 @@ async function openAccountDeleteConfirm(opener: HTMLElement | null): Promise<voi
   (await dialogs()).openDeleteConfirmDialog({
     email: accountEmail,
     opener,
-    onReauth: startDeleteReauth,
+    onReauth: (acrValues) => startDeleteReauth(acrValues),
     onDeleted: (pending) => {
       accountDeleted();
       window.location.replace(new URL(accountDeletedUrl('account-deleted.html', pending), window.location.href).href);
@@ -345,12 +350,14 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
     signalDeletedPasskey(deleted?.credentialId);
   } catch (err) {
     const failure = classifyPasskeyDeleteFailure(err);
-    if (failure === 'reauth' && !afterReauth) {
-      // A sign-in older than 5 minutes: sign in again, then finish this delete when the page comes back.
+    if ((failure === 'reauth' && !afterReauth) || (failure === 'stepup' && !afterReauth)) {
+      // A sign-in older than 5 minutes (or, with VITE_STEPUP_ACR, without the passkey step): sign in again, then finish
+      // this delete when the page comes back. With the switch on the sign-in asks for the passkey (acr 2) either way,
+      // since the server wants both before a passkey goes; off, stepUpLoginOptions() adds nothing.
       ui.confirm.textContent = t('profile.passkeys.confirming');
       rememberDelete(credentialId);
       passkeyDeleteBusy = false; // the page is leaving; if it comes back from the bfcache the dialog can still be closed
-      reauthenticate(appPageUrl('profile.html')).catch(() => {
+      reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions()).catch(() => {
         idle();
         showLastingStatus('passkey-status', deleteFailedMessage());
         ui.close();
@@ -370,6 +377,8 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
       showLastingStatus('passkey-status', deleteBusyMessage());
     } else if (failure === 'reauth') {
       showLastingStatus('passkey-status', deleteNotFreshMessage()); // came back signed in and the server still wants a newer one
+    } else if (failure === 'stepup') {
+      showLastingStatus('passkey-status', deleteStepUpMessage()); // came back without the passkey step
     } else {
       showLastingStatus('passkey-status', deleteFailedMessage());
     }
@@ -458,7 +467,7 @@ function wireActions(): void {
   const deleteBtn = document.getElementById('btn-delete-account') as HTMLButtonElement | null;
   exportBtn?.addEventListener('click', () => { void exportData(); });
   deleteBtn?.addEventListener('click', () => {
-    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: startDeleteReauth }));
+    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: () => startDeleteReauth() }));
   });
   if (exportBtn) exportBtn.disabled = false;
   if (deleteBtn) deleteBtn.disabled = false;

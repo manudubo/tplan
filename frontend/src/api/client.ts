@@ -166,6 +166,11 @@ export class ApiError extends Error {
     public readonly collaboratorLimit: CollaboratorLimit | null = null,
     /** The problem's `reason` member when it is a bare word (the planner agent's 502: `auth`, `rate_limit`...), or null. */
     public readonly reason: string | null = null,
+    /**
+     * A 403 `step_up_required` (roadmap 03): the Level of Authentication the server wants for this account, from the
+     * problem's `acr_values` member when it is one digit ('1' password, '2' passkey), or null.
+     */
+    public readonly acrValues: string | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -245,7 +250,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown; acr_values?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -280,6 +285,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       tripQuotaOf(failedEnvelope),
       collaboratorLimitOf(failedEnvelope),
       typeof failedEnvelope?.reason === 'string' && /^[a-z_]{1,40}$/.test(failedEnvelope.reason) ? failedEnvelope.reason : null,
+      typeof failedEnvelope?.acr_values === 'string' && /^[1-9]$/.test(failedEnvelope.acr_values) ? failedEnvelope.acr_values : null,
     );
   }
 

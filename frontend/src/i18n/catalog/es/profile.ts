@@ -94,4 +94,5 @@ export const es: CatalogOf<typeof en> = {
   'accountDelete.export.rate': 'Demasiadas exportaciones por ahora. Esperá un rato y probá de nuevo.',
   'accountDelete.export.large': 'Tus datos son demasiado grandes para exportarlos en un solo archivo. Consultá a quien administra este sitio.',
   'accountDelete.export.failed': 'No pudimos exportar tus datos. Probá de nuevo en un momento.',
+  'profile.passkeys.stepUp': 'Para eliminar una passkey tenés que iniciar sesión con una de tus passkeys. No se eliminó la passkey. Elegí Eliminar para intentarlo de nuevo.',
 };

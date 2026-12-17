@@ -22,8 +22,9 @@ export function classifyDeleteFailure(err: unknown, stepUp: boolean = isStepUpAc
   if (!(err instanceof ApiError)) return 'network';
   if (err.status === 401) return 'session';
   if (err.status === 403 && err.code === 'reauth_required') return 'reauth';
-  // Only with VITE_STEPUP_ACR: the server wants a passkey sign-in (acr 2), offered like the reauth.
-  if (stepUp && err.status === 403 && err.code === 'step_up_required') return 'stepup';
+  // Only with VITE_STEPUP_ACR: the server wants a stronger sign-in, offered like the reauth. Level 1 (an account
+  // without a passkey) is a fresh password, so it reads as the reauth; anything else names the passkey.
+  if (stepUp && err.status === 403 && err.code === 'step_up_required') return err.acrValues === '1' ? 'reauth' : 'stepup';
   if (err.status === 422) return 'mismatch';
   if (err.status === 429) return 'rate';
   if (err.status === 503) return 'unavailable';
