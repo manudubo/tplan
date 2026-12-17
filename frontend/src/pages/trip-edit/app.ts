@@ -46,6 +46,8 @@ import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 import { agentAvailable, markAgentUnavailable } from './agent/availability';
+import { themeFromCover } from '@/modules/coverThemeFlag';
+import { coverSourceOf } from '@/modules/tripCover';
 
 export const realApi: EditorApi = {
   updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
@@ -456,6 +458,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     document.title = tr('editor.docTitle', { name: isNew ? tr('editor.heading.new') : t.name || tr('editor.heading.untitled') });
     viewLink.hidden = isNew;
     if (!isNew) viewLink.href = ctx.tripPageUrl(t.id);
+    // VITE_FEATURE_COVER_THEME: the bar's accent from the trip's photo (off: nothing is loaded or touched).
+    themeFromCover(heading.closest<HTMLElement>('.te-bar'), isNew ? { kind: 'none' } : coverSourceOf(t));
 
     // V4-04: the Plan | Map switch belongs to the plan and map views only; Share and Budget are tools with no map.
     const mapless = view.step === 'share' || view.step === 'budget';

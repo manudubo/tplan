@@ -499,6 +499,11 @@ View Transitions when a day tab changes, a stop is dropped in a new place in the
 switch is `FEATURE_MOTION_V2` in `deploy/selfhost/.env` (`true` turns it on at the next frontend build, which `update.sh` runs;
 unset or anything else leaves every change instant, as before). Reduced motion and browsers without View Transitions never see it.
 
+**Frontend note, trip colour from its cover (opt-in; `docs/design/COVER-THEME.md`).** No server step and no migration: the
+browser reads the uploaded cover it already shows, takes one colour from it and keeps it on the device. The switch is
+`FEATURE_COVER_THEME` in `deploy/selfhost/.env` (`true` turns it on at the next frontend build, which `update.sh` runs; unset or
+anything else keeps the default colours).
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

@@ -1,0 +1,44 @@
+/* Trip colour from its cover (docs/design/COVER-THEME.md). Loaded only with VITE_FEATURE_COVER_THEME on, by
+   modules/coverThemeApply.ts, which sets --cover-l-* (light) and --cover-d-* (dark) on ONE element: a dashboard trip card,
+   the trip page header or the editor bar. Here those values become the accent tokens inside that element only; the app
+   chrome, the sign-in pages and every other part of the page keep core.css. Only the accent family moves: error, success
+   and warning colours are never redefined. Each pair was computed to pass WCAG AA on the theme's surfaces (4.5:1 text,
+   3:1 fills), so the DS-01 fill/ink rules still hold: a fill is --jp-accent-solid and its ink is --jp-on-accent.
+   With more contrast asked for, or forced colours, the defaults stay. */
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  [data-cover-theme] {
+    --jp-accent: var(--cover-l-accent);
+    --jp-accent-hover: var(--cover-l-accent-hover);
+    --jp-accent-text: var(--cover-l-accent);
+    --jp-accent-solid: var(--cover-l-solid);
+    --jp-accent-solid-hover: var(--cover-l-solid-hover);
+    --jp-on-accent: var(--cover-l-on);
+    --jp-accent-subtle: var(--cover-l-subtle);
+    --jp-accent-border: var(--cover-l-border);
+    /* Declared again: on :root it was resolved with the default accent. */
+    --jp-focus-ring: 2px solid var(--cover-l-accent);
+  }
+
+  [data-theme="dark"] [data-cover-theme] {
+    --jp-accent: var(--cover-d-accent);
+    --jp-accent-hover: var(--cover-d-accent-hover);
+    --jp-accent-text: var(--cover-d-accent);
+    --jp-accent-solid: var(--cover-d-solid);
+    --jp-accent-solid-hover: var(--cover-d-solid-hover);
+    --jp-on-accent: var(--cover-d-on);
+    --jp-accent-subtle: var(--cover-d-subtle);
+    --jp-accent-border: var(--cover-d-border);
+    --jp-focus-ring: 2px solid var(--cover-d-accent);
+  }
+}
+
+/* The first time a cover is read the colours arrive after the first paint: fade the colour only (nothing moves, so no
+   layout shift), for a moment, then the element's own transitions are back. No fade with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-cover-theme-fade],
+  [data-cover-theme-fade] * {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke;
+    transition-duration: var(--jp-dur, 200ms);
+    transition-timing-function: var(--jp-ease, ease-out);
+  }
+}

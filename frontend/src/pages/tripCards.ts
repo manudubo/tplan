@@ -11,6 +11,7 @@ import { renderFailure, type Failure } from '@/modules/failure';
 import type { ApiTrip } from '@/types';
 import { setStyle, setText } from '@/modules/dom';
 import { coverSourceOf, paintCover } from '@/modules/tripCover';
+import { themeFromCover } from '@/modules/coverThemeFlag';
 import { coverArt } from '@/modules/tripCoverArt';
 import { buildTripStops, describeCounts, groupTrips, summarizeTrip, tripHref } from '@/modules/tripView';
 
@@ -101,6 +102,7 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: T
   card.className = 'trip-card';
   card.dataset['phase'] = sum.phase;
   card.appendChild(buildCover(trip, sum.phaseLabel, sum.phase));
+  themeFromCover(card, coverSourceOf(trip)); // VITE_FEATURE_COVER_THEME: the card's accent from its photo (off: nothing)
 
   const body = document.createElement('div');
   body.className = 'trip-card-body';

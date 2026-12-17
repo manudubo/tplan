@@ -67,6 +67,10 @@ Warm paper neutrals and one brand accent. Radius stays 0 and the 8 marker colour
 
 Danger (`#c70013`, 5.5 on bg), success text and hotel/optional text keep their values and still pass on the warm background.
 
+Inside one trip card, the trip page header or the editor bar, the accent family above can be replaced by colours taken from the
+trip's cover photo, computed to the same AA pairs (opt-in `VITE_FEATURE_COVER_THEME`, off by default; `docs/design/COVER-THEME.md`).
+Danger, success and warning never change there.
+
 ### Decision record: indigo, not vermilion
 - Vermilion/red is how this app says "danger" (`--jp-danger`, delete, errors). A red brand colour would make a primary button and a
   destructive one look alike, and state must never rely on colour alone.

@@ -59,6 +59,7 @@ import {
 } from '@/auth/authStatusUI';
 import { getTrip, getPublicTrip, getPublicCoverBlob } from '@/api/client';
 import { coverSourceOf, coverPhotoUrl, coverBandKey, coverEditHref, publicCoverDeps, type CoverSource } from '@/modules/tripCover';
+import { themeFromCover } from '@/modules/coverThemeFlag';
 import { focusFailure, renderFailure, type Failure } from '@/modules/failure';
 import { getUserInfo } from '@/auth/keycloak';
 import { tripCache, offlineBannerText, isNetworkFailure, type TripRecord } from '@/modules/tripCache';
@@ -464,6 +465,10 @@ let coverShown: string | null = null;
 function renderCover(source: CoverSource | undefined): void {
   const box = byId('trip-cover');
   if (!box) return;
+  // VITE_FEATURE_COVER_THEME: the header's accent from the photo (off: nothing is loaded or touched).
+  themeFromCover(byId('trip-header'), source ?? { kind: 'none' }, {
+    deps: mode === 'public' && ref.slug ? publicCoverDeps(ref.slug, getPublicCoverBlob) : undefined,
+  });
   const key = source ? coverBandKey(source) : null;
   if (key === coverShown && (key === null || box.querySelector('img')?.getAttribute('src'))) return; // same picture already there
   coverShown = key;
