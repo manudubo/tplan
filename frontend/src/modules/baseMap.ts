@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import * as L from 'leaflet';
-import { TILE_PROVIDER } from '@/data/tiles';
+import { OSM_ATTRIBUTION, OSM_COPYRIGHT_LINK, TILE_PROVIDER } from '@/data/tiles';
 import { getThemeConfig } from './theme';
 import '@/styles/map.css';
 import { installMarkerScale } from './markerScale';
@@ -20,10 +20,23 @@ export interface BaseMap {
 const NOTICE_CLASS = 'map-tile-notice';
 const FAILED_CLASS = 'map-tiles-failed';
 
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * P-05: the tile credit in the app's language ("© OpenStreetMap contributors", "© colaboradores de OpenStreetMap").
+ * The copyright sign and the link to openstreetmap.org/copyright stay exactly as the licence asks; only the words
+ * around the link come from the catalog. A provider with a credit of its own keeps it as it is.
+ */
+export function tileAttribution(): string {
+  if (TILE_PROVIDER.attribution !== OSM_ATTRIBUTION) return TILE_PROVIDER.attribution;
+  const [before = '', after = ''] = t('map.osmCredit').split('{osm}');
+  return `&copy; ${escapeHtml(before)}${OSM_COPYRIGHT_LINK}${escapeHtml(after)}`;
+}
+
 export function createTileLayer(): L.TileLayer {
   return L.tileLayer(getThemeConfig().tileUrl, {
     maxZoom: TILE_PROVIDER.maxZoom,
-    attribution: TILE_PROVIDER.attribution,
+    attribution: tileAttribution(),
   });
 }
 
@@ -86,7 +99,7 @@ export function createBaseMap(
   const tileLayer = createTileLayer();
   if (base.tiles === false) {
     map.getContainer().classList.add('map-no-tiles');
-    map.attributionControl?.addAttribution(TILE_PROVIDER.attribution);
+    map.attributionControl?.addAttribution(tileAttribution());
     return { map, tileLayer };
   }
   watchTileFailures(map.getContainer(), tileLayer);

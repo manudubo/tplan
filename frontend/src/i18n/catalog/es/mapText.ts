@@ -10,6 +10,8 @@ export const es: CatalogOf<typeof en> = {
 
   // Map and weather helpers
   'map.imageryFailed': 'No se pudieron cargar las imágenes del mapa. Los marcadores y los enlaces siguen funcionando.',
+  // Tile credit around the OpenStreetMap link (modules/baseMap.ts tileAttribution); {osm} is the link.
+  'map.osmCredit': 'colaboradores de {osm}',
   'map.viewItinerary': 'Ver itinerario',
   'map.markerLabel': '{number}. {label} – ver detalles',
   'map.markerLabelDates': '{number}. {label}, {dates} – ver detalles',
