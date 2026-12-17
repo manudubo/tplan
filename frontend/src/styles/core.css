@@ -2469,3 +2469,12 @@ body:has(#te-workspace[hidden]) .site-footer {
 .te-day.active span.te-day-count {
   background: color-mix(in srgb, #000 25%, transparent);
 }
+
+/* UX-22 / C-04: with reduced motion the loop above stops after one 0.01 ms pass and the bar looked like a broken mark. There, the
+   loader shows its words instead ("Loading the weather…", the text every .loader already carries for screen readers): no motion,
+   and it still says that something is on its way. */
+@media (prefers-reduced-motion: reduce) {
+  .loader { width: auto; height: auto; background: none; overflow: visible; text-align: center; color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+  .loader::before { display: none; }
+  .loader > .sr-only { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }
+}
