@@ -4,7 +4,8 @@
  * modules/ai/cityPlan.ts hold the state.
  *
  * Everything that came from a model reaches the page through textContent / value only. A chosen chip is
- * shown by a check mark icon and a heavier border as well as by colour, and read out by the input itself.
+ * shown by its mark (a check mark where several can be chosen, a filled square where one can) and a heavier border as
+ * well as by colour, and read out by the input itself.
  */
 
 import { lazyMessages, t } from '@/i18n';
@@ -26,6 +27,24 @@ export function checkIcon(): SVGElement {
   for (const [k, v] of Object.entries({ fill: 'none', stroke: 'currentColor', 'stroke-width': '2.5', 'stroke-linecap': 'square', 'stroke-linejoin': 'miter' })) svg.setAttribute(k, v);
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * 24x24 mark of a single choice (UX-17): a filled square inside the frame, not the check mark of a multiple choice, so a
+ * radio chip does not promise that several can be picked. Square, like every corner of the app. Decorative, as checkIcon.
+ */
+export function radioIcon(): SVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ai-check-icon ai-radio-icon');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('stroke', 'none');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M7 7h10v10H7z');
   svg.append(path);
   return svg;
 }
@@ -52,7 +71,7 @@ export function chipGroup(o: ChipOptions): HTMLElement {
     const input = el('input', { type: o.multi ? 'checkbox' : 'radio', id: `${o.name}-${i}`, name: o.name, value: label, class: 'ai-chip-input' });
     if (isNone) input.dataset['none'] = 'true';
     input.checked = o.selected.includes(label);
-    return el('label', { class: 'ai-chip', for: input.id }, input, checkIcon(), el('span', {}, isNone ? tasteLabel(label) : (o.labelOf?.(label) ?? label)));
+    return el('label', { class: 'ai-chip', for: input.id }, input, o.multi ? checkIcon() : radioIcon(), el('span', {}, isNone ? tasteLabel(label) : (o.labelOf?.(label) ?? label)));
   };
   o.options.forEach((label, i) => group.append(make(label, i, false)));
   if (o.multi && o.none) group.append(make(o.none, o.options.length, true));
@@ -223,7 +242,7 @@ export function renderHotelOptions(card: HTMLElement, options: readonly HotelOpt
           'label',
           { for: input.id, class: 'ai-option-main' },
           input,
-          checkIcon(),
+          radioIcon(),
           el('span', { class: 'ai-option-name' }, opt.name),
           opt.why ? el('span', { class: 'ai-option-why' }, opt.why) : null,
           el('span', { class: 'ai-option-meta' }, opt.area ? t('ai.hotel.areaPrefix', { area: opt.area }) : '', el('span', { class: 'ai-tag' }, t('ai.hotel.disclaimer'))),
