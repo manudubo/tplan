@@ -23,6 +23,7 @@ import type {
   ApiDestination,
   ApiDay,
   ApiActivity,
+  ApiBankPlace,
   ApiHotel,
   ApiTransit,
   ApiUser,
@@ -697,6 +698,43 @@ export async function moveActivityToDay(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}/move`,
     { method: 'POST', body: { target_day_id: targetDayId, ...(index === undefined ? {} : { index }) }, auth: true }
   );
+}
+
+// ---------------------------------------------------------------------------
+// Place bank: ideas of the trip without a day (migration 0039, docs/design/PLACE-BANK.md)
+// ---------------------------------------------------------------------------
+
+/** Save an idea in the trip's bank (owner and editor). `Idempotency-Key` makes a resend after a lost answer safe. */
+export async function createBankPlace(
+  tripId: string,
+  data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null },
+  options: CreateOptions = {},
+): Promise<ApiBankPlace> {
+  return request<ApiBankPlace>(`/trips/${tripId}/bank`, { method: 'POST', body: data, auth: true, idempotencyKey: options.idempotencyKey });
+}
+
+/** Remove an idea; `version` goes as If-Match (required when the trip has two writers). */
+export async function deleteBankPlace(tripId: string, bankId: string, version?: number): Promise<void> {
+  return request<void>(`/trips/${tripId}/bank/${bankId}`, { method: 'DELETE', auth: true, ifMatch: version });
+}
+
+/**
+ * Give an idea a day: the idea leaves the bank and the answer is the new place of `dayId` (appended, or at `index`).
+ * `version` goes as If-Match; the Idempotency-Key replays the first answer if the request is sent again.
+ */
+export async function scheduleBankPlace(
+  tripId: string,
+  bankId: string,
+  dayId: number,
+  options: { version?: number; index?: number; idempotencyKey?: string } = {},
+): Promise<ApiActivity> {
+  return request<ApiActivity>(`/trips/${tripId}/bank/${bankId}/schedule`, {
+    method: 'POST',
+    body: { day_id: dayId, ...(options.index === undefined ? {} : { index: options.index }) },
+    auth: true,
+    ifMatch: options.version,
+    idempotencyKey: options.idempotencyKey,
+  });
 }
 
 // ---------------------------------------------------------------------------

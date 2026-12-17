@@ -134,6 +134,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "trip-edit-bank.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-edit-cover.css": {
     "fontSizes": 0,
     "zIndexes": 0,

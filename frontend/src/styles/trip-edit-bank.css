@@ -1,0 +1,15 @@
+/* The place bank's panel (views/placeBank.ts, docs/design/PLACE-BANK.md): loaded with its chunk. Square corners, like the rest. */
+.te-bank { display: flex; flex-direction: column; gap: 8px; }
+.te-bank-title { margin: 0; }
+.te-bank-empty { margin: 0; }
+.te-bank-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.te-bank-list[hidden] { display: none; }
+.te-bank-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--jp-border); background: var(--jp-surface); }
+.te-bank-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.te-bank-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.te-bank-actions .btn { min-height: 44px; min-width: 44px; }
+.te-bank-days { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; max-height: 192px; overflow-y: auto; min-width: 0; }
+.te-bank-days[hidden] { display: none; }
+.te-bank-day { min-height: 44px; min-width: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.te-bank-spread { align-self: flex-start; min-height: 44px; }
+.te-bank-spread[hidden] { display: none; }

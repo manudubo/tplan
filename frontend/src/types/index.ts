@@ -199,6 +199,18 @@ export interface ApiRouteStop {
  * (GET /trips) omits it and sends the summary fields instead. Older backends send neither:
  * every summary field is optional and a missing one reads as "nothing known".
  */
+/** An idea of the place bank (bank_places, 0039): a place saved for the trip, not yet on a day. */
+export interface ApiBankPlace {
+  id: string;
+  version?: number;
+  name: string;
+  lat: string | number | null;
+  lng: string | number | null;
+  notes: string | null;
+  maps_url: string | null;
+  created_at?: string;
+}
+
 export interface ApiTrip {
   id: string;
   user_id: string;
@@ -224,6 +236,11 @@ export interface ApiTrip {
   destinations: ApiDestination[];
   /** Legs between stops. Missing on older backends and on the list (GET /trips). */
   transits?: ApiTransit[];
+  /**
+   * The place bank: ideas of the trip without a day (migration 0039, docs/design/PLACE-BANK.md). GET /trips/:id sends it;
+   * missing on older backends, on the list and on the public page.
+   */
+  bank?: ApiBankPlace[];
   /** List only. */
   destination_count?: number;
   day_count?: number;

@@ -494,6 +494,10 @@ the create dialog searches the place with the same geocoder the editor uses, the
 (`POST /api/trips`, then `POST /api/trips/:id/destinations`). The switch is `FEATURE_DEST_FIRST` in `deploy/selfhost/.env`
 (`false` brings back the name-first form at the next frontend build, which `update.sh` runs; unset or anything else leaves it on).
 
+**Frontend note, place bank (docs/design/PLACE-BANK.md).** Ideas without a day in the trip editor: the backend part (table
+`bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
+`FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

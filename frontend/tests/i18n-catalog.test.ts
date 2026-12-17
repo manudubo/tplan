@@ -50,6 +50,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'landing.countdown.minutes', // "min" is the same abbreviation
   'demoTrip.pageTitle', // only the city, a dash and the trip name, both already in the page's language
   'editor.tabs.plan', // "Plan" is the same word
+  'editor.bank.toggle', // "Ideas ({n})": "Ideas" is the same word (place bank, docs/design/PLACE-BANK.md)
   'editor.count.hotels', // "{n} hotel" (singular form)
   'editor.place.hotel',
   'editor.city.hotel',

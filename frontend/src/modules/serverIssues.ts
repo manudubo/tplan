@@ -143,6 +143,7 @@ const QUOTA_TEXT: Record<string, MessageKey> = {
   destinations: 'tripQuota.destinations',
   days: 'tripQuota.days',
   activities: 'tripQuota.activities',
+  bank_places: 'tripQuota.bankPlaces', // the place bank (0039)
 };
 
 /**

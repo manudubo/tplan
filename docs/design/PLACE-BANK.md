@@ -54,16 +54,19 @@ En la vista de una ciudad, delante de los días, un botón **"Ideas (n)"** (`ari
 del día. Si el viaje todavía no tiene lugares en ningún día, la ciudad abre en el banco: lo primero es juntar ideas.
 
 - **Agregar:** con el banco a la vista, el buscador de lugares, el link de Maps, el pin en el mapa y el "Agregar" de
-  "Populares en X" guardan en el banco (el rótulo del buscador lo dice: "Agregar a Ideas sin día").
-- **Pasar a un día (puntero, teclado y lector):** cada idea tiene **"Pasar a un día..."**, que abre una lista de botones
-  con los días del viaje (ciudad y fecha, cuántos lugares tiene). Un toque o Enter la pasa; Escape cierra la lista y
-  devuelve el foco. Se anuncia "X pasó al Día 2" en la región viva. Es la alternativa a arrastrar que pide WCAG 2.2
+  "Populares en X" guardan en el banco (el rótulo del buscador lo dice: "Agregar a ideas").
+- **Pasar a un día (puntero, teclado y lector):** cada idea tiene **"Pasar a un día..."**, que abre un grupo de botones
+  con los días de la ciudad (con el nombre de su pestaña). Un toque o Enter la pasa; Escape cierra el grupo y
+  devuelve el foco; después de pasarla el foco va a la idea siguiente (o al buscador si no quedan). Se anuncia "X pasó al Día 2" en la región viva. Es la alternativa a arrastrar que pide WCAG 2.2
   (2.5.7): todo se hace sin arrastre.
 - **Repartir:** "Repartir en los días" reparte todas las ideas de la ciudad entre sus días, por cercanía (un recorrido de
   vecino más cercano cortado en tramos) y equilibrando cuántos lugares queda por día. Cada idea viaja como un
   `bank.schedule` propio, así que se guarda igual sin conexión.
 - **Quitar:** "Quitar" en cada idea; si la idea no llegó al servidor, su alta se saca de la cola y no se envía nada.
-- **Visor:** ve el banco y no ve los botones (las vistas de solo lectura de `ui/readOnly.ts` los desactivan).
+- **Visor:** ve el banco y no ve los botones: `ui/readOnly.ts` oculta las acciones como en el resto del editor; solo
+  "Ideas (n)" queda usable (`data-allow-readonly`).
+- **Varias ciudades:** las ideas son del viaje, no de una ciudad (la tabla no tiene destino). Cada ciudad muestra todas
+  y "Repartir" las reparte entre los días de la ciudad que está abierta.
 - **Arrastrar** una idea a la pestaña de un día queda fuera de esta entrega (opcional en el pedido).
 
 ## 5. Toques de la tarea Kioto (5 días, 3 lugares por día)
@@ -82,6 +85,7 @@ lote, no de la lista en sí. El objetivo de la auditoría era unos 20.
 
 ## 6. Pendiente
 
-Arrastrar a la pestaña del día, deshacer "Repartir" en un toque, editar una idea (nombre, notas) sin pasarla a un día,
-devolver un lugar de un día al banco, mostrar el banco en el mapa. Capturas de ui-review (390, 768, 1280 y 1920, claro y
-oscuro) y el E2E `tests/e2e/place-bank.spec.ts` están escritos y sin correr.
+Arrastrar a la pestaña del día, elegir la ciudad de cada idea, deshacer "Repartir" en un toque, editar una idea (nombre, notas) sin pasarla a un día,
+devolver un lugar de un día al banco, mostrar el banco en el mapa. Faltan las capturas de ui-review (vista de ciudad con el banco, 390, 768, 1280 y 1920,
+claro y oscuro). El E2E `tests/e2e/place-bank.spec.ts` está escrito y sin correr (necesita un build con el interruptor
+encendido y un navegador).

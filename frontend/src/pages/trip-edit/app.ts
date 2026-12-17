@@ -6,7 +6,7 @@
 
 import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover, runPlannerAgent, acceptAgentProposal } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, createBankPlace, deleteBankPlace, scheduleBankPlace, putTripCover, deleteTripCover, runPlannerAgent, acceptAgentProposal } from '@/api/client';
 import type { CoverApi } from './ui/coverField';
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
@@ -50,7 +50,7 @@ import { agentAvailable, markAgentUnavailable } from './agent/availability';
 export const realApi: EditorApi = {
   updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
   upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay,
-  createTransit, updateTransit, deleteTransit,
+  createTransit, updateTransit, deleteTransit, createBankPlace, deleteBankPlace, scheduleBankPlace,
 };
 
 export interface EditorDeps {
