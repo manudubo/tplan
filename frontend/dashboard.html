@@ -189,7 +189,9 @@
             </div>
           </div>
         </fieldset>
-        <div class="form-group">
+        <!-- N-03: optional and not needed to create the trip; pages/dashboard.ts folds it behind "Add a description" while it is empty. -->
+        <p class="create-desc-add"><button type="button" id="trip-description-add" class="btn btn-link" aria-controls="trip-description-group" aria-expanded="false" data-i18n="create.descriptionAdd" hidden>Add a description</button></p>
+        <div class="form-group" id="trip-description-group">
           <label for="trip-description" data-i18n="create.description">Description</label>
           <textarea id="trip-description" name="description" rows="2" autocapitalize="sentences" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
           <p class="field-error" id="trip-description-error" role="alert" hidden></p>

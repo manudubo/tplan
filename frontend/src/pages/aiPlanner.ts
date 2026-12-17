@@ -34,7 +34,7 @@ import { withStageTransition } from '@/modules/motion';
 import { initViewportKeyboard } from '@/modules/viewportKeyboard';
 import { StagedSession, type StagedEvent, type StopSeed } from '@/modules/ai/staged';
 import type { DelayFn } from '@/modules/ai/scheduler';
-import { daysBetween } from '@/modules/dates';
+import { daysBetween, toIsoDate } from '@/modules/dates';
 import { listModels, pickAlternativeModel, pickDefaultModel, type ModelChoice } from '@/modules/ai/models';
 import {
   endDateOf,
@@ -204,8 +204,9 @@ export function describeSaveError(err: unknown): string {
 // Building the dialog
 // ---------------------------------------------------------------------------
 
+/** The person's local calendar day (FP-16): toISOString() gave the UTC day, a day ahead in the evening west of Greenwich. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toIsoDate(new Date());
 }
 
 /** The signed-in account's id (the key the remembered AI key is filed under), '' when there is none. */
@@ -213,7 +214,7 @@ function accountId(): string {
   return getUserInfo()?.id ?? '';
 }
 
-/** Today plus 30 days, UTC: the first day the short form starts with (WP-17); the person can change it under "More options". */
+/** Today (local) plus 30 days: the first day the short form starts with (WP-17); the person can change it under "More options". */
 function defaultStart(): string {
   return endDateOf(todayIso(), 31);
 }
@@ -1923,7 +1924,33 @@ export function isAiPlannerOpen(): boolean {
 }
 
 /** Open the dialog (idempotent). Returns the overlay element. */
-export function openAiPlanner(): HTMLElement {
+/**
+ * What the create-trip sheet already had when the person chose "Draft it with AI" (WCAG 3.3.7, N-01 of
+ * docs/design/ux-ronda-4/heuristica-wcag22.md): the place (search text or trip name), the first and the last day. Each is optional.
+ */
+export interface PlannerPrefill { place?: string; start?: string; end?: string }
+
+/** Put a prefill in the request form, with the same events a person's typing fires (the chips and the notes follow). */
+function applyPrefill(p: PlannerPrefill): void {
+  const set = (id: string, value: string): void => {
+    const node = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!node) return;
+    node.value = value;
+    node.dispatchEvent(new Event('input'));
+    node.dispatchEvent(new Event('change'));
+  };
+  const place = cleanText(p.place ?? '', MAX_PROMPT_CHARS);
+  const promptEl = document.getElementById('ai-prompt') as HTMLTextAreaElement | null;
+  if (place && promptEl && promptEl.value.trim() === '') set('ai-prompt', place);
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (p.start && iso.test(p.start)) {
+    set('ai-start', p.start);
+    const span = p.end && iso.test(p.end) ? daysBetween(p.start, p.end) : null;
+    if (span !== null && span >= 0) set('ai-days', String(Math.min(span + 1, MAX_REQUEST_DAYS)));
+  }
+}
+
+export function openAiPlanner(prefill?: PlannerPrefill): HTMLElement {
   if (state) return state.root;
   // Publishes --jp-kb so the overlay (and the sticky action bar) lift above the on-screen keyboard.
   initViewportKeyboard();
@@ -2062,6 +2089,7 @@ export function openAiPlanner(): HTMLElement {
   });
   document.getElementById('ai-discard-yes')!.addEventListener('click', discard);
   document.getElementById('ai-preview-body')!.addEventListener('input', onPreviewInput);
+  if (prefill) applyPrefill(prefill);
   return root;
 }
 

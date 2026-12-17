@@ -24,6 +24,9 @@
 }
 
 #create-trip-error { scroll-margin-bottom: 84px; }
+/* N-02 (WCAG 2.4.11): a field reached with Tab (description, dates) scrolls clear of the sticky row too, not only the error.
+   84px is the row: 44px buttons, 12px above and below, its border and some air; the home indicator is added. */
+.jp-sheet__body:has(#create-trip-form) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 
 .create-trip-actions .btn {
   min-height: var(--jp-target, 44px);
@@ -273,3 +276,8 @@
 }
 
 .today-widget-actions .today-widget-cta { margin-top: 0; }
+
+/* N-03: "Add a description", a text link where the folded description sits (pages/dashboard.ts foldDescription). */
+.create-desc-add { margin: 0 0 12px; }
+.create-desc-add .btn-link { min-height: 44px; padding: 0; text-align: left; font-size: var(--jp-text-sm); }
+.create-desc-add:has(> [hidden]) { display: none; }

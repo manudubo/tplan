@@ -41,7 +41,7 @@ describe('buttons and fields of the editor forms', () => {
 
 describe('header', () => {
   const phone = shell.slice(shell.indexOf('@media (max-width: 639px) and (not'));
-  it('one band: the title (one line) with the save status under it, Share and Budget as 44px icon buttons on the right', () => {
+  it('one band: the title (one line) with the save status under it, Share and Budget as 44px buttons on the right', () => {
     const bar = rule(phone, '.te-bar {');
     expect(bar).toContain('display: grid');
     expect(bar).toContain('"title tools" "state tools"');
@@ -49,7 +49,11 @@ describe('header', () => {
     expect(rule(phone, '.te-title {')).not.toContain('normal'); // the base rule keeps it on one line with an ellipsis
     expect(rule(shell, '.te-title {')).toContain('text-overflow: ellipsis');
     const tool = rule(phone, '.te-tool {');
-    expect(tool).toContain('width: 44px');
+    expect(tool).toContain('min-width: 44px');
+    // E-04: the word shows under the icon (it was visually hidden, an icon-only button).
+    expect(tool).toContain('flex-direction: column');
+    const text = rule(phone, '.te-tool-text {');
+    for (const hidden of ['clip-path', 'position: absolute', 'width: 1px']) expect(text).not.toContain(hidden);
     expect(rule(phone, '.te-tool.is-current {')).toContain('inset 0 -3px 0'); // the open one has a bar, not only a tone
   });
   it('the save status keeps its words (never colour alone)', () => {

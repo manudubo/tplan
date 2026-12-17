@@ -163,7 +163,7 @@ test.describe('Trip detail page', () => {
 
     await page.goto('trip.html');
 
-    await expect(page.locator('#main-content')).toContainText('No trip specified');
+    await expect(page.locator('#main-content')).toContainText('This link does not open a trip');
   });
 
   test('a guest opening a private trip URL gets no trip data', async ({ page }) => {

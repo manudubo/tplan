@@ -152,6 +152,7 @@ export const en = {
   'editor.city.addToDay': 'Add a place to {label}',
   'editor.act.placeName': 'Place name',
   'editor.act.timeOptional': 'Time (optional)',
+  'editor.act.timeWord': 'Time',
   'editor.act.details': 'Details',
   'editor.act.moveUp': 'Move up',
   'editor.act.moveDown': 'Move down',

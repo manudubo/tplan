@@ -4,6 +4,16 @@
    Flat, square, hairline borders: the same language as the demo.
    ============================================ */
 
+/* C-02 on the trip page (WCAG 2.4.11): a control that takes focus scrolls clear of the fixed bottom bar and the home indicator
+   (BottomNav publishes --jp-bottomnav-h, 0px where it is hidden), as the editor already does. Scoped to trip.html (#trip-card):
+   this file also styles the dashboard cards. */
+html:has(#trip-card) { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + 16px); }
+
+/* UX-21 / V-03: the public view's invitation, a text link at the start edge under the trip (modules/tripAdopt.ts). */
+.trip-adopt { margin: var(--jp-space-4) 0 0; }
+.trip-adopt[hidden] { display: none; }
+.trip-adopt .btn-link { min-height: var(--jp-control-h); padding-inline: 0; justify-content: flex-start; }
+
 /* ---- Header ------------------------------------------------------------ */
 .trip-header {
   display: flex;

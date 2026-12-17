@@ -18,6 +18,8 @@ export const en = {
   'tripPage.copyFailed': 'Could not copy',
   'tripPage.more': 'More actions',
   'tripPage.moreTitle': 'Trip actions',
+  'tripPage.adopt': 'Plan your own trip with TPlan',
+  'tripPage.print': 'Print or save as PDF',
   'tripPage.jumpToMap': 'Show map',
   'tripPage.edit': 'Edit trip',
   'tripPage.coverEdit': 'Edit cover',
@@ -88,8 +90,8 @@ export const en = {
   'tripPage.dayFallback': 'day',
   'tripPage.noDays': 'No days have been planned for {name} yet.',
   'tripPage.nothingPlanned': 'Nothing planned for this day yet.',
-  'tripPage.noTrip.title': 'No trip specified',
-  'tripPage.noTrip.message': 'No trip specified. Check the URL.',
+  'tripPage.noTrip.title': 'This link does not open a trip',
+  'tripPage.noTrip.message': 'Open the trip from My trips, or ask for its link again.',
   'tripPage.signInToSee': 'Sign in to see this trip',
 
   // Today card on the trip page (modules/todayCard.ts)

@@ -35,6 +35,7 @@ export const en = {
   'create.namePlaceholder': 'e.g. Summer in Portugal',
   'create.description': 'Description',
   'create.descriptionPlaceholder': 'Optional description',
+  'create.descriptionAdd': 'Add a description',
   'create.start': 'Start date',
   'create.end': 'End date',
   'create.submit': 'Create trip',

@@ -11,6 +11,11 @@
  *  - Add to calendar: the calendar panel itself is moved into the sheet (it is a disclosure with its own states and focus handling)
  *    and put back where it was when the sheet closes.
  * Everything shown is read from the controls (text nodes only, never HTML).
+ *
+ * Two shortcuts of the trip, for every visitor (docs/design/ux-ronda-4/heuristica-wcag22.md):
+ *  - V-02 "Use it without a connection": the section stays at the end of the page (owner, device pass 2026-11-19); the item takes
+ *    the person there and puts the focus on its button, so the core offline task does not need several screens of scrolling.
+ *  - V-05 "Print or save as PDF": the print document was only reachable from the browser's menu (hidden in the share sheet on a phone).
  */
 
 import { t } from '@/i18n';
@@ -22,9 +27,13 @@ export interface TripMoreSources {
   copy: HTMLButtonElement | null;
   calendar: HTMLElement | null;
   cover: HTMLAnchorElement | null;
+  /** The "Save for the trip" section (V-02); offered while it is on the page. */
+  save?: HTMLElement | null;
+  /** Prints the trip (V-05); null before the trip has loaded. */
+  print?: (() => void) | null;
 }
 
-const shown = (el: HTMLElement | null): el is HTMLElement => !!el && !el.hidden;
+const shown = (el: HTMLElement | null | undefined): el is HTMLElement => !!el && !el.hidden;
 
 function link(from: HTMLAnchorElement): HTMLAnchorElement {
   const a = document.createElement('a');
@@ -64,6 +73,27 @@ export function openTripMore(opener: HTMLElement | null, src: TripMoreSources): 
   const calendar = src.calendar && !src.calendar.hidden ? src.calendar : null;
   const home = calendar ? { parent: calendar.parentElement, next: calendar.nextSibling } : null;
   if (calendar) list.append(calendar);
+
+  const action = (label: string, run: () => void): void => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-secondary trip-more-action';
+    b.textContent = label;
+    // The sheet closes first (focus goes back to "More"), then the action moves on from there.
+    b.addEventListener('click', () => { sheet.close(); requestAnimationFrame(run); });
+    list.append(b);
+  };
+  const save = src.save;
+  if (shown(save)) {
+    action(t('tripPage.save.title'), () => {
+      save.scrollIntoView({ block: 'start' });
+      const target = save.querySelector<HTMLElement>('button:not([hidden]):not([disabled])') ?? save.querySelector<HTMLElement>('h2');
+      if (target && !target.matches('button')) target.setAttribute('tabindex', '-1');
+      target?.focus({ preventScroll: true });
+    });
+  }
+  const print = src.print;
+  if (print) action(t('tripPage.print'), print);
 
   const sheet = openSheet({
     title: t('tripPage.moreTitle'),

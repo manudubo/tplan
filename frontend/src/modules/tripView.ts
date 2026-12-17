@@ -342,7 +342,8 @@ export function parseTripLocation(search: string): TripLocation {
   const raw = params.get('destIndex');
   const parsed = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
   return {
-    tripId: params.get('tripId'),
+    // UX-23: `id` is the name people guess for it; `tripId` wins when both are there.
+    tripId: params.get('tripId') ?? params.get('id'),
     slug: params.get('slug'),
     destIndex: parsed,
     day: cleanParam(params.get('day')),
@@ -395,7 +396,9 @@ export function describeTripError(err: unknown, mode: 'owner' | 'public'): TripP
       retryable: false,
     };
   }
-  if (mode === 'owner' && status === 404) {
+  // UX-23 / V-01: a malformed id is answered 400 (invalid_id); it is the same dead end as a missing trip, never "the server
+  // had a problem" with a Retry that cannot work.
+  if (mode === 'owner' && (status === 404 || status === 400)) {
     return {
       kind: 'not-found',
       title: t('tripError.notFound.title'),

@@ -14,6 +14,7 @@
 .te-acts.is-reordering .te-act-sub,
 .te-acts.is-reordering .te-row-actions,
 .te-acts.is-reordering .te-act-extra { display: contents; }
+.te-acts.is-reordering .te-act-time-box,
 .te-acts.is-reordering .te-act-time,
 .te-acts.is-reordering .te-tags,
 .te-acts.is-reordering .te-details-btn,
