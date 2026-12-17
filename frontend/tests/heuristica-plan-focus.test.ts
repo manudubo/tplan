@@ -39,3 +39,15 @@ describe('create-trip sheet: the sticky "Create trip" row (N-02)', () => {
     expect(body).toContain('overflow-y: auto');
   });
 });
+
+describe('trip page: the bottom bar (C-02)', () => {
+  it('trip.html reserves the bottom bar and the home indicator in scroll-padding-bottom', () => {
+    const css = read('styles/trip-view.css');
+    const m = /html:has\(#trip-card\) \{ scroll-padding-bottom: calc\(([^;]*)\); \}/.exec(css);
+    expect(m, 'scroll-padding on the trip page').not.toBeNull();
+    for (const v of ['--jp-bottomnav-h', '--jp-safe-bottom']) expect(m![1]).toContain(v);
+    const html = readFileSync(resolve(__dirname, '../trip.html'), 'utf8');
+    expect(html).toContain('id="trip-card"');
+    expect(html).toContain('<travel-nav'); // the top bar adds the one <bottom-nav> (components/Navbar.ts)
+  });
+});
