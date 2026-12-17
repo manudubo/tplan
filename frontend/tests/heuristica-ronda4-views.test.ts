@@ -47,3 +47,24 @@ describe('C-04 / UX-22: with reduced motion the loading indicators still say som
     expect(kf.replace(/opacity/g, '')).not.toMatch(/[a-z-]+\s*:/);
   });
 });
+
+describe('L-01 / UX-04: on a short phone the landing shows its first action without scrolling', () => {
+  const html = src('index.html');
+  const at = html.indexOf('@media (max-width: 768px) and (max-height: 700px) {');
+  const block = html.slice(at, html.indexOf('\n    }\n', at));
+
+  it('the photo band shrinks to 24svh and the copy starts right under it', () => {
+    expect(at).toBeGreaterThan(0);
+    expect(block).toContain('.landing-hero { padding-top: calc(24svh + 12px); }');
+    expect(block).toContain('.landing-hero::before { height: 24svh; }');
+  });
+
+  it('the headline is smaller there, and the block comes after the rules it overrides (same specificity: last wins)', () => {
+    expect(block).toMatch(/\.landing-title \{ font-size: clamp\(30px, 9vw, 40px\);/);
+    for (const base of ['.landing-hero {', '.landing-title {', '.landing-tagline {', '.landing-eyebrow {']) {
+      const last = html.lastIndexOf(`\n    ${base}`, at);
+      expect(last, base).toBeGreaterThan(0);
+      expect(html.indexOf(`\n    ${base}`, at), `${base} again after the short-phone block`).toBe(-1);
+    }
+  });
+});
