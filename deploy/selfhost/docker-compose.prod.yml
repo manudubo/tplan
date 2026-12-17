@@ -177,6 +177,8 @@ services:
       STEPUP_REQUIRE_ACR: ${STEPUP_REQUIRE_ACR:-false}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
+      # Places near the hotel (roadmap ficha 07): off unless "true"; PostGIS when installed, haversine otherwise.
+      PLACES_NEARBY_ENABLED: ${PLACES_NEARBY_ENABLED:-false}
       NODE_OPTIONS: --max-old-space-size=192
     depends_on:
       postgres:

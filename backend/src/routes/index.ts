@@ -13,6 +13,7 @@ import cityFeedRoute, { demoCityFeed } from './city-feed';
 import clientErrorsRoute from './client-errors';
 import calendarRoute from './calendar';
 import agentRoute from './agent';
+import nearbyRoute from './nearby';
 import { isDevelopment } from '../config/environment';
 
 /**
@@ -59,6 +60,9 @@ routes.route('/calendar', calendarRoute);
 
 // The planner agent (item 15), off unless AI_AGENT_ENABLED: then every path under /agent is the plain 404.
 routes.route('/agent', agentRoute);
+
+// Places near the hotel (roadmap ficha 07), off unless PLACES_NEARBY_ENABLED: then every path under /nearby is the plain 404.
+routes.route('/nearby', nearbyRoute);
 
 // The OpenAPI document of this API (BE-08, docs/api/README.md), built from the code on each request. Development only:
 // anywhere else it is the same 404 as a route that does not exist. Loaded on demand, so no other request pays for it.

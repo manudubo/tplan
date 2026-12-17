@@ -32,6 +32,8 @@ export interface Env {
   DB_DRIVER?: string;
   /** Planner agent (src/agent/, routes/agent.ts): "true" or "1" turns it on. Off by default (docs/design/agente-planner.md). */
   AI_AGENT_ENABLED?: string;
+  /** Places near the hotel (routes/nearby.ts, roadmap ficha 07): "true" or "1" turns the route on. Off by default. */
+  PLACES_NEARBY_ENABLED?: string;
   /**
    * BE-08 points 4, 6, 7 and 8 (http/status-v2.ts, docs/api/status-codes-transition.md): "true" or "1" answers the new
    * HTTP statuses. Off by default; the owner turns it on after the frontend that accepts both is deployed.
