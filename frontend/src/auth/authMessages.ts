@@ -101,6 +101,7 @@ const MESSAGES = {
     recoverPasskeyBody:
       'Your account signs in with passkeys, not a password, so the password you typed was not saved. We sent you an email with a link to register a new passkey. The link works for 15 minutes.',
     signIn: 'Sign in',
+    signInLoadFailed: 'Could not open the sign-in page. Check your connection and try again.',
     invalidEmail: 'Enter a valid email address.',
     passwordUnmet: "Your password doesn't meet the requirements yet.",
     recoverCodeInvalid: "That code isn't valid or has expired. Check it, or request a new one.",
@@ -212,6 +213,7 @@ const MESSAGES = {
     recoverPasskeyBody:
       'Tu cuenta entra con passkeys, no con contraseña, así que no guardamos la que escribiste. Te mandamos un correo con un enlace para registrar una passkey nueva. El enlace sirve durante 15 minutos.',
     signIn: 'Iniciar sesión',
+    signInLoadFailed: 'No pudimos abrir el inicio de sesión. Revisá la conexión y probá de nuevo.',
     invalidEmail: 'Escribí un correo válido.',
     passwordUnmet: 'Tu contraseña todavía no cumple los requisitos.',
     recoverCodeInvalid: 'Ese código no es válido o venció. Revisalo o pedí uno nuevo.',

@@ -404,3 +404,72 @@ describe('email prefill', () => {
     expect(isPlausibleEmail(`${'a'.repeat(250)}@b.co`)).toBe(false);
   });
 });
+
+// FP-08 / K-05 (round 4, docs/design/ux-ronda-4/heuristica-wcag22.md): Back between the steps, and a sign-in button that
+// never stays dead when its code cannot load.
+describe('recover view: history and a sign-in that can fail (FP-08)', () => {
+  let handle: RecoverHandle;
+  const pop = (): void => { window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state })); };
+  const mountWith = (signIn: () => void | Promise<void> = vi.fn()): void => {
+    document.body.innerHTML = '<div id="root"></div>';
+    handle = mountRecover(q('#root'), {}, {
+      requestCode: vi.fn(async () => ok()) as never,
+      confirm: vi.fn(async () => ok({ status: 200 })) as never,
+      signIn,
+      locale: 'en',
+    });
+  };
+  beforeEach(() => { window.localStorage.clear(); window.history.replaceState(null, ''); });
+  afterEach(() => { handle?.destroy(); document.body.innerHTML = ''; });
+
+  it('the code step is its own history entry; Back returns to the e-mail with the address kept, Forward to the code', async () => {
+    mountWith();
+    const before = window.history.length;
+    fillEmail('ana@example.com');
+    submitForm();
+    await vi.waitFor(() => expect(handle.step()).toBe('code'));
+    expect(window.history.length).toBe(before + 1);
+    expect(window.history.state).toMatchObject({ recoverStep: 'code' });
+    expect(JSON.stringify(window.history.state)).not.toContain('ana@'); // only the step name
+
+    window.history.replaceState(null, ''); // what the browser shows after Back
+    pop();
+    expect(handle.step()).toBe('email');
+    expect(q<HTMLInputElement>('#recover-email').value).toBe('ana@example.com');
+    expect(document.activeElement).toBe(q('h1'));
+
+    window.history.replaceState({ recoverStep: 'code' }, ''); // and after Forward
+    pop();
+    expect(handle.step()).toBe('code');
+  });
+
+  it('after destroy the page no longer answers Back', async () => {
+    mountWith();
+    fillEmail('ana@example.com');
+    submitForm();
+    await vi.waitFor(() => expect(handle.step()).toBe('code'));
+    handle.destroy();
+    window.history.replaceState(null, '');
+    expect(() => pop()).not.toThrow();
+    expect(document.getElementById('recover-email')).toBeNull();
+  });
+
+  it('when the sign-in code cannot load, the button comes back with a message instead of staying disabled', async () => {
+    const signIn = vi.fn(() => Promise.reject(new Error('chunk failed')));
+    mountWith(signIn);
+    fillEmail('ana@example.com');
+    submitForm();
+    await vi.waitFor(() => expect(handle.step()).toBe('code'));
+    typeCode('123456');
+    typePasswords('Correct-horse-9');
+    q<HTMLFormElement>('.recover-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(handle.step()).toBe('done'));
+    const btn = q<HTMLButtonElement>('#recover-signin');
+    btn.click();
+    expect(btn.disabled).toBe(true);
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    expect(text('#recover-signin-error')).toBe('Could not open the sign-in page. Check your connection and try again.');
+    btn.click();
+    expect(signIn).toHaveBeenCalledTimes(2);
+  });
+});

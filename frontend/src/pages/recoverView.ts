@@ -39,8 +39,11 @@ export type RecoverStep = 'email' | 'code' | 'done';
 export interface RecoverDeps {
   requestCode: (email: string) => Promise<AuthFlowResult>;
   confirm: (email: string, code: string, password: string) => Promise<AuthFlowResult>;
-  /** `email` is the address that was just recovered: the sign-in page opens with it filled in (login_hint). */
-  signIn: (email: string) => void;
+  /**
+   * `email` is the address that was just recovered: the sign-in page opens with it filled in (login_hint). A rejected
+   * promise (the sign-in code could not be loaded) gives the button back with a message (FP-08).
+   */
+  signIn: (email: string) => void | Promise<void>;
   locale?: AuthLocale;
 }
 
@@ -95,12 +98,11 @@ export function mountRecover(
   const confirm = deps.confirm ?? confirmRecovery;
   const signIn =
     deps.signIn ??
-    ((hint: string): void => {
+    ((hint: string): Promise<void> =>
       // To the app, not back to this form: login() defaults to the current page, which would be remembered as the
       // post-login target and send the person back to "Recover your access" right after signing in.
       // The recovered e-mail goes as login_hint: one less field to type (V4-06).
-      void import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html'), { loginHint: hint }));
-    });
+      import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html'), { loginHint: hint })));
 
   const requestCooldown = createCooldown(RECOVER_REQUEST_COOLDOWN);
   const confirmCooldown = createCooldown(RECOVER_CONFIRM_COOLDOWN);
@@ -124,6 +126,33 @@ export function mountRecover(
     setTicker(null);
     root.replaceChildren();
   };
+
+  // FP-08 / K-05 (round 4): each step is an entry in the history. Back on the code step returns to the e-mail step with
+  // the address still there (instead of leaving the page and losing it); Forward returns to the code without sending a
+  // new one. Only the step name is stored, never the e-mail, the code or the password.
+  const stepState = (step: RecoverStep): Record<string, unknown> => {
+    const prev: unknown = window.history.state;
+    return { ...(prev !== null && typeof prev === 'object' ? (prev as Record<string, unknown>) : {}), recoverStep: step };
+  };
+  const pushStep = (step: RecoverStep, replace = false): void => {
+    try {
+      if (replace) window.history.replaceState(stepState(step), '');
+      else window.history.pushState(stepState(step), '');
+    } catch {
+      // no History API: the steps still work, without Back
+    }
+  };
+  const historyStep = (): unknown => (window.history.state as { recoverStep?: unknown } | null)?.recoverStep;
+  const onPopState = (): void => {
+    if (destroyed) return;
+    const step = historyStep();
+    if (step === 'code') {
+      if (current !== 'code' && isPlausibleEmail(email)) renderCode();
+    } else if (current !== 'email') {
+      renderEmail(true);
+    }
+  };
+  window.addEventListener('popstate', onPopState);
 
   const heading = (text: string): HTMLHeadingElement => {
     const h1 = node('h1', { text });
@@ -219,6 +248,7 @@ export function mountRecover(
           renderSubmit();
         } else if (outcome.ok || outcome.status === 404) {
           renderCode();
+          pushStep('code');
         } else if (outcome.status === 400 || outcome.status === 422) {
           error.textContent = t('invalidEmail');
           input.setAttribute('aria-invalid', 'true');
@@ -376,6 +406,7 @@ export function mountRecover(
             passwordInput.value = '';
             confirmInput.value = '';
             renderDone(result.next === 'passkey_email' ? 'passkey' : 'password');
+            pushStep('done', true);
             return;
           }
           setBusy(false);
@@ -438,7 +469,10 @@ export function mountRecover(
     const other = node('button', { className: 'btn btn-secondary', id: 'recover-other-email', text: t('differentEmail') });
     other.type = 'button';
     other.addEventListener('click', () => {
-      if (!busy) renderEmail(true);
+      if (busy) return;
+      renderEmail(true);
+      // The e-mail step is the entry behind this one: step back to it too, so Back does not bring the code step again.
+      if (historyStep() === 'code') window.history.back();
     });
     const actions = node('div', { className: 'recover-actions' });
     actions.append(resend, other);
@@ -469,14 +503,29 @@ export function mountRecover(
     body.setAttribute('role', 'status');
     const btn = node('button', { className: 'btn btn-primary', id: 'recover-signin', text: t('signIn') });
     btn.type = 'button';
+    const error = node('p', { className: 'code-error', id: 'recover-signin-error' });
+    error.setAttribute('role', 'alert');
     let starting = false;
     btn.addEventListener('click', () => {
       if (starting) return;
       starting = true;
       btn.disabled = true;
-      signIn(email.trim());
+      error.textContent = '';
+      // FP-08: if the sign-in code cannot be loaded (network, a deploy replaced its chunk), the button was left disabled
+      // for good with no word. Now it comes back, with what happened.
+      const failed = (): void => {
+        starting = false;
+        if (destroyed) return;
+        btn.disabled = false;
+        error.textContent = t('signInLoadFailed');
+      };
+      try {
+        Promise.resolve(signIn(email.trim())).catch(failed);
+      } catch {
+        failed();
+      }
     });
-    root.append(h1, body, btn);
+    root.append(h1, body, btn, error);
     h1.focus();
   }
 
@@ -486,6 +535,7 @@ export function mountRecover(
     step: () => current,
     destroy() {
       destroyed = true;
+      window.removeEventListener('popstate', onPopState);
       setTicker(null);
       root.replaceChildren();
     },
