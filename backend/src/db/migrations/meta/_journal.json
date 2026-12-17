@@ -288,6 +288,13 @@
       "when": 1792515605000,
       "tag": "0040_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1792515606000,
+      "tag": "0041_rls_policies",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { zValidator } from '../validation/validator';
-import { dbMiddleware } from '../middleware/db';
+import { systemDbMiddleware } from '../middleware/db';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { getUserByEmail, getUserByKeycloakId, markEmailVerified, revokeTokensIssuedBefore } from '../db';
 import { users } from '../db/schema';
@@ -49,7 +49,8 @@ const GENERIC_REQUEST_MESSAGE = 'If an account exists for that address, a recove
 // Per-IP first: a flood is refused before the body is parsed or the DB touched.
 recovery.use('/request', rateLimit(POLICIES.recoveryRequestPerIp));
 recovery.use('/confirm', rateLimit(POLICIES.recoveryConfirmPerIp));
-recovery.use('*', dbMiddleware);
+// Recovery runs before any identity exists and reads accounts by email: the system handle (RLS ficha 06).
+recovery.use('*', systemDbMiddleware);
 
 /** Sent when recovery is switched off or Keycloak cannot be used right now. */
 function tryAgainLater(c: Context) {

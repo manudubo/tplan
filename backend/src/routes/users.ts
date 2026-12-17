@@ -7,6 +7,7 @@ import {
 } from '../db';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
+import { systemDbFor } from '../db/rls';
 import { accountDeletingResponse, isTokenRevoked, provisionUser, tokenRevokedResponse } from '../middleware/user';
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
@@ -199,7 +200,6 @@ usersRoute.delete(
       return fail(503, 'try_again_later');
     }
 
-    const db = c.get('db');
     const token = c.get('user');
     const { user } = await provisionUser(c);
     if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
@@ -222,7 +222,9 @@ usersRoute.delete(
     }
 
     log.info('account_deletion.requested', { request_id: c.get('requestId'), user_id: user.id, resumed: user.deletion_state !== null });
-    const state = await deleteAccount(c.env, db, user.id);
+    // Deletion erases rows of other people that name this person (blocks against them, invitations to their address):
+    // with the RLS switch on it runs on the system handle, like the sweeper that finishes it (db/rls.ts).
+    const state = await deleteAccount(c.env, systemDbFor(c), user.id);
     // PRD-02: the sign-in page must not show the deleted address (Keycloak's login-hint cookie) to the next person.
     for (const cookie of expireLoginHintCookies(c.env)) c.header('Set-Cookie', cookie, { append: true });
     const response: ApiResponse<{ state: 'deleted' | 'deleting' }> = { success: true, data: { state } };

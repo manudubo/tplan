@@ -6,6 +6,7 @@ import { dbMiddleware } from '../middleware/db';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { problem } from '../http/problem';
+import { setRlsContext } from '../db/rls';
 
 const publicRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -33,6 +34,7 @@ publicRoute.get('/trips/:slug', async (c) => {
     return problem(c, 400, 'invalid_slug', { error: 'Invalid slug' });
   }
 
+  await setRlsContext(c, 'shareSlug', slug);
   const result = await getTripBySlug(db, slug);
 
   if (!result) {
@@ -51,6 +53,7 @@ publicRoute.get('/trips/:slug', async (c) => {
 publicRoute.get('/trips/:slug/cover', async (c) => {
   const slug = c.req.param('slug');
   if (!slug || !UUID_RE.test(slug)) return problem(c, 400, 'invalid_slug', { error: 'Invalid slug' });
+  await setRlsContext(c, 'shareSlug', slug);
   const cover = await getPublicCover(c.get('db'), slug);
   if (!cover) return problem(c, 404, 'not_found', { error: 'Trip not found' });
   return coverResponse(c, cover, PUBLIC_COVER_CACHE);

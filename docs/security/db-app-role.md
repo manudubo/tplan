@@ -59,6 +59,10 @@ Put the old `DATABASE_URL` back in the `backend` service and restart it. The new
 REASSIGN OWNED BY travelmap_app TO travelmap; DROP OWNED BY travelmap_app; DROP ROLE travelmap_app;
 ```
 
+## Next: row-level security
+
+With the backend on `travelmap_app`, [rls-runbook.md](rls-runbook.md) turns on the policies of migration 0041, table by table (`scripts/rls.sh`), with a second role, `travelmap_jobs`, for the background jobs.
+
 ## For a new install
 
 `postgres/init/10-create-databases.sh` runs only when the volume is created. A later change can call the same script from there so new installs start with both roles; it is left as is for now so the existing server and a fresh install do not drift apart before step 3 is applied.

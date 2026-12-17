@@ -70,6 +70,8 @@ const SELFHOST: RawEnv = {
   AI_AGENT_ENABLED: 'false',
   STEPUP_REQUIRE_ACR: 'false',
   INVITE_EMAIL_ENABLED: 'false',
+  DB_RLS_CONTEXT: 'false',
+  DATABASE_URL_JOBS: '',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',

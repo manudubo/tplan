@@ -4,6 +4,7 @@ import { checkSchemaReady, SCHEMA_NOT_MIGRATED } from '../db/schema-guard';
 import type { Env, ContextVariables } from '../types';
 import { log } from '../observability/logger';
 import { problem } from '../http/problem';
+import { attachRlsScope, openRlsScope, rlsConfigProblem, rlsContextEnabled, systemDb } from '../db/rls';
 
 /**
  * Build the DB handle from the Worker env, or return null when the
@@ -59,6 +60,50 @@ export async function dbMiddleware(
     return problem(c, 503, SCHEMA_NOT_MIGRATED, { error: 'Service unavailable' });
   }
 
+  if (!rlsContextEnabled(c.env)) {
+    c.set('db', db);
+    await next();
+    return;
+  }
+
+  // RLS switch on (db/rls.ts): this request gets its own connection, carrying the caller's identity.
+  const misconfigured = rlsConfigProblem(c.env, 'neon');
+  if (misconfigured) {
+    log.error('db.rls_misconfigured', { reason: misconfigured });
+    return problem(c, 500, 'configuration_error', { error: 'Server configuration error' });
+  }
+  const sub = (c.get as (k: string) => { sub?: unknown } | undefined)('user')?.sub;
+  const scope = openRlsScope(c.env.DATABASE_URL, { authSub: typeof sub === 'string' ? sub : null });
+  attachRlsScope(c, scope);
+  c.set('db', scope.db);
+  let threw = false;
+  try {
+    await next();
+  } catch (err) {
+    threw = true;
+    throw err;
+  } finally {
+    await scope.release(threw || c.error !== undefined);
+  }
+}
+
+/**
+ * dbMiddleware for the privileged flows that look people up before anyone is signed in (account recovery): with the
+ * RLS switch on, the handle is the system one (DATABASE_URL_JOBS, BYPASSRLS); otherwise exactly dbMiddleware.
+ */
+export async function systemDbMiddleware(
+  c: Context<{ Bindings: Env; Variables: ContextVariables }>,
+  next: Next,
+) {
+  if (!rlsContextEnabled(c.env)) return dbMiddleware(c, next);
+  const misconfigured = rlsConfigProblem(c.env, 'neon');
+  const db = misconfigured ? null : systemDb(c.env);
+  if (!db) {
+    if (misconfigured) log.error('db.rls_misconfigured', { reason: misconfigured });
+    return problem(c, 500, 'configuration_error', { error: 'Server configuration error' });
+  }
+  const verdict = await checkSchemaReady(db, c.env.DATABASE_URL);
+  if (!verdict.ok) return problem(c, 503, SCHEMA_NOT_MIGRATED, { error: 'Service unavailable' });
   c.set('db', db);
   await next();
 }

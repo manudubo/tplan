@@ -174,6 +174,9 @@ services:
       STEPUP_REQUIRE_ACR: ${STEPUP_REQUIRE_ACR:-false}
       # Invitation e-mails to every invited address (docs/design/INVITATIONS.md): off unless "true".
       INVITE_EMAIL_ENABLED: ${INVITE_EMAIL_ENABLED:-false}
+      # Row-level security (docs/security/rls-runbook.md): off unless "true"; then DATABASE_URL_JOBS is required.
+      DB_RLS_CONTEXT: ${DB_RLS_CONTEXT:-false}
+      DATABASE_URL_JOBS: ${DATABASE_URL_JOBS:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
       NODE_OPTIONS: --max-old-space-size=192

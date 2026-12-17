@@ -1285,3 +1285,23 @@ describe('0040 invitations (e-mail stamp and invite links)', () => {
     expect(await q('SELECT count(*)::int AS n FROM trip_invite_links')).toEqual([{ n: 0 }]);
   });
 });
+
+describe('0041 row-level security policies (roadmap ficha 06)', () => {
+  it('applies on a populated database, creates the policies with RLS left off (reads unchanged), and running it again is a no-op', async () => {
+    db = await scratchDbAt('0039_place_bank');
+    const u = await seedUser('rls@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Kyoto')`, [u]);
+
+    await db.migrateToLatest();
+
+    expect(await q(`SELECT count(*)::int AS n FROM pg_policies WHERE policyname LIKE 'rls\\_%'`)).not.toEqual([{ n: 0 }]);
+    expect(await q(`SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND (relrowsecurity OR relforcerowsecurity)`)).toEqual([]);
+    // No setting, no RLS: the data reads as before.
+    expect(await q('SELECT count(*)::int AS n FROM trips')).toEqual([{ n: 1 }]);
+
+    const before = await q(`SELECT tablename, policyname, qual, with_check FROM pg_policies ORDER BY 1, 2`);
+    const sql = readFileSync(new URL('./migrations/0041_rls_policies.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    expect(await q(`SELECT tablename, policyname, qual, with_check FROM pg_policies ORDER BY 1, 2`)).toEqual(before);
+  });
+});

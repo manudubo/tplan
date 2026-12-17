@@ -3,6 +3,7 @@ import type { Env, ContextVariables, KeycloakJwtPayload } from '../types';
 import { upsertUser, EmailConflictError, type User, type UserClaims } from '../db';
 import { healOrphanedEmailOwner } from '../account/orphans';
 import { problem } from '../http/problem';
+import { setRlsContext, systemDbFor } from '../db/rls';
 
 /**
  * Fit a claim into a varchar(255) column. Keycloak builds `name` from first +
@@ -61,13 +62,18 @@ export async function provisionUser(
 ): Promise<{ user: User; created: boolean }> {
   const db = c.get('db');
   const claims = userClaimsFromJwt(c.get('user'));
+  let result: { user: User; created: boolean };
   try {
-    return await upsertUser(db, claims);
+    result = await upsertUser(db, claims);
   } catch (err) {
     if (!(err instanceof EmailConflictError)) throw err;
-    if ((await healOrphanedEmailOwner(c.env, db, claims)) !== 'healed') throw err;
-    return upsertUser(db, claims);
+    // Healing erases ANOTHER account's row (one Keycloak confirmed is gone): the system handle when RLS is on.
+    if ((await healOrphanedEmailOwner(c.env, systemDbFor(c), claims)) !== 'healed') throw err;
+    result = await upsertUser(db, claims);
   }
+  // RLS (db/rls.ts): from here on the request's statements run as this user. A no-op when the switch is off.
+  await setRlsContext(c, 'userId', result.user.id);
+  return result;
 }
 
 /**

@@ -30,6 +30,13 @@ export interface Env {
   DATABASE_URL: string;
   /** "neon" (HTTP, default on Workers) | "pg" (TCP, Node dev/seed/tests) — ARCH-02 */
   DB_DRIVER?: string;
+  /**
+   * Row-level security (migration 0041, db/rls.ts): "true" or "1" makes each request send its identity to Postgres
+   * (app.user_id and friends) on its own connection. Off by default; needs DB_DRIVER=pg and DATABASE_URL_JOBS.
+   */
+  DB_RLS_CONTEXT?: string;
+  /** A BYPASSRLS role without DDL for the sweeper and the privileged flows; read only when DB_RLS_CONTEXT is on. */
+  DATABASE_URL_JOBS?: string;
   /** Planner agent (src/agent/, routes/agent.ts): "true" or "1" turns it on. Off by default (docs/design/agente-planner.md). */
   AI_AGENT_ENABLED?: string;
   /**
