@@ -341,6 +341,9 @@ html {
   text-size-adjust: 100%;
   /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
   scroll-padding-top: calc(var(--jp-space-4) + var(--jp-nav-h));
+  /* C-02 (round 4, WCAG 2.4.11): a control reached with Tab is never left under the fixed bottom bar (its height already
+     includes the safe area; 0px while it is hidden). The editor adds the keyboard on top (trip-edit.css). */
+  scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-space-4));
 }
 
 body {
