@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # TravelMap backend for self-hosting. Build context: the repository root.
 #   docker build -f deploy/selfhost/backend/Dockerfile .
 #
@@ -9,7 +9,7 @@
 #
 # Images come from public.ecr.aws (official Docker library mirror) so pulls are
 # not subject to Docker Hub's anonymous rate limit.
-ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app

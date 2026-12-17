@@ -23,7 +23,7 @@ x-hardening: &hardening
 
 x-proxy: &proxy
   <<: *hardening
-  image: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine}
+  image: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
   command: ["caddy", "run", "--config", "/etc/caddy/${CADDY_CONFIG:?run via scripts/compose.sh}.Caddyfile", "--adapter", "caddyfile"]
   environment:
     PUBLIC_HOST: ${PUBLIC_HOST:-}
@@ -59,7 +59,7 @@ x-proxy: &proxy
 services:
   postgres:
     <<: *hardening
-    image: ${POSTGRES_IMAGE:-public.ecr.aws/docker/library/postgres:16-alpine}
+    image: ${POSTGRES_IMAGE:-public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-postgres
     environment:
       POSTGRES_USER: postgres
@@ -287,7 +287,7 @@ services:
   # INGRESS=cloudflared: outbound-only tunnel, no open ports.
   cloudflared:
     <<: *hardening
-    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2025.9.1}
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2025.9.1@sha256:4604b477520dc8322af5427da68b44f0bf814938e9d2e4814f2249ee4b03ffdf}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-cloudflared
     profiles: [cloudflared]
     command: ["tunnel", "--no-autoupdate", "run"]

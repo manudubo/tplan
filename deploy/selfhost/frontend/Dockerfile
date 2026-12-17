@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # TravelMap frontend for self-hosting (FRONTEND_MODE=selfhost, docs/SELF-HOSTING.md "Hosting the
 # frontend on this server"). Build context: the repository root.
 #   docker build -f deploy/selfhost/frontend/Dockerfile --target proxy .
@@ -15,8 +15,8 @@
 # docker-compose.frontend.yml; the defaults below are the same-origin values.
 #
 # Images come from public.ecr.aws (official Docker library mirror), like the other Dockerfiles.
-ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
-ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
