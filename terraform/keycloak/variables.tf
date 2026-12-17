@@ -742,3 +742,20 @@ variable "api_scopes" {
   type        = bool
   default     = false
 }
+
+variable "stepup_flow_enabled" {
+  description = "Roadmap 03: create the browser flow v2 (browser-passkey-v2: today's flow under Level of Authentication 1, plus a passkey step at LoA 2 for acr_values=2). Unbound until browser_flow_version = v2. docs/security/stepup-acr-runbook.md."
+  type        = bool
+  default     = false
+}
+
+variable "browser_flow_version" {
+  description = "The one pointer for the japan-trip browser flow: v1 = browser-passkey (today), v2 = browser-passkey-v2 (LoA step-up) together with the realm's acr.loa.map. Needs stepup_flow_enabled. Rollback = v1."
+  type        = string
+  default     = "v1"
+
+  validation {
+    condition     = contains(["v1", "v2"], var.browser_flow_version)
+    error_message = "browser_flow_version must be \"v1\" or \"v2\"."
+  }
+}

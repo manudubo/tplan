@@ -508,6 +508,11 @@ anything else keeps the default colours).
 `bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
 `FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
 
+**Frontend note, passkeys and step-up (roadmap 02 and 03).** `PASSKEY_SIGNAL=true` turns on the WebAuthn Signal API on the
+profile page (the complete passkey list also needs the backend's `PASSKEYS_FROM_BACKEND=true`). `STEPUP_ACR=true` is the page
+half of the backend's `STEPUP_REQUIRE_ACR`: turn both on together, only after the realm's step-up flow is live
+(`docs/security/stepup-acr-runbook.md`). Both are opt-in, off by default, read at the next frontend build.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

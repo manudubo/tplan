@@ -333,6 +333,33 @@ expect_has "master-mfa.tf: the OTP form is REQUIRED" 'authenticator     = "auth-
 case "$mfa_tf" in *'alias       = "master-browser-passkey"'*) t_fail "master-mfa.tf: the v1 flow is not redefined there" ;; *) t_ok "master-mfa.tf: the v1 flow is not redefined there" ;; esac
 expect_has "master-passkeys.tf: the binding reads the one pointer" "browser_flow = local.master_active_browser_flow" \
   "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
+
+# Roadmap 03: LoA step-up flow for the japan-trip realm, cloned flow plus one pointer, both off by default.
+apply_stubbed
+expect_eq "tfvars: the step-up flow is off and the browser pointer stays on v1 by default" "False v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["stepup_flow_enabled"], d["browser_flow_version"])' "$tfvars")"
+apply_stubbed STEPUP_FLOW_ENABLED=true
+expect_eq "STEPUP_FLOW_ENABLED=true plans (clone created, pointer unchanged)" 0 "$rc"
+expect_eq "  tfvars: clone on, pointer v1" "True v1" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["stepup_flow_enabled"], d["browser_flow_version"])' "$tfvars")"
+apply_stubbed STEPUP_FLOW_ENABLED=true BROWSER_FLOW_VERSION=v2
+expect_eq "BROWSER_FLOW_VERSION=v2 with the clone plans" 0 "$rc"
+expect_eq "  tfvars: browser pointer v2" v2 \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["browser_flow_version"])' "$tfvars")"
+apply_stubbed BROWSER_FLOW_VERSION=v2
+expect_eq "keycloak-apply.sh: browser pointer v2 without the clone is refused" 1 "$rc"
+expect_has "  and says to create the clone first" "BROWSER_FLOW_VERSION=v2 needs STEPUP_FLOW_ENABLED=true" "$out"
+apply_stubbed STEPUP_FLOW_ENABLED=yes
+expect_eq "keycloak-apply.sh: STEPUP_FLOW_ENABLED=yes refused" 1 "$rc"
+apply_stubbed STEPUP_FLOW_ENABLED=true BROWSER_FLOW_VERSION=v3
+expect_eq "keycloak-apply.sh: BROWSER_FLOW_VERSION=v3 refused" 1 "$rc"
+expect_eq ".env.example: STEPUP_FLOW_ENABLED=false and BROWSER_FLOW_VERSION=v1 are written out" 2 \
+  "$(grep -cE '^(STEPUP_FLOW_ENABLED=false|BROWSER_FLOW_VERSION=v1)$' "$HERE/../.env.example")"
+stepup_tf="$(cat "$HERE/../../../terraform/keycloak/stepup-flow.tf")"
+expect_has "stepup-flow.tf: the clone is named -v2 (practice: clone, edit, repoint)" 'alias       = "browser-passkey-v2"' "$stepup_tf"
+case "$stepup_tf" in *'alias       = "browser-passkey"'*) t_fail "stepup-flow.tf: the v1 flow is not redefined there" ;; *) t_ok "stepup-flow.tf: the v1 flow is not redefined there" ;; esac
+expect_has "flows.tf: the binding reads the one pointer" "browser_flow      = local.active_browser_flow" \
+  "$(cat "$HERE/../../../terraform/keycloak/flows.tf")"
 expect_has "master-passkeys.tf: v1 keeps its alias" 'alias       = "master-browser-passkey"' \
   "$(cat "$HERE/../../../terraform/keycloak/master-passkeys.tf")"
 

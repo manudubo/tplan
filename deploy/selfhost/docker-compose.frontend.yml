@@ -54,6 +54,10 @@ services:
         VITE_FEATURE_COVER_THEME: ${FEATURE_COVER_THEME:-false}
         # Place bank, ideas without a day in the trip editor (docs/design/PLACE-BANK.md, migration 0039): opt-in, off by default.
         VITE_FEATURE_PLACE_BANK: ${FEATURE_PLACE_BANK:-false}
+        # WebAuthn Signal API on the profile page (docs/design/roadmap/02-passkeys-signal-api.md): opt-in, off by default.
+        VITE_PASSKEY_SIGNAL: ${PASSKEY_SIGNAL:-false}
+        # Step-up sign-in before deleting the account or a passkey (docs/security/stepup-acr-runbook.md): opt-in, off by default.
+        VITE_STEPUP_ACR: ${STEPUP_ACR:-false}
         # Deployed commit in /version.json (deploy.sh exports it from git; audit 2026-12-12 annex 14).
         APP_COMMIT: ${APP_COMMIT:-}
     image: ${PROXY_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local}
