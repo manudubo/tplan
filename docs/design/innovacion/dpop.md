@@ -1,6 +1,8 @@
 # DPoP (tokens atados a una clave)
 
-Estado: **solo ficha**. Decisión previa del dueño: no ahora (`docs/design/DPOP-AND-RECOVERY-SCOPE.md`, 2.6).
+Estado: **primer experimento implementado, apagado** (2026-12-17; ver `docs/design/roadmap/04-dpop.md` y
+`docs/security/dpop-log-only.md`). La decisión previa "no ahora" (`docs/design/DPOP-AND-RECOVERY-SCOPE.md`, 2.6) quedó
+reemplazada cuando el dueño pidió desarrollar todas las fichas.
 Origen: anexo 09 Innovación 2, anexo 13 X-ID-4. Citas: README, C-14, C-17, C-18.
 
 ## Ficha

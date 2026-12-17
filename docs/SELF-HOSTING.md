@@ -508,6 +508,10 @@ anything else keeps the default colours).
 `bank_places`, migration 0039, `/api/trips/:id/bank`) ships always and the migrator applies it; the editor shows it only when
 `FEATURE_PLACE_BANK=true` in `deploy/selfhost/.env` (opt-in, off by default, read at the next frontend build, which `update.sh` runs).
 
+**Frontend note, DPoP proofs (docs/security/dpop-log-only.md).** `FEATURE_DPOP=true` makes the browser sign each API call
+with a non-extractable key (RFC 9449 proof in a `DPoP` header); the backend checks and only logs them with `DPOP_MODE=log`
+(set `DPOP_PUBLIC_ORIGIN` to the public origin). Both off by default; turn the backend on first. Nothing is refused either way.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
