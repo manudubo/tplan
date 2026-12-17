@@ -1,0 +1,149 @@
+name: UX review
+
+# UX review of each pull request (audit 2026-12-12 annex 13, "UX con Playwright"; roadmap 10, step 5;
+# docs/practices/ux-review-ci.md; guarded by frontend/tests/workflows-ux-review.test.ts and scripts/ux-review/*.test.mjs).
+# Written, not yet run ("escrito, sin correr").
+#
+# OFF until the owner turns it on: every job requires the repository variable UX_REVIEW_ENABLED == 'true'.
+#
+#   shots    builds the pull request's frontend against the mocked API and IdP of the e2e fixtures (no Keycloak, no backend),
+#            works out the touched views from the changed paths (scripts/ux-review/view-map.json, all views when unsure),
+#            takes screenshots at 390, 768, 1280 and 1920 px in light and dark, runs axe on each, compares with the committed
+#            visual baselines where they exist, and uploads two artifacts: everything (3 days) and the summary (1 day).
+#            It runs the pull request's code, so it has no write permission, no secret and no token on disk.
+#   comment  holds the only write permission (pull-requests: write, plus contents: read to check out the scripts) and no
+#            secret. It runs the scripts of the BASE commit, installs nothing, reads only the summary artifact, validates it
+#            against a closed schema and creates or edits ONE comment. It never approves, merges, labels or pushes.
+#
+# Comment only: no step fails on an axe finding or a picture difference, and the workflow is not a required check.
+# No model: an LLM step could be added later with the split-job pattern of qa-continuous-audit.yml (AI-01 to AI-03).
+# Never on a fork, on Dependabot or on a draft. GitHub-hosted runners only: the self-hosted runners live on the production
+# host and only run trusted code of main (A1, OPS-01, OPS-04). Every install skips lifecycle scripts.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'frontend/**'
+      - 'tests/e2e/fixtures/**'
+      - 'tests/e2e/ux-review.spec.ts'
+      - 'tests/playwright.config.ts'
+      - 'tests/package-lock.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/ux-review/**'
+      - '.github/workflows/ux-review.yml'
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: ux-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    if: vars.UX_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # The merge commit of the pull request; fetch-depth 2 so HEAD^1..HEAD is exactly what it changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: 'npm'
+      - name: Views the pull request touches
+        id: views
+        run: |
+          git diff --name-only HEAD^1..HEAD > "$RUNNER_TEMP/changed.txt"
+          node scripts/ux-review/views.mjs "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      # The build env of the e2e and visual-baselines jobs, with the styleguide page. The origins are never contacted: the
+      # specs mock the API, the IdP and every third party. The preview server is started by Playwright's webServer.
+      - name: Build frontend (with the styleguide page)
+        run: npm run build:frontend
+        env:
+          VITE_STYLEGUIDE: '1'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      - run: npm i --no-save --ignore-scripts axe-core@4.12.1
+      # Reports, never fails on findings: a test fails only when its page does not open, and that shot is then missing
+      # from the summary. continue-on-error so the summary and the comment still happen.
+      - name: Screenshots, axe and baseline comparison
+        continue-on-error: true
+        run: npx playwright test --project=chromium e2e/ux-review.spec.ts --retries=0
+        working-directory: tests
+        env:
+          UX_REVIEW_DIR: ${{ runner.temp }}/ux-review
+          UX_REVIEW_VIEWS: ${{ steps.views.outputs.views }}
+          SKIP_REAL_AUTH: 'true'
+          CI_AXE: '1'
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          PW_WORKERS: '2'
+      - name: Upload screenshots, diffs and report
+        id: full
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux-review
+          path: |
+            ${{ runner.temp }}/ux-review/
+            tests/playwright-report/
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Build and validate the summary
+        env:
+          UX_REVIEW_VIEWS: ${{ steps.views.outputs.views }}
+          UX_REVIEW_FALLBACK: ${{ steps.views.outputs.fallback }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARTIFACT_ID: ${{ steps.full.outputs.artifact-id }}
+        run: node scripts/ux-review/build-summary.mjs "$RUNNER_TEMP/ux-review" "$RUNNER_TEMP/ux-summary.json"
+      - name: Upload the summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux-review-summary
+          path: ${{ runner.temp }}/ux-summary.json
+          if-no-files-found: error
+          retention-days: 1
+
+  comment:
+    needs: shots
+    if: vars.UX_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # The base commit: the schema, the view list and the publisher come from the target branch, not from the pull request.
+      - name: Checkout the base commit (review scripts only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ux-review
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+      - name: Download the summary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ux-review-summary
+          path: ${{ runner.temp }}/ux-review-summary
+      - name: Create or edit the one UX comment (validated again, numbers and rule ids only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ux-review/publish-comment.mjs "$RUNNER_TEMP/ux-review-summary/ux-summary.json"
