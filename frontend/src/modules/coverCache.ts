@@ -10,6 +10,8 @@
 
 export const COVER_CACHE = 'tplan-covers-v1';
 export const MAX_COVERS = 60;
+/** localStorage key of the seed colours taken from these covers (coverThemeApply.ts): per trip and cover version, same life. */
+export const COVER_THEME_STORE = 'tplan-cover-theme-v1';
 
 /** The slice of the Cache Storage API this module uses (a fake in tests). */
 export interface CoverStore {
@@ -50,6 +52,11 @@ export function coverStore(): CoverStore | null {
 export function clearCoverCache(): void {
   try {
     void coverStore()?.clear().catch(() => {});
+  } catch {
+    // no storage: nothing to clear
+  }
+  try {
+    localStorage.removeItem(COVER_THEME_STORE);
   } catch {
     // no storage: nothing to clear
   }

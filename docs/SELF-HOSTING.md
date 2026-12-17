@@ -494,6 +494,11 @@ the create dialog searches the place with the same geocoder the editor uses, the
 (`POST /api/trips`, then `POST /api/trips/:id/destinations`). The switch is `FEATURE_DEST_FIRST` in `deploy/selfhost/.env`
 (`false` brings back the name-first form at the next frontend build, which `update.sh` runs; unset or anything else leaves it on).
 
+**Frontend note, trip colour from its cover (opt-in; `docs/design/COVER-THEME.md`).** No server step and no migration: the
+browser reads the uploaded cover it already shows, takes one colour from it and keeps it on the device. The switch is
+`FEATURE_COVER_THEME` in `deploy/selfhost/.env` (`true` turns it on at the next frontend build, which `update.sh` runs; unset or
+anything else keeps the default colours).
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
