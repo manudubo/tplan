@@ -2062,3 +2062,18 @@ any of the three off), `SHUTDOWN_TIMEOUT_MS`,
 `.planning/qa/SELFHOST-REPORT.md`): real Tailscale Funnel, Cloudflare Tunnel,
 Let's Encrypt and real email delivery were simulated locally (TLS front with a
 private CA, Mailpit). Steps 7–9 above are the real-world check.
+
+## Runtime upgrades: Node 24, Postgres 18 and PostGIS (roadmap 01 and 07)
+
+Nothing changes until you set a variable in `.env`; unset, the stack runs Node 22 and `postgres:16-alpine`
+as before.
+
+- **Node.** `NODE_IMAGE` (commented in `.env.example`) builds the backend, `migrate` and the proxy on another Node
+  image. Set it to the Node 24 line once the workflow **Upgrade compatibility** is green on `main`, then
+  `./scripts/deploy.sh`; delete the line and deploy again to go back.
+- **Postgres 18 with PostGIS.** `POSTGRES_IMAGE` and `POSTGRES_VOLUME=pgdata18` move both databases (app and
+  Keycloak) to a new volume, restored from a backup; the old `pgdata` volume stays as the rollback. Never set
+  them without following the runbook `docs/security/upgrade-postgres-18-postgis.md`: on the new volume alone the
+  stack starts with empty databases.
+- **Places near the hotel.** `PLACES_NEARBY_ENABLED=true` turns on `GET /api/nearby/trips/:tripId/destinations/:destId`
+  (off: 404). It uses PostGIS when the extension is installed and a haversine query otherwise, with the same results.
