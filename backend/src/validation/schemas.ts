@@ -531,3 +531,23 @@ export const InvitationSettingsSchema = z
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change', params: rule('empty_patch') });
+
+/**
+ * A new invite link of a trip (docs/design/INVITATIONS.md, 0040). `max_uses`: 1 to 50, or null for no limit; left out, the
+ * role's default (1 for an editor link, no limit for a viewer link). `expires_in_days`: 1 to 30, 14 when left out. Strict.
+ * The numbers are the 0040 CHECKs and INVITE_LINK_LIMITS (db/queries/invite-links.ts).
+ */
+export const CreateInviteLinkSchema = z
+  .object({
+    role: z.enum(COLLABORATOR_ROLES),
+    max_uses: z.number().int().min(1).max(50).nullable().optional(),
+    expires_in_days: z.number().int().min(1).max(30).optional(),
+  })
+  .strict();
+
+/** Join a trip with an invite link: the token as the app read it from the link (43 URL-safe characters). Strict. */
+export const JoinInviteLinkSchema = z
+  .object({
+    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  })
+  .strict();

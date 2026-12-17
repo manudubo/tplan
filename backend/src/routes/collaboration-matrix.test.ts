@@ -73,6 +73,8 @@ interface World {
   dest2Id: number;
   transitId: number;
   expenseId: number;
+  /** a live invite link of the owner (0040). */
+  linkId: number;
 }
 
 async function user(sub: string) {
@@ -131,6 +133,11 @@ async function world(): Promise<World> {
   await addCollaborator(trip.id, editor.id, 'editor', 'accepted', owner.id);
   const viewerRowId = await addCollaborator(trip.id, viewer.id, 'viewer', 'accepted', owner.id);
   const pendingRowId = await addCollaborator(trip.id, pending.id, 'editor', 'pending', owner.id);
+  const { rows: linkRows } = await testPool().query(
+    `INSERT INTO trip_invite_links (trip_id, created_by, token_hash, role, expires_at)
+     VALUES ($1, $2, repeat('ab', 32), 'viewer', now() + interval '14 days') RETURNING id`,
+    [trip.id, owner.id],
+  );
 
   return {
     tripId: trip.id,
@@ -146,6 +153,7 @@ async function world(): Promise<World> {
     dest2Id: dest2.id,
     transitId: transitRows[0].id as number,
     expenseId: expenseRows[0].id as number,
+    linkId: linkRows[0].id as number,
   };
 }
 
@@ -185,6 +193,8 @@ const ROWS: Row[] = [
   { method: 'PUT', template: '/api/trips/invitations/settings', needs: 'self', ok: 200, body: () => ({ block_all: false }) },
   { method: 'DELETE', template: '/api/trips/invitations/blocks/:blockId', needs: 'self', ok: 200 },
   { method: 'GET', template: '/api/trips/transfers', needs: 'self', ok: 200 },
+  // Joining with an invite link (0040): the token is the permission, the caller joins as themselves
+  { method: 'POST', template: '/api/trips/invitations/link', needs: 'self', ok: 200 },
   { method: 'POST', template: '/api/trips/transfers/:tripId/accept', needs: 'self', ok: 200 },
   { method: 'POST', template: '/api/trips/transfers/:tripId/decline', needs: 'self', ok: 200 },
   // Trip
@@ -251,6 +261,10 @@ const ROWS: Row[] = [
   { method: 'DELETE', template: `${T}/transfer`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/membership`, needs: 'member', ok: 200 },
+  // Invite links (0040): whoever holds one joins, so making, listing and revoking them is the owner's alone
+  { method: 'GET', template: `${T}/invite-links`, needs: 'manage_collaborators', ok: 200 },
+  { method: 'POST', template: `${T}/invite-links`, needs: 'manage_collaborators', ok: 201, body: () => ({ role: 'viewer' }) },
+  { method: 'DELETE', template: `${T}/invite-links/:linkId`, needs: 'manage_collaborators', ok: 200 },
 ];
 
 function fill(template: string, w: World, tripId = w.tripId): string {
@@ -263,6 +277,7 @@ function fill(template: string, w: World, tripId = w.tripId): string {
     .replace(':transitId', String(w.transitId))
     .replace(':expenseId', String(w.expenseId))
     .replace(':currency', 'USD')
+    .replace(':linkId', String(w.linkId))
     .replace(':collaboratorId', String(w.pendingRowId))
     .replace(':invitationId', String(w.pendingRowId));
 }

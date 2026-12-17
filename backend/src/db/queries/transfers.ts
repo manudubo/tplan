@@ -135,6 +135,7 @@ export async function isOwnTransferExpired(db: Db, tripId: number, userId: numbe
  *   reassigned    members invited by the former owner are now invited_by the new owner, so deleting the former
  *                 owner's account later (invited_by cascades) cannot remove them from the trip
  *   feed          the calendar subscription link is switched off and its token deleted
+ *   links         the invite links of the trip (0040) are deleted: they were the former owner's offer
  *
  * Budget, expenses, rates and booking references hang off trip_id, so they stay with the trip: the new owner has
  * them, the former owner no longer does (owner-only data). Returns false when nothing moved.
@@ -183,6 +184,11 @@ export async function acceptTransfer(db: Db, tripId: number, userId: number): Pr
             USING moved m
        WHERE f.trip_id = m.trip_id
       RETURNING f.trip_id
+    ), links AS (
+      DELETE FROM trip_invite_links l
+            USING moved m
+       WHERE l.trip_id = m.trip_id
+      RETURNING l.id
     )
     SELECT (SELECT count(*) FROM moved)::int AS moved`);
   return (rows[0]?.moved ?? 0) === 1;

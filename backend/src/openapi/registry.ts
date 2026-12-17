@@ -24,6 +24,8 @@ import {
   OtpVerifySchema,
   PasswordChangeConfirmSchema,
   ProposeTransferSchema,
+  CreateInviteLinkSchema,
+  JoinInviteLinkSchema,
   RecoveryConfirmSchema,
   RecoveryRequestSchema,
   ReorderActivitiesSchema,
@@ -481,6 +483,38 @@ export const ROUTES: readonly RouteDoc[] = [
   { method: 'get', path: '/api/trips/transfers', summary: 'The ownership offers waiting for the user.', tag: SHARING },
   { method: 'post', path: '/api/trips/transfers/{tripId}/accept', summary: 'Accept an ownership offer.', tag: SHARING, problems: { 410: ['transfer_expired'] } },
   { method: 'post', path: '/api/trips/transfers/{tripId}/decline', summary: 'Decline an ownership offer.', tag: SHARING },
+
+  // Invite links (0040, docs/design/INVITATIONS.md): the token is shown once; whoever holds it joins with its role
+  {
+    method: 'get',
+    path: '/api/trips/{tripId}/invite-links',
+    summary: 'The live invite links of a trip (never their tokens).',
+    tag: SHARING,
+    problems: { 403: ['insufficient_role'] },
+  },
+  {
+    method: 'post',
+    path: '/api/trips/{tripId}/invite-links',
+    summary: 'Make an invite link with a role. The answer carries the token, once.',
+    tag: SHARING,
+    body: CreateInviteLinkSchema,
+    ok: [created('The link, with its token.')],
+    problems: { 409: ['invite_link_limit'] },
+  },
+  {
+    method: 'delete',
+    path: '/api/trips/{tripId}/invite-links/{linkId}',
+    summary: 'Revoke an invite link.',
+    tag: SHARING,
+  },
+  {
+    method: 'post',
+    path: '/api/trips/invitations/link',
+    summary: 'Join a trip with an invite link token.',
+    tag: SHARING,
+    body: JoinInviteLinkSchema,
+    problems: { 409: ['collaborator_limit'], 410: ['invite_link_gone'] },
+  },
 
   // Budget
   {

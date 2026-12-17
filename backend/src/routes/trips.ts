@@ -121,6 +121,7 @@ import type { Hotel } from '../db/queries/destinations';
 import budgetRoute from './budget';
 import coverRoute from './cover';
 import calendarLinkRoute from './calendar-link';
+import inviteLinksRoute, { joinInviteLinkHandler, joinInviteLinkValidator } from './invite-links';
 import { recordEvent } from '../observability/app-events';
 import { problem, problemBody } from '../http/problem';
 
@@ -145,6 +146,10 @@ tripsRoute.route('/:tripId', coverRoute);
 // The calendar subscription link (EXPORT-02): /:tripId/calendar[/reset]. Owner only. The public feed itself
 // is routes/calendar.ts, mounted outside this router because its credential is the token in the path.
 tripsRoute.route('/:tripId', calendarLinkRoute);
+
+// Invite links (0040, docs/design/INVITATIONS.md): /:tripId/invite-links[/:linkId], owner only; joining with one is
+// POST /invitations/link below, for anybody signed in.
+tripsRoute.route('/:tripId', inviteLinksRoute);
 
 // Ownership checks (trip → destination → day → activity) are single-JOIN
 // queries in db/queries/ownership.ts (M-02). A resource that exists but
@@ -313,6 +318,17 @@ tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   const response: ApiResponse<typeof accepted> = { success: true, data: accepted };
   return c.json(response);
 });
+
+/**
+ * POST /api/trips/invitations/link   { token }
+ * Join a trip with an invite link (0040, docs/design/INVITATIONS.md): routes/invite-links.ts, joinInviteLinkHandler.
+ */
+tripsRoute.post(
+  '/invitations/link',
+  rateLimit(POLICIES.inviteLinkJoinPerIp, POLICIES.inviteLinkJoinPerUser),
+  joinInviteLinkValidator,
+  (c) => joinInviteLinkHandler(c),
+);
 
 tripsRoute.post('/invitations/:invitationId/decline', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
