@@ -115,7 +115,9 @@ services:
     environment:
       ENVIRONMENT: production
       DB_DRIVER: pg
-      DATABASE_URL: postgresql://travelmap:${APP_DB_PASSWORD}@postgres:5432/travelmap
+      # BACKEND_DATABASE_URL in .env moves only the backend to the role without DDL (docs/security/db-app-role.md);
+      # unset = the owner role, as before. migrate below always keeps the owner.
+      DATABASE_URL: ${BACKEND_DATABASE_URL:-postgresql://travelmap:${APP_DB_PASSWORD}@postgres:5432/travelmap}
       PG_POOL_MAX: ${PG_POOL_MAX:-10}
       # DB-06: per-session limits (ms; 0 = off). docs/SELF-HOSTING.md.
       PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-15000}

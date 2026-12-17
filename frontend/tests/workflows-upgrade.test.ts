@@ -130,10 +130,18 @@ describe('Node version pins agree (ficha 01)', () => {
 
 describe('upgrade-compat.yml: Node 24 suites (ficha 01, first experiment)', () => {
   it('runs on pull requests that touch a version, weekly and on demand, and only reads the repository', () => {
-    const on = compat.on as { pull_request: { paths: string[] }; schedule: Array<{ cron: string }>; workflow_dispatch: unknown };
+    const on = compat.on as {
+      pull_request: { paths: string[] };
+      push: { branches: string[]; paths: string[] };
+      schedule: Array<{ cron: string }>;
+      workflow_dispatch: unknown;
+    };
     for (const p of ['.nvmrc', 'package-lock.json', 'deploy/selfhost/backend/Dockerfile', 'deploy/selfhost/docker-compose.prod.yml', 'backend/src/db/migrations/**']) {
       expect(on.pull_request.paths).toContain(p);
     }
+    // The same paths on main, so the runbooks' "green on main" has a run to look at.
+    expect(on.push.branches).toEqual(['main']);
+    expect(on.push.paths).toEqual(on.pull_request.paths);
     expect(on.schedule).toHaveLength(1);
     expect(on).toHaveProperty('workflow_dispatch');
     expect(compat.permissions).toEqual({ contents: 'read' });

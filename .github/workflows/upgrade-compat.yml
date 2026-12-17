@@ -21,6 +21,21 @@ on:
       - 'deploy/selfhost/docker-compose.prod.yml'
       - 'scripts/ci/pg-dump-service.sh'
       - '.github/workflows/upgrade-compat.yml'
+  # Also on main itself, so the postgres18-backend job has a result there (the Postgres 18 runbook asks for it
+  # green on main before production moves).
+  push:
+    branches: [main]
+    paths:
+      - '.nvmrc'
+      - 'package-lock.json'
+      - 'frontend/package.json'
+      - 'backend/package.json'
+      - 'backend/src/db/migrations/**'
+      - 'deploy/selfhost/backend/Dockerfile'
+      - 'deploy/selfhost/frontend/Dockerfile'
+      - 'deploy/selfhost/docker-compose.prod.yml'
+      - 'scripts/ci/pg-dump-service.sh'
+      - '.github/workflows/upgrade-compat.yml'
   # Weekly, a day after the full CI run, and on demand.
   schedule:
     - cron: '17 5 * * 2'

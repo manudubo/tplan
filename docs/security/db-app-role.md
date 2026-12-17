@@ -36,12 +36,14 @@ Run on the server, in `deploy/selfhost`. Take a backup first.
        -v owner_role=travelmap -v app_role=travelmap_app -v app_pw="$APP_RUNTIME_DB_PASSWORD" \
        -f - < postgres/roles/split-app-role.sql
    ```
-3. Point only the backend at the new role. In `docker-compose.prod.yml`, in the `backend` service (not `migrate`):
-   ```diff
-   -      DATABASE_URL: postgresql://travelmap:${APP_DB_PASSWORD}@postgres:5432/travelmap
-   +      DATABASE_URL: postgresql://travelmap_app:${APP_RUNTIME_DB_PASSWORD:?set in .env}@postgres:5432/travelmap
+3. Point only the backend at the new role, with one line in `.env` (no change to `docker-compose.prod.yml`: its
+   `backend` service reads `BACKEND_DATABASE_URL` and falls back to the owner role when it is unset):
+   ```sh
+   cd ~/travelmap/deploy/selfhost && cp -p .env .env.bak-app-role && \
+     echo 'BACKEND_DATABASE_URL=postgresql://travelmap_app:${APP_RUNTIME_DB_PASSWORD}@postgres:5432/travelmap' >> .env
    ```
-   The `migrate` service keeps `travelmap`.
+   The single quotes keep `${APP_RUNTIME_DB_PASSWORD}` literal: Compose fills it in from `.env`. The `migrate` service
+   keeps `travelmap`.
 4. Restart the backend and check it:
    ```sh
    ./scripts/compose.sh up -d backend
@@ -54,7 +56,7 @@ Run on the server, in `deploy/selfhost`. Take a backup first.
 
 ## Rollback
 
-Put the old `DATABASE_URL` back in the `backend` service and restart it. The new role can stay; to remove it:
+Delete the `BACKEND_DATABASE_URL` line from `.env` and restart the backend (`./scripts/compose.sh up -d backend`). The new role can stay; to remove it:
 ```sql
 REASSIGN OWNED BY travelmap_app TO travelmap; DROP OWNED BY travelmap_app; DROP ROLE travelmap_app;
 ```
