@@ -1,0 +1,77 @@
+/* Motion v2 (VITE_FEATURE_MOTION_V2, off by default; docs/design/MOTION-SYSTEM.md): short same-document View Transitions.
+   Inert unless <html> carries data-motion-vt, which only runMotionTransition (modules/motion.ts) sets while one runs, and
+   never with reduced motion; the no-preference query below is a second lock. Only opacity and translate move, with the
+   --jp-dur-* tokens. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A tap while one runs reaches the page, not the snapshot: a second tap on a day tab is not lost (fluidity.md). */
+  html[data-motion-vt]::view-transition {
+    pointer-events: none;
+  }
+
+  /* The page itself holds still: only the named parts move. The nav and the map keep their own names (core.css). */
+  html[data-motion-vt='day']::view-transition-old(root),
+  html[data-motion-vt='day']::view-transition-new(root),
+  html[data-motion-vt='reorder']::view-transition-old(root),
+  html[data-motion-vt='reorder']::view-transition-new(root) {
+    animation: none;
+  }
+
+  html[data-motion-vt]::view-transition-group(*) {
+    animation-duration: var(--jp-dur-context);
+    animation-timing-function: var(--jp-ease);
+  }
+
+  /* Day tab: the day's list leaves fast and the next one arrives from the side the tab is on. */
+  html[data-motion-vt='day'] #legend-grid,
+  html[data-motion-vt='day'] .te-day-panel {
+    view-transition-name: jp-day;
+  }
+
+  html[data-motion-vt='day']::view-transition-old(jp-day) {
+    animation: jp-mvt-out var(--jp-dur-feedback) var(--jp-ease-in) both;
+  }
+
+  html[data-motion-vt='day']::view-transition-new(jp-day) {
+    animation: jp-mvt-in var(--jp-dur-context) var(--jp-ease-out) both;
+  }
+
+  html[data-motion-vt='day'][data-motion-dir='back']::view-transition-new(jp-day) {
+    animation-name: jp-mvt-in-back;
+  }
+
+  /* A stop dropped in its new place: each row (named one by one by the helper) travels there; the group does it. */
+
+  /* Closing a sheet or dialog: the panel slides down as it fades, the dimmed page cross-fades back. */
+  html[data-motion-vt='sheet'] dialog.jp-sheet[open] .jp-sheet__panel {
+    view-transition-name: jp-sheet;
+  }
+
+  html[data-motion-vt='sheet']::view-transition-old(root),
+  html[data-motion-vt='sheet']::view-transition-new(root) {
+    animation-duration: var(--jp-dur-enter);
+  }
+
+  html[data-motion-vt='sheet']::view-transition-group(jp-sheet) {
+    animation: none;
+  }
+
+  html[data-motion-vt='sheet']::view-transition-old(jp-sheet) {
+    animation: jp-mvt-sheet-out var(--jp-dur-enter) var(--jp-ease-in) both;
+  }
+}
+
+@keyframes jp-mvt-out {
+  to { opacity: 0; }
+}
+
+@keyframes jp-mvt-in {
+  from { opacity: 0; translate: var(--jp-motion-shift) 0; }
+}
+
+@keyframes jp-mvt-in-back {
+  from { opacity: 0; translate: calc(-1 * var(--jp-motion-shift)) 0; }
+}
+
+@keyframes jp-mvt-sheet-out {
+  to { opacity: 0; translate: 0 calc(3 * var(--jp-motion-shift)); }
+}

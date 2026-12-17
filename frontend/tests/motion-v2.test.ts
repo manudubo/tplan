@@ -1,0 +1,178 @@
+// Motion v2 (docs/design/MOTION-SYSTEM.md): runMotionTransition, the one door to the same-document View Transitions behind
+// VITE_FEATURE_MOTION_V2. Off (the default) it must change nothing; on, it detects the API, falls back to an instant update,
+// handles every promise, and keeps the focus where the update leaves it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runMotionTransition, supportsViewTransitions } from '@/modules/motion';
+import { isMotionV2Enabled } from '@/modules/motionFlag';
+
+type Doc = { startViewTransition?: unknown };
+const ROOT = join(__dirname, '..', '..');
+const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+/** A View Transition stand-in: runs the update on the next microtask, and lets the test end or skip it. */
+function stubVt(opts: { skip?: boolean } = {}) {
+  const calls: Array<() => void> = [];
+  const finish: Array<() => void> = [];
+  (document as unknown as Doc).startViewTransition = vi.fn((cb: () => void) => {
+    calls.push(cb);
+    const updateCallbackDone = Promise.resolve().then(cb);
+    if (opts.skip) {
+      const err = (): DOMException => new DOMException('Transition was skipped', 'AbortError');
+      return { ready: Promise.reject(err()), finished: Promise.reject(err()), updateCallbackDone: updateCallbackDone.then(() => Promise.reject(err())) };
+    }
+    let done!: () => void;
+    const finished = new Promise<void>((r) => { done = r; });
+    finish.push(done);
+    return { ready: Promise.resolve(), finished, updateCallbackDone };
+  });
+  return { calls, finish };
+}
+
+function reduceMotion(on: boolean): void {
+  vi.spyOn(window, 'matchMedia').mockImplementation(((q: string) => ({ matches: on && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia);
+}
+
+beforeEach(() => reduceMotion(false));
+afterEach(() => {
+  delete (document as unknown as Doc).startViewTransition;
+  delete document.documentElement.dataset['motionVt'];
+  delete document.documentElement.dataset['motionDir'];
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('the switch VITE_FEATURE_MOTION_V2', () => {
+  it('is opt-in: unset or anything else is off', () => {
+    expect(isMotionV2Enabled(undefined)).toBe(false);
+    expect(isMotionV2Enabled('')).toBe(false);
+    expect(isMotionV2Enabled('false')).toBe(false);
+    expect(isMotionV2Enabled('maybe')).toBe(false);
+    for (const on of ['true', '1', 'on', 'yes', ' TRUE ']) expect(isMotionV2Enabled(on)).toBe(true);
+  });
+
+  it('is declared like the other build switches (env list, Dockerfile, compose, .env.example, self-hosting note), off by default', () => {
+    expect(read('frontend/build/optionalEnv.ts')).toContain("'VITE_FEATURE_MOTION_V2'");
+    expect(read('deploy/selfhost/frontend/Dockerfile')).toMatch(/ARG VITE_FEATURE_MOTION_V2=\n/);
+    expect(read('deploy/selfhost/frontend/Dockerfile')).toContain('VITE_FEATURE_MOTION_V2=${VITE_FEATURE_MOTION_V2}');
+    expect(read('deploy/selfhost/docker-compose.frontend.yml')).toContain('VITE_FEATURE_MOTION_V2: ${FEATURE_MOTION_V2:-false}');
+    expect(read('deploy/selfhost/.env.example')).toMatch(/^FEATURE_MOTION_V2=false$/m);
+    expect(read('docs/SELF-HOSTING.md')).toContain('FEATURE_MOTION_V2');
+  });
+});
+
+describe('runMotionTransition', () => {
+  it('reads the build switch: unset means off, so nothing starts even where the API exists', () => {
+    const vt = stubVt();
+    const update = vi.fn();
+    expect(runMotionTransition('day', update)).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(vt.calls).toHaveLength(0);
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
+    expect(runMotionTransition('day', vi.fn())).toBe(true);
+  });
+
+  it('flag off: the update runs at once, no transition, no attribute, no name: exactly the old behaviour', () => {
+    const vt = stubVt();
+    const row = document.body.appendChild(document.createElement('li'));
+    const update = vi.fn();
+    expect(runMotionTransition('reorder', update, { enabled: false, named: () => [row] })).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(vt.calls).toHaveLength(0);
+    expect(document.documentElement.dataset['motionVt']).toBeUndefined();
+    expect(row.style.getPropertyValue('view-transition-name')).toBe('');
+  });
+
+  it('detects the API: without startViewTransition it falls back to an instant update', () => {
+    expect(supportsViewTransitions()).toBe(false);
+    const update = vi.fn();
+    expect(runMotionTransition('day', update, { enabled: true })).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    stubVt();
+    expect(supportsViewTransitions()).toBe(true);
+  });
+
+  it('never starts one with reduced motion or in a hidden tab', () => {
+    const vt = stubVt();
+    reduceMotion(true);
+    const update = vi.fn();
+    expect(runMotionTransition('day', update, { enabled: true })).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    reduceMotion(false);
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    expect(runMotionTransition('day', update, { enabled: true })).toBe(false);
+    vis.mockRestore();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(vt.calls).toHaveLength(0);
+  });
+
+  it('on: scopes the CSS with data-motion-vt and the direction, runs the update once, and cleans up when it ends', async () => {
+    const vt = stubVt();
+    const update = vi.fn();
+    expect(runMotionTransition('day', update, { enabled: true, direction: 'back' })).toBe(true);
+    const root = document.documentElement;
+    expect(root.dataset['motionVt']).toBe('day');
+    expect(root.dataset['motionDir']).toBe('back');
+    expect(update).not.toHaveBeenCalled(); // a frame later, inside the transition
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    vt.finish[0]!();
+    await vi.waitFor(() => expect(root.dataset['motionVt']).toBeUndefined());
+    expect(root.dataset['motionDir']).toBeUndefined();
+  });
+
+  it('names the given rows for the move and takes the names back afterwards; too many rows get none', async () => {
+    const vt = stubVt();
+    const rows = [0, 1, 2].map(() => document.body.appendChild(document.createElement('li')));
+    runMotionTransition('reorder', () => undefined, { enabled: true, named: () => rows });
+    expect(rows.map((r) => r.style.getPropertyValue('view-transition-name'))).toEqual(['jp-mvt-0', 'jp-mvt-1', 'jp-mvt-2']);
+    vt.finish[0]!();
+    await vi.waitFor(() => expect(rows[0]!.style.getPropertyValue('view-transition-name')).toBe(''));
+    const many = Array.from({ length: 61 }, () => document.body.appendChild(document.createElement('li')));
+    runMotionTransition('reorder', () => undefined, { enabled: true, named: () => many });
+    expect(many.some((r) => r.style.getPropertyValue('view-transition-name'))).toBe(false);
+  });
+
+  it('a skipped transition leaves no unhandled rejection, still runs the update, and clears the attribute', async () => {
+    stubVt({ skip: true });
+    const seen: unknown[] = [];
+    const on = (r: unknown): void => { seen.push(r); };
+    process.on('unhandledRejection', on);
+    const update = vi.fn();
+    runMotionTransition('sheet', update, { enabled: true });
+    await new Promise((r) => setTimeout(r, 20));
+    process.off('unhandledRejection', on);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([]);
+    expect(document.documentElement.dataset['motionVt']).toBeUndefined();
+  });
+
+  it('runs the update exactly once when startViewTransition throws', () => {
+    (document as unknown as Doc).startViewTransition = vi.fn(() => { throw new Error('boom'); });
+    const update = vi.fn();
+    expect(runMotionTransition('day', update, { enabled: true })).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset['motionVt']).toBeUndefined();
+  });
+
+  it('gives the focus back when the update moved the focused node and the focus fell to the page', async () => {
+    stubVt();
+    const list = document.body.appendChild(document.createElement('ul'));
+    const a = list.appendChild(document.createElement('li'));
+    const b = list.appendChild(document.createElement('li'));
+    const btn = b.appendChild(document.createElement('button'));
+    btn.focus();
+    runMotionTransition('reorder', () => { list.removeChild(b); list.insertBefore(b, a); btn.blur(); }, { enabled: true });
+    await vi.waitFor(() => expect(list.firstElementChild).toBe(b));
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('the v2 styles are inert without the attribute and sit behind no-preference', () => {
+    const css = read('frontend/src/styles/motion-v2.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const body = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {'), css.indexOf('@keyframes'));
+    const selectors = [...body.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1]!.trim()).filter((s) => !s.startsWith('@media'));
+    expect(selectors.length).toBeGreaterThan(5);
+    for (const s of selectors) for (const part of s.split(',')) expect(part.trim(), part).toMatch(/^html\[data-motion-vt/);
+  });
+});
