@@ -172,7 +172,11 @@ resource "keycloak_realm" "japan_trip" {
 
   password_policy = local.password_policy
 
-  attributes = var.frontend_url == "" ? {} : { frontendUrl = var.frontend_url }
+  # Roadmap 03: acr.loa.map only while the browser pointer is v2 (stepup-flow.tf); v1 keeps exactly today's attributes.
+  attributes = merge(
+    var.frontend_url == "" ? {} : { frontendUrl = var.frontend_url },
+    local.browser_flow_v2_live ? { "acr.loa.map" = jsonencode(local.acr_loa_map) } : {},
+  )
 
   # Guard against an accidental `terraform destroy` of the live realm.
   terraform_deletion_protection = local.production

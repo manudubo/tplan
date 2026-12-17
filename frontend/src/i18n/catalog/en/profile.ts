@@ -97,4 +97,5 @@ export const en = {
   'accountDelete.export.rate': 'Too many exports for now. Wait a while and try again.',
   'accountDelete.export.large': 'Your data is too large to export in one file. Ask the person who runs this site.',
   'accountDelete.export.failed': 'Could not export your data. Try again in a moment.',
+  'profile.passkeys.stepUp': 'Deleting a passkey needs a sign-in with one of your passkeys. The passkey was not deleted. Choose Delete to try again.',
 } as const satisfies Record<string, CatalogValue>;

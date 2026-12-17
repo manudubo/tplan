@@ -209,7 +209,9 @@ test.describe('Keycloak config invariants (static)', () => {
     const bindings = resources(all).filter((b) => b.type === 'keycloak_authentication_bindings');
     // japan-trip, plus the opt-in master realm one (MASTER-PASSKEY-01, master-passkeys.tf, count = 0 by default).
     expect(bindings.map((b) => b.name).sort()).toEqual(['browser_flow', 'master_browser_flow']);
-    expect(attr(bindings.find((b) => b.name === 'browser_flow')!.body, 'browser_flow')).toBe('keycloak_authentication_flow.browser_passkey.alias');
+    // The ONE pointer (roadmap 03, stepup-flow.tf): v1 by default, the LoA clone v2 only when the owner opts in.
+    expect(attr(bindings.find((b) => b.name === 'browser_flow')!.body, 'browser_flow')).toBe('local.active_browser_flow');
+    expect(all).toMatch(/active_browser_flow\s*=\s*var\.browser_flow_version == "v2" \? "browser-passkey-v2" : "browser-passkey"/);
     const master = bindings.find((b) => b.name === 'master_browser_flow')!;
     // The ONE pointer (MASTER-MFA-01, master-mfa.tf): v1 by default, v2 only when the owner opts in.
     expect(attr(master.body, 'browser_flow')).toBe('local.master_active_browser_flow');

@@ -76,6 +76,16 @@ describe('DELETE /api/users/me/passkeys/:id: the rule', () => {
     expect(types(u.sub)).toEqual([PASSKEY]);
   });
 
+  it('roadmap 02: the answer carries the WebAuthn id of the removed passkey (base64url) for signalUnknownCredential', async () => {
+    const u = await signUp();
+    const id = Buffer.from(Array.from({ length: 16 }, (_, i) => 200 + i));
+    const a = kc.addCredential(u.sub, PASSKEY, { credentialData: JSON.stringify({ credentialId: id.toString('base64') }) });
+    kc.addCredential(u.sub, PASSKEY);
+    const res = await del(u.sub, a);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { remaining: 1, credentialId: id.toString('base64url') } });
+  });
+
   it('409 last_passkey for the last passkey of a passkey-only account: nothing is deleted', async () => {
     const u = await signUp();
     const a = kc.addCredential(u.sub, PASSKEY);
@@ -352,5 +362,40 @@ describe('DELETE /api/users/me/passkeys/:id: the "passkey removed" notice', () =
     const b = kc.addCredential(u.sub, PASSKEY);
     await Promise.all([del(u.sub, a), del(u.sub, b)]);
     expect(await sentTo()).toHaveLength(1);
+  });
+});
+
+// Roadmap 03: with STEPUP_REQUIRE_ACR on, removing a passkey needs a passkey step (acr 2), so a stolen password cannot
+// strip the passkeys and then delete the account as a password-only one (decision 1).
+describe('DELETE /api/users/me/passkeys/:id with the ACR step-up (roadmap 03)', () => {
+  const delOn = (sub: string, credentialId: string, headers: Record<string, string>) =>
+    call('DELETE', `/api/users/me/passkeys/${credentialId}`, { sub, headers: { ...ME, ...fresh(), ...headers }, env: { ...kc.env, STEPUP_REQUIRE_ACR: 'true' } as never });
+
+  it.each([['no acr', {}], ['acr 1', { 'x-test-acr': '1' }], ['acr password', { 'x-test-acr': 'password' }]])(
+    '403 step_up_required with %s: nothing deleted, Keycloak not asked',
+    async (_label, extra) => {
+      const u = await signUp();
+      const a = kc.addCredential(u.sub, PASSKEY);
+      kc.addCredential(u.sub, 'password');
+      const res = await delOn(u.sub, a, extra);
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ code: 'step_up_required', acr_values: '2', max_age: 300 });
+      expect(types(u.sub)).toEqual([PASSKEY, 'password']);
+      expect(kc.count('credentials')).toBe(0);
+    },
+  );
+
+  it.each([['2'], ['passkey']])('acr %j deletes, as before', async (acr) => {
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    kc.addCredential(u.sub, PASSKEY);
+    expect((await delOn(u.sub, a, { 'x-test-acr': acr })).status).toBe(200);
+  });
+
+  it('off (the default): acr 1 still deletes', async () => {
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    kc.addCredential(u.sub, PASSKEY);
+    expect((await del(u.sub, a, { ...fresh(), 'x-test-acr': '1' })).status).toBe(200);
   });
 });

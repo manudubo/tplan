@@ -224,12 +224,21 @@ export const ROUTES: readonly RouteDoc[] = [
     problems: { 404: ['not_found'], 503: ['try_again_later'] },
   },
   {
+    method: 'get',
+    path: '/api/users/me/passkeys/ids',
+    summary: 'The WebAuthn user handle and credential ids of the account, for the Signal API. 404 while PASSKEYS_FROM_BACKEND is off.',
+    tag: ACCOUNT,
+    anyEmail: true,
+    problems: { 404: ['not_found'], 503: ['try_again_later'] },
+  },
+  {
     method: 'delete',
     path: '/api/users/me/passkeys/{credentialId}',
     response: R.envelope(R.PasskeyRemoved),
     summary: 'Remove one passkey; never the last one of an account without a password.',
     tag: ACCOUNT,
-    problems: { 403: ['reauth_required'], 404: ['passkey_not_found'], 409: ['last_passkey', 'passkey_busy'], 503: ['try_again_later'] },
+    // step_up_required only with STEPUP_REQUIRE_ACR on (roadmap 03): removing a passkey needs a passkey step.
+    problems: { 403: ['reauth_required', 'step_up_required'], 404: ['passkey_not_found'], 409: ['last_passkey', 'passkey_busy'], 503: ['try_again_later'] },
   },
 
   // Sign-in codes, recovery and password change

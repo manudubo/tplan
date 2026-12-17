@@ -167,6 +167,11 @@ export class ApiError extends Error {
     public readonly collaboratorLimit: CollaboratorLimit | null = null,
     /** The problem's `reason` member when it is a bare word (the planner agent's 502: `auth`, `rate_limit`...), or null. */
     public readonly reason: string | null = null,
+    /**
+     * A 403 `step_up_required` (roadmap 03): the Level of Authentication the server wants for this account, from the
+     * problem's `acr_values` member when it is one digit ('1' password, '2' passkey), or null.
+     */
+    public readonly acrValues: string | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -252,7 +257,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   // away), our server's own envelope (it answered) or `upstream_unavailable` (a third-party service failed, not us).
   const failedEnvelope = !response.ok && response.status !== 401
     ? await response.json().catch(() => null) as
-      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown }
+      | { success?: unknown; code?: string; error?: string; issues?: ApiValidationIssue[]; resource?: unknown; maximum?: unknown; limit?: unknown; reason?: unknown; acr_values?: unknown }
       | null
     : null;
   reportApiStatus(response.status, failedEnvelope);
@@ -287,6 +292,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       tripQuotaOf(failedEnvelope),
       collaboratorLimitOf(failedEnvelope),
       typeof failedEnvelope?.reason === 'string' && /^[a-z_]{1,40}$/.test(failedEnvelope.reason) ? failedEnvelope.reason : null,
+      typeof failedEnvelope?.acr_values === 'string' && /^[1-9]$/.test(failedEnvelope.acr_values) ? failedEnvelope.acr_values : null,
     );
   }
 
@@ -439,13 +445,37 @@ export async function listMyPasskeys(): Promise<ApiPasskey[] | null> {
   }
 }
 
+/** GET /users/me/passkeys/ids (roadmap 02): what the Signal API's accepted list needs. */
+export interface ApiPasskeyIds {
+  userId: string;
+  credentialIds: string[];
+  complete: boolean;
+}
+
+/**
+ * The account's WebAuthn user handle and credential ids for `signalAllAcceptedCredentials` (roadmap 02), or null when
+ * this backend does not serve them (404: PASSKEYS_FROM_BACKEND off) or the answer is not the expected shape. Any other
+ * failure throws; the caller (passkeySignal, never awaited by the page) swallows it.
+ */
+export async function listMyPasskeyIds(): Promise<ApiPasskeyIds | null> {
+  try {
+    const body = await request<ApiPasskeyIds>('/users/me/passkeys/ids', { auth: true });
+    const ok = body && typeof body.userId === 'string' && Array.isArray(body.credentialIds)
+      && body.credentialIds.every((id) => typeof id === 'string') && typeof body.complete === 'boolean';
+    return ok ? body : null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 /**
  * Delete one of the caller's passkeys (DELETE /users/me/passkeys/:id, ID-D05). Needs a sign-in no older than 5
  * minutes (403 `reauth_required`); 409 `last_passkey` when it is the only one of an account without a password;
  * 409 `passkey_busy`; 404 `passkey_not_found`; 503 when the server cannot reach the sign-in service.
  */
-export async function deleteMyPasskey(credentialId: string): Promise<{ remaining: number }> {
-  return request<{ remaining: number }>(`/users/me/passkeys/${encodeURIComponent(credentialId)}`, { method: 'DELETE', auth: true });
+export async function deleteMyPasskey(credentialId: string): Promise<{ remaining: number; credentialId?: string }> {
+  return request<{ remaining: number; credentialId?: string }>(`/users/me/passkeys/${encodeURIComponent(credentialId)}`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------

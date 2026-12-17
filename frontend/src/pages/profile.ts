@@ -23,14 +23,14 @@ import {
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
 import { confirmSignOut } from '@/auth/signOutGuard';
-import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
+import { deleteMyPasskey, getMe, listMyPasskeyIds, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
-import { readAccountPasskeys } from '@/modules/passkeySource';
+import { passkeyListFromBackend, readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
-import { stepUpLoginOptions } from '@/modules/stepUpFlag';
+import { deletionAcrValues, stepUpLoginOptions } from '@/modules/stepUpFlag';
 import { isPasskeySignalEnabled } from '@/modules/passkeySignalFlag';
 import {
   accountDeletedUrl,
@@ -50,6 +50,7 @@ import {
   deleteGoneMessage,
   deleteLastMessage,
   deleteNotFreshMessage,
+  deleteStepUpMessage,
   deletedMessage,
   rememberDelete,
   takeDeleteMarker,
@@ -131,12 +132,28 @@ function showLastingStatus(id: string, message: string): void {
   el.removeAttribute('hidden');
 }
 
-/** Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (never awaited, never shown). */
+/**
+ * Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (sent again only when they
+ * changed) and, when the list on screen is the backend's (PASSKEYS_FROM_BACKEND), the complete list of accepted ids.
+ * Never awaited, never shown: any failure (no Signal API, 404, network) leaves the page as it was.
+ */
 function signalPasskeyDetails(count: number): void {
   const info = getUserInfo();
   if (!info) return;
+  const fromBackend = passkeyListFromBackend() === true;
   void import('@/modules/passkeySignal')
-    .then((m) => m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL))
+    .then(async (m) => {
+      m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL);
+      if (fromBackend) m.signalAllAcceptedCredentials(await listMyPasskeyIds(), count, info.id, KEYCLOAK_URL);
+    })
+    .catch(() => {});
+}
+
+/** Roadmap 02: the backend deleted a passkey; its WebAuthn id goes to the manager as unknown (never awaited). */
+function signalDeletedPasskey(credentialId: string | undefined): void {
+  if (!isPasskeySignalEnabled() || !credentialId) return;
+  void import('@/modules/passkeySignal')
+    .then((m) => m.signalUnknownCredential(credentialId, KEYCLOAK_URL))
     .catch(() => {});
 }
 
@@ -209,10 +226,14 @@ function changePassword(): void {
 // Export and account deletion (ACC-01)
 // ---------------------------------------------------------------------------
 
-/** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
-function startDeleteReauth(): Promise<void> {
+/**
+ * Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. With
+ * VITE_STEPUP_ACR the sign-in asks for the level the server named (`acrValues`, from its 403 step_up_required) or,
+ * before it has said anything, the passkey when the profile listed one and a fresh password otherwise.
+ */
+function startDeleteReauth(acrValues?: string): Promise<void> {
   rememberDeleteReauth();
-  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions());
+  return reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions(undefined, acrValues ?? deletionAcrValues(listedPasskeyIds.length)));
 }
 
 // The dialogs load on first use: most visits to the profile never open them (bundle budget).
@@ -222,7 +243,7 @@ async function openAccountDeleteConfirm(opener: HTMLElement | null): Promise<voi
   (await dialogs()).openDeleteConfirmDialog({
     email: accountEmail,
     opener,
-    onReauth: startDeleteReauth,
+    onReauth: (acrValues) => startDeleteReauth(acrValues),
     onDeleted: (pending) => {
       accountDeleted();
       window.location.replace(new URL(accountDeletedUrl('account-deleted.html', pending), window.location.href).href);
@@ -325,15 +346,18 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
   ui.confirm.disabled = true;
   ui.confirm.textContent = t('common.deleting');
   try {
-    await deleteMyPasskey(credentialId);
+    const deleted = await deleteMyPasskey(credentialId);
+    signalDeletedPasskey(deleted?.credentialId);
   } catch (err) {
     const failure = classifyPasskeyDeleteFailure(err);
-    if (failure === 'reauth' && !afterReauth) {
-      // A sign-in older than 5 minutes: sign in again, then finish this delete when the page comes back.
+    if ((failure === 'reauth' && !afterReauth) || (failure === 'stepup' && !afterReauth)) {
+      // A sign-in older than 5 minutes (or, with VITE_STEPUP_ACR, without the passkey step): sign in again, then finish
+      // this delete when the page comes back. With the switch on the sign-in asks for the passkey (acr 2) either way,
+      // since the server wants both before a passkey goes; off, stepUpLoginOptions() adds nothing.
       ui.confirm.textContent = t('profile.passkeys.confirming');
       rememberDelete(credentialId);
       passkeyDeleteBusy = false; // the page is leaving; if it comes back from the bfcache the dialog can still be closed
-      reauthenticate(appPageUrl('profile.html')).catch(() => {
+      reauthenticate(appPageUrl('profile.html'), stepUpLoginOptions()).catch(() => {
         idle();
         showLastingStatus('passkey-status', deleteFailedMessage());
         ui.close();
@@ -353,6 +377,8 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
       showLastingStatus('passkey-status', deleteBusyMessage());
     } else if (failure === 'reauth') {
       showLastingStatus('passkey-status', deleteNotFreshMessage()); // came back signed in and the server still wants a newer one
+    } else if (failure === 'stepup') {
+      showLastingStatus('passkey-status', deleteStepUpMessage()); // came back without the passkey step
     } else {
       showLastingStatus('passkey-status', deleteFailedMessage());
     }
@@ -441,7 +467,7 @@ function wireActions(): void {
   const deleteBtn = document.getElementById('btn-delete-account') as HTMLButtonElement | null;
   exportBtn?.addEventListener('click', () => { void exportData(); });
   deleteBtn?.addEventListener('click', () => {
-    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: startDeleteReauth }));
+    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: () => startDeleteReauth() }));
   });
   if (exportBtn) exportBtn.disabled = false;
   if (deleteBtn) deleteBtn.disabled = false;

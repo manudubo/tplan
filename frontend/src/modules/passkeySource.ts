@@ -37,6 +37,14 @@ export async function readAccountPasskeys(
   return readKeycloak();
 }
 
+/**
+ * Did the last list come from the backend (true), from Keycloak (false), or was none read yet (null)? Roadmap 02 asks the
+ * backend for the WebAuthn ids only when the list on screen is the backend's, so both describe the same credentials.
+ */
+export function passkeyListFromBackend(): boolean | null {
+  return backendServesList;
+}
+
 export function __resetPasskeySourceForTests(): void {
   backendServesList = null;
 }

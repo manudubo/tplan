@@ -145,9 +145,23 @@ delete the credential server side (`kcAdmin.removeCredentials`), sign in with th
 and observe the signal through an init-script stub (the CDP virtual authenticator does not model it);
 `idp-passkey-first.spec.ts` (e2) already builds that scenario.
 
-### Not implemented: (2) `signalAllAcceptedCredentials` after a passkey is deleted in the account
+### Implemented since (roadmap 02, 2026-12-17): (2) from the app, behind two switches
 
-Why not, in order of weight:
+Option (b) below, without the CORS part: on the self-hosted build the app and Keycloak share the host, so the profile
+page itself is a Keycloak-origin page. `GET /api/users/me/passkeys/ids` (only with `PASSKEYS_FROM_BACKEND`; service
+account) returns `{userId, credentialIds, complete}`: `userId` is base64url of the UTF-8 `sub`, each id is the
+`credentialId` of a WebAuthn credential's `credentialData`, normalized to base64url whatever alphabet Keycloak used,
+and `complete` is false when any id could not be read. The page (`frontend/src/modules/passkeySignal.ts`, behind
+`VITE_PASSKEY_SIGNAL`) sends `signalAllAcceptedCredentials` only when the list is complete, not empty, not shorter
+than the passkeys on screen, for the signed-in user, and the page host is the Keycloak host; once per tab per list.
+It also sends `signalUnknownCredential` for a passkey the app just deleted (the DELETE answers its WebAuthn id) and
+`signalCurrentUserDetails` when the account's name or e-mail changed. Still **unverified** on a real Keycloak and a
+real device: the `credentialData` encoding and that the user handle is base64url of the `sub`. Until checked the
+switch stays off. The analysis below is kept as the record of why the guards are there.
+
+### The original analysis: (2) `signalAllAcceptedCredentials` after a passkey is deleted in the account
+
+Why not then, in order of weight:
 
 1. **Origin.** The delete happens on the app's profile page (`manudubo.github.io`), but the rpId is the
    Keycloak host. The call would throw `SecurityError` there. It has to run on a Keycloak-origin page.

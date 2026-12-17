@@ -111,45 +111,99 @@ describe('DELETE /api/users/me: who may', () => {
 
   describe('step-up with ACR (STEPUP_REQUIRE_ACR, docs/design/roadmap/03-step-up-acr-borrado.md)', () => {
     const on = () => ({ ...kc.env, STEPUP_REQUIRE_ACR: 'true' });
-
-    it('off (the default): a fresh password sign-in (acr 1) still deletes, as before', async () => {
+    /** An account that holds a passkey (and a password): decision 1 asks it for LoA 2. */
+    async function withPasskey() {
       const u = await signUp();
+      kc.addCredential(u.sub, 'webauthn-passwordless');
+      kc.addCredential(u.sub, 'password');
+      return u;
+    }
+    /** Nothing was changed: only the service account's token and the read of the account's credentials reached Keycloak. */
+    const onlyReadCredentials = () => kc.calls.every((call) => call.stage === 'token' || (call.stage === 'credentials' && call.method === 'GET'));
+
+    it('off (the default): a fresh password sign-in (acr 1) still deletes, as before, and Keycloak is not asked first', async () => {
+      const u = await withPasskey();
       expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '1' })).status).toBe(200);
+      expect(kc.count('credentials')).toBe(0);
     });
 
+    // Changed with decision 1 (2026-12-17): these cases used an account without any credential; the 403 is now only for
+    // an account that holds a passkey. The password-only cases are below.
     it.each([
       ['no acr', {}],
       ['acr 1 (password)', { 'x-test-acr': '1' }],
       ['acr 0 (SSO cookie)', { 'x-test-acr': '0' }],
-      ['a name instead of a level', { 'x-test-acr': 'passkey' }],
-    ])('on: 403 step_up_required with %s, with acr_values and max_age, and nothing is touched', async (_label, extra) => {
-      const u = await signUp();
+      ['the name of level 1', { 'x-test-acr': 'password' }],
+      ['an unknown name', { 'x-test-acr': 'gold' }],
+    ])('passkey account: 403 step_up_required with %s, acr_values 2 and max_age, and nothing is touched', async (_label, extra) => {
+      const u = await withPasskey();
       const before = await snapshotDb();
       const res = await del(u.sub, { confirm: u.email }, { ...fresh(), ...extra }, on());
       expect(res.status).toBe(403); // not 401, like reauth_required: the SPA reads every 401 as a dead session
       expect(res.body).toMatchObject({ code: 'step_up_required', success: false, acr_values: '2', max_age: 300 });
       expect(await snapshotDb()).toBe(before);
-      expect(kc.calls).toEqual([]);
+      expect(onlyReadCredentials()).toBe(true);
       expect(ledger).toEqual([]);
     });
 
-    it('on: step-up comes before the freshness check (one sign-in renews both)', async () => {
-      const u = await signUp();
+    it('passkey account: step-up comes before the freshness check (one sign-in renews both)', async () => {
+      const u = await withPasskey();
       const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, 'x-test-auth-age': '3600', 'x-test-acr': '1' }, on());
       expect(res.body['code']).toBe('step_up_required');
     });
 
-    it('on: acr 2 with an old sign-in is still reauth_required', async () => {
-      const u = await signUp();
+    it('passkey account: acr 2 with an old sign-in is still reauth_required', async () => {
+      const u = await withPasskey();
       const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, 'x-test-auth-age': '3600', 'x-test-acr': '2' }, on());
       expect(res.status).toBe(403);
       expect(res.body['code']).toBe('reauth_required');
     });
 
-    it('on: acr 2 and a fresh sign-in delete', async () => {
-      const u = await signUp();
-      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '2' }, on())).status).toBe(200);
+    it.each([['2'], ['passkey']])('passkey account: acr %j and a fresh sign-in delete', async (acr) => {
+      const u = await withPasskey();
+      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': acr }, on())).status).toBe(200);
       expect((await rowOf(u.sub))?.deletion_state).not.toBeNull();
+    });
+
+    it('a second-factor security key (webauthn) is not a passkey step in this realm: level 1, like a password', async () => {
+      const u = await signUp();
+      kc.addCredential(u.sub, 'webauthn');
+      kc.addCredential(u.sub, 'password');
+      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '1' }, on())).status).toBe(200);
+    });
+
+    it.each([['1'], ['password'], ['2']])('decision 1, password-only account: a fresh password sign-in (acr %j) deletes', async (acr) => {
+      const u = await signUp();
+      kc.addCredential(u.sub, 'password');
+      expect((await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': acr }, on())).status).toBe(200);
+    });
+
+    it('decision 1, password-only account: an SSO cookie (acr 0) or no acr is asked for level 1, not 2', async () => {
+      const u = await signUp();
+      kc.addCredential(u.sub, 'password');
+      for (const extra of [{ 'x-test-acr': '0' }, {}] as Record<string, string>[]) {
+        const res = await del(u.sub, { confirm: u.email }, { ...fresh(), ...extra }, on());
+        expect(res.status).toBe(403);
+        expect(res.body).toMatchObject({ code: 'step_up_required', acr_values: '1', max_age: 300 });
+      }
+    });
+
+    it('decision 1, password-only account: an old sign-in is still reauth_required (the password must be typed again)', async () => {
+      const u = await signUp();
+      kc.addCredential(u.sub, 'password');
+      const res = await del(u.sub, { confirm: u.email }, { 'x-test-iat': NEWER, 'x-test-auth-age': '3600', 'x-test-acr': '1' }, on());
+      expect(res.body['code']).toBe('reauth_required');
+    });
+
+    it('Keycloak cannot say which credentials the account has: 503, nothing touched (never a guess)', async () => {
+      const u = await withPasskey();
+      kc.fail('credentials', '500');
+      const before = await snapshotDb();
+      const res = await del(u.sub, { confirm: u.email }, { ...fresh(), 'x-test-acr': '1' }, on());
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ code: 'try_again_later' });
+      expect(await snapshotDb()).toBe(before);
+      expect(ledger).toEqual([]);
     });
   });
 

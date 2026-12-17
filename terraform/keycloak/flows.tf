@@ -267,10 +267,20 @@ resource "keycloak_authentication_execution_config" "passkey_done_condition" {
 # uses. Bound here (not via keycloak_realm.browser_flow) so a fresh `terraform apply`
 # creates the flow before binding it — setting browser_flow on the realm resource made
 # the realm POST fail with a 500 (flow does not exist yet) on an empty Keycloak.
+#
+# Roadmap 03: the browser flow is read from ONE pointer, local.active_browser_flow (stepup-flow.tf, variable
+# browser_flow_version): "browser-passkey" (v1, default) or "browser-passkey-v2" (LoA step-up). Rollback = v1.
 resource "keycloak_authentication_bindings" "browser_flow" {
   realm_id          = keycloak_realm.japan_trip.id
-  browser_flow      = keycloak_authentication_flow.browser_passkey.alias
+  browser_flow      = local.active_browser_flow
   registration_flow = keycloak_authentication_flow.registration_passkey.alias
+
+  lifecycle {
+    precondition {
+      condition     = var.browser_flow_version == "v1" || var.stepup_flow_enabled
+      error_message = "browser_flow_version = v2 needs stepup_flow_enabled = true: create the v2 flow (one apply), then move the pointer (another apply). docs/security/stepup-acr-runbook.md"
+    }
+  }
 
   depends_on = [
     keycloak_authentication_execution.cookie,
@@ -280,6 +290,13 @@ resource "keycloak_authentication_bindings" "browser_flow" {
     keycloak_authentication_execution_config.passkey_done_condition,
     keycloak_authentication_execution.registration_user_creation,
     keycloak_authentication_execution_config.registration_recaptcha,
+    keycloak_authentication_flow.browser_passkey,
+    keycloak_authentication_execution_config.loa1_condition_v2,
+    keycloak_authentication_execution_config.loa2_condition_v2,
+    keycloak_authentication_execution_config.stepup_not_used_v2,
+    keycloak_authentication_execution_config.passkey_done_condition_v2,
+    keycloak_authentication_execution.password_condition_v2,
+    keycloak_authentication_execution.passkey_condition_v2,
   ]
 }
 

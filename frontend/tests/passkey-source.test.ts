@@ -13,8 +13,8 @@ vi.mock('@/auth/keycloak', () => ({
 }));
 vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn(), showSessionDoubtNotice: vi.fn() }));
 
-import { listMyPasskeys, type ApiPasskey } from '@/api/client';
-import { __resetPasskeySourceForTests, readAccountPasskeys } from '@/modules/passkeySource';
+import { listMyPasskeyIds, listMyPasskeys, type ApiPasskey } from '@/api/client';
+import { __resetPasskeySourceForTests, passkeyListFromBackend, readAccountPasskeys } from '@/modules/passkeySource';
 import type { PasskeyCredential } from '@/modules/passkeyList';
 
 const problem = (status: number, code: string) =>
@@ -79,5 +79,31 @@ describe('readAccountPasskeys: the profile page list', () => {
     const { resolve } = await import('path');
     const src = readFileSync(resolve(__dirname, '../src/pages/profile.ts'), 'utf8');
     expect(src).toMatch(/return readAccountPasskeys\(fetchPasskeysFromKeycloak\)/);
+  });
+});
+
+// Roadmap 02: the accepted list of the Signal API is asked for only when the list on screen is the backend's.
+describe('passkeyListFromBackend and listMyPasskeyIds (roadmap 02)', () => {
+  it('null before any list, true after the backend served it, false after a 404 sent the page to Keycloak', async () => {
+    expect(passkeyListFromBackend()).toBeNull();
+    await readAccountPasskeys(async () => [], async () => []);
+    expect(passkeyListFromBackend()).toBe(true);
+    __resetPasskeySourceForTests();
+    await readAccountPasskeys(async () => [], async () => null);
+    expect(passkeyListFromBackend()).toBe(false);
+  });
+
+  it('listMyPasskeyIds: the answer when well formed, null on 404 or a malformed body, throws otherwise', async () => {
+    const ok = { userId: 'YWJj', credentialIds: ['AAECAwQFBgcICQoLDA0ODw'], complete: true };
+    const json = (data: unknown) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(json(ok));
+    await expect(listMyPasskeyIds()).resolves.toEqual(ok);
+    expect(String(fetchSpy.mock.calls[0]![0])).toMatch(/\/users\/me\/passkeys\/ids$/);
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(problem(404, 'not_found'));
+    await expect(listMyPasskeyIds()).resolves.toBeNull();
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(json({ userId: 'YWJj', credentialIds: [1], complete: true }));
+    await expect(listMyPasskeyIds()).resolves.toBeNull();
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(problem(503, 'try_again_later'));
+    await expect(listMyPasskeyIds()).rejects.toMatchObject({ status: 503 });
   });
 });

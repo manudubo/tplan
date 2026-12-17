@@ -3,13 +3,16 @@
 # (tests/e2e/idp-flow.spec.ts). Used by .github/workflows/keycloak-flow.yml and
 # runnable locally with the same commands (see .planning/qa/E2E-DEBT-KC-CI.md).
 #
-# Usage: scripts/ci/keycloak-flow.sh start|apply|policy|stop
+# Usage: scripts/ci/keycloak-flow.sh start|apply|policy|stepup|stop
 #
 #   start  Generate random secrets, start quay.io/keycloak/keycloak:26.8.1@sha256:3f3c5f8e03c614774b4bd9173b88391fefa4153bfc010d8012d59ad825377332 (start-dev)
 #          plus Mailpit (the realm's SMTP sink, for registration/recovery mail)
 #          and wait until both answer.
 #   apply  terraform init (lock file read-only) + apply terraform/keycloak against it,
 #          then write the Playwright env file ($KC_WORK/e2e.env).
+#   stepup Roadmap 03, lab only (docs/security/stepup-acr-runbook.md): create the LoA flow browser-passkey-v2
+#          (plan must only create), then move the browser pointer to it (plan must only update the binding and
+#          the realm's attributes). Nothing is ever destroyed. Not part of the CI job yet.
 #   stop   Remove the containers and the work directory.
 #
 # Environment (all optional):
@@ -231,6 +234,35 @@ cmd_policy() {
   grep -E '^Apply complete' "$KC_WORK/apply.log"
 }
 
+# Roadmap 03 (docs/security/stepup-acr-runbook.md): the two applies of the step-up, each checked before it runs.
+cmd_stepup() {
+  umask 077
+  [ -f "$KC_WORK/ci.tfvars" ] || die "run '$0 apply' first"
+  tfvars="$KC_WORK/ci.tfvars"
+  mod="$KC_WORK/tf/terraform/keycloak"
+  [ -d "$mod" ] || die "no Terraform work directory: run '$0 apply' first"
+  local plan="$KC_WORK/stepup.plan" changes
+  grep -q '^stepup_flow_enabled' "$tfvars" || printf 'stepup_flow_enabled = true\n' >> "$tfvars"
+  "$TF" -chdir="$mod" plan -input=false -no-color -var-file="$tfvars" -out="$plan" > "$KC_WORK/plan.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/plan.log" >&2; die "terraform plan of the step-up clone failed"; }
+  changes="$("$TF" -chdir="$mod" show -json "$plan" | jq -c '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | {a: .address, x: (.change.actions | join("+"))}] | sort_by(.a)')"
+  echo "Step-up clone plan: $changes"
+  jq -e 'all(.[]; .x == "create" and (.a | test("_v2\\[0\\]$")))' <<< "$changes" > /dev/null \
+    || die "the step-up clone plan must only create -v2 objects: $changes"
+  "$TF" -chdir="$mod" apply -input=false -no-color "$plan" > "$KC_WORK/apply.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/apply.log" >&2; die "terraform apply of the step-up clone failed"; }
+  grep -q '^browser_flow_version' "$tfvars" || printf 'browser_flow_version = "v2"\n' >> "$tfvars"
+  "$TF" -chdir="$mod" plan -input=false -no-color -var-file="$tfvars" -out="$plan" > "$KC_WORK/plan.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/plan.log" >&2; die "terraform plan of the browser pointer failed"; }
+  changes="$("$TF" -chdir="$mod" show -json "$plan" | jq -c '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | {a: .address, x: (.change.actions | join("+"))}] | sort_by(.a)')"
+  echo "Browser pointer plan: $changes"
+  jq -e 'all(.[]; .x == "update" and (.a == "keycloak_authentication_bindings.browser_flow" or .a == "keycloak_realm.japan_trip"))' <<< "$changes" > /dev/null \
+    || die "the pointer plan must only update the binding and the realm: $changes"
+  "$TF" -chdir="$mod" apply -input=false -no-color "$plan" > "$KC_WORK/apply.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/apply.log" >&2; die "terraform apply of the browser pointer failed"; }
+  echo "Step-up applied: browser-passkey-v2 bound, acr.loa.map set. Rollback: browser_flow_version = \"v1\" in $tfvars and apply."
+}
+
 cmd_apply() {
   umask 077
   [ -f "$KC_WORK/admin-pass" ] || die "run '$0 start' first"
@@ -314,6 +346,7 @@ case "${1:-}" in
   start) cmd_start ;;
   apply) cmd_apply ;;
   policy) cmd_policy ;;
+  stepup) cmd_stepup ;;
   stop) cmd_stop ;;
-  *) die "usage: $0 start|apply|policy|stop" ;;
+  *) die "usage: $0 start|apply|policy|stepup|stop" ;;
 esac

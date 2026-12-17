@@ -13,6 +13,7 @@
 
 import { ApiError } from '@/api/client';
 import { t } from '@/i18n';
+import { isStepUpAcrEnabled } from '@/modules/stepUpFlag';
 
 export const DELETE_MARKER_KEY = 'travelmap.passkeyDelete.pending';
 /** The Keycloak round trip (a passkey prompt included) should not take longer than this. */
@@ -43,12 +44,17 @@ export function takeDeleteMarker(now = Date.now(), storage: MarkerStorage | null
   }
 }
 
-export type PasskeyDeleteFailure = 'reauth' | 'last' | 'gone' | 'busy' | 'unavailable' | 'other';
+export type PasskeyDeleteFailure = 'reauth' | 'stepup' | 'last' | 'gone' | 'busy' | 'unavailable' | 'other';
 
-/** What a failed DELETE means for the page. Only the status and the stable `code` count. */
-export function classifyPasskeyDeleteFailure(err: unknown): PasskeyDeleteFailure {
+/**
+ * What a failed DELETE means for the page. Only the status and the stable `code` count. `stepup` (roadmap 03) only
+ * with VITE_STEPUP_ACR: the server wants the passkey step (acr 2) before a passkey goes, so a stolen password cannot
+ * strip the passkeys and then delete the account as a password-only one.
+ */
+export function classifyPasskeyDeleteFailure(err: unknown, stepUp: boolean = isStepUpAcrEnabled()): PasskeyDeleteFailure {
   if (!(err instanceof ApiError)) return 'unavailable'; // no answer: network down or offline
   if (err.status === 403 && err.code === 'reauth_required') return 'reauth';
+  if (stepUp && err.status === 403 && err.code === 'step_up_required') return 'stepup';
   if (err.status === 409 && err.code === 'last_passkey') return 'last';
   if (err.status === 409 && err.code === 'passkey_busy') return 'busy';
   if (err.status === 404) return 'gone';
@@ -61,4 +67,5 @@ export const deleteGoneMessage = (): string => t('profile.passkeys.gone');
 export const deleteBusyMessage = (): string => t('profile.passkeys.busy');
 export const deleteFailedMessage = (): string => t('profile.passkeys.deleteFailed');
 export const deleteNotFreshMessage = (): string => t('profile.passkeys.notFresh');
+export const deleteStepUpMessage = (): string => t('profile.passkeys.stepUp');
 export const deletedMessage = (): string => t('profile.passkeys.deleted');

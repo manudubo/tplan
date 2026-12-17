@@ -12,7 +12,7 @@
  * deleted; state is never conveyed by colour alone. One request at a time (aria-busy). Text via textContent only.
  */
 import { t } from '@/i18n';
-import { deleteMyAccount, exportMyData } from '@/api/client';
+import { ApiError, deleteMyAccount, exportMyData } from '@/api/client';
 import { openSheet, type SheetHandle } from '@/modules/sheet';
 import { confirmationOk, exportFilename, expectedConfirmation } from '@/modules/accountDelete';
 import {
@@ -226,8 +226,11 @@ export interface ConfirmOptions {
   /** The account's address, as the server has it. */
   email: string;
   opener?: HTMLElement | null;
-  /** Start the sign-in round trip again (offered when the server says the sign-in is too old). */
-  onReauth: () => Promise<void>;
+  /**
+   * Start the sign-in round trip again (offered when the server says the sign-in is too old or not strong enough).
+   * `acrValues` is the level the server named in its 403 `step_up_required`, when it named one.
+   */
+  onReauth: (acrValues?: string) => Promise<void>;
   /** The server accepted the deletion; the page leaves. `pending` = 202, the last part is queued. */
   onDeleted: (pending: boolean) => void;
 }
@@ -287,14 +290,14 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
   });
   cancel.addEventListener('click', close);
 
-  const showFailure = (kind: DeleteFailure): void => {
+  const showFailure = (kind: DeleteFailure, acrValues: string | null = null): void => {
     s.error.textContent = DELETE_MESSAGES[kind];
     s.actions.querySelector('#delete-account-reauth')?.remove();
     if (kind === 'reauth' || kind === 'stepup') {
       const again = button('delete-account-reauth', t('accountDelete.confirm.signInAgain'), 'btn-primary');
       again.addEventListener('click', () => {
         again.disabled = true;
-        options.onReauth().catch(() => {
+        options.onReauth(acrValues ?? undefined).catch(() => {
           again.disabled = false;
           s.error.textContent = t('accountDelete.signInFailed');
         });
@@ -324,7 +327,7 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
           options.onDeleted(true);
           return;
         }
-        showFailure(kind);
+        showFailure(kind, err instanceof ApiError ? err.acrValues : null);
       },
     );
   });

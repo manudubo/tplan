@@ -564,16 +564,54 @@ export const PASSKEY_CREDENTIAL_TYPE = 'webauthn-passwordless';
 export interface KeycloakCredential {
   id: string;
   type: string;
+  /**
+   * Roadmap 02 (WebAuthn Signal API): the WebAuthn credential id of a passkey or security key, base64url without padding,
+   * read from Keycloak's `credentialData`. Absent for any other type and when the data holds no id this code can read.
+   */
+  webauthnId?: string;
+}
+
+/** Keycloak's WebAuthn credential types: passkeys (passwordless) and second-factor security keys share one rpId. */
+export function isWebAuthnType(type: string): boolean {
+  return type === PASSKEY_CREDENTIAL_TYPE || type === 'webauthn';
+}
+
+/** A WebAuthn credential id is 16 to 1023 bytes (WebAuthn Level 3, "credential ID"). */
+const WEBAUTHN_ID_MIN_BYTES = 16;
+const WEBAUTHN_ID_MAX_BYTES = 1023;
+
+/**
+ * The WebAuthn credential id inside Keycloak's `credentialData` (a JSON string with `credentialId`), as base64url without
+ * padding, the encoding the Signal API takes. Keycloak's own encoding is not pinned here (standard base64 or base64url,
+ * with or without padding): both are decoded and re-encoded, so the answer does not depend on it. Anything that does not
+ * decode to 16..1023 bytes is null: an id that is not sure is never sent to a passkey manager.
+ */
+export function webauthnIdOf(credentialData: unknown): string | null {
+  if (typeof credentialData !== 'string' || credentialData.length > 64_000) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(credentialData); } catch { return null; }
+  const raw = (parsed as { credentialId?: unknown } | null)?.credentialId;
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim().replace(/=+$/, '');
+  if (text === '' || !/^[A-Za-z0-9+/_-]+$/.test(text) || text.length % 4 === 1) return null;
+  if (/[+/]/.test(text) && /[-_]/.test(text)) return null; // two alphabets at once: not an encoding we know
+  const bytes = Buffer.from(text.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  if (bytes.length < WEBAUTHN_ID_MIN_BYTES || bytes.length > WEBAUTHN_ID_MAX_BYTES) return null;
+  return bytes.toString('base64url');
 }
 
 /**
  * The credentials Keycloak holds for the user (id and type only). A user that does not exist is
  * `user_not_found`; any other failure is `unavailable`, because "I could not ask" is never "there are none".
  */
-export async function listKeycloakCredentials(env: AdminEnv, userId: string): Promise<KeycloakCredential[]> {
+export async function listKeycloakCredentials(
+  env: AdminEnv,
+  userId: string,
+  operation: 'passkey_delete' | 'passkey_list' = 'passkey_delete',
+): Promise<KeycloakCredential[]> {
   if (!UUID_RE.test(userId)) throw new KeycloakAdminError('user_not_found');
   const { admin, auth } = await prepare(env);
-  noteRecoveryClientUse(env, { operation: 'passkey_delete', clientId: recoveryClientConfig(env)?.clientId ?? DEFAULT_RECOVERY_CLIENT_ID, userId });
+  noteRecoveryClientUse(env, { operation, clientId: recoveryClientConfig(env)?.clientId ?? DEFAULT_RECOVERY_CLIENT_ID, userId });
   const res = await send('list_credentials', `${admin}/users/${userId}/credentials`, { method: 'GET', headers: auth });
   if (res.status === 404) throw new KeycloakAdminError('user_not_found');
   if (res.status !== 200) {
@@ -584,10 +622,25 @@ export async function listKeycloakCredentials(env: AdminEnv, userId: string): Pr
   if (!Array.isArray(body)) throw new KeycloakAdminError('unavailable');
   const out: KeycloakCredential[] = [];
   for (const c of body) {
-    const { id, type } = (c ?? {}) as { id?: unknown; type?: unknown };
-    if (typeof id === 'string' && UUID_RE.test(id) && typeof type === 'string') out.push({ id, type });
+    const { id, type, credentialData } = (c ?? {}) as { id?: unknown; type?: unknown; credentialData?: unknown };
+    if (typeof id !== 'string' || !UUID_RE.test(id) || typeof type !== 'string') continue;
+    const webauthnId = isWebAuthnType(type) ? webauthnIdOf(credentialData) : null;
+    out.push(webauthnId ? { id, type, webauthnId } : { id, type });
   }
   return out;
+}
+
+/**
+ * Roadmap 02: what `PublicKeyCredential.signalAllAcceptedCredentials` needs for this user. `credentialIds` are the WebAuthn
+ * ids of every WebAuthn credential Keycloak holds for the user (passkeys and security keys, one rpId). `complete` is false
+ * when any of them has no id this code can read: the caller must then send nothing, because a list with a hole hides a
+ * valid passkey on the device. Same failures as listKeycloakCredentials.
+ */
+export async function listKeycloakWebAuthnIds(env: AdminEnv, userId: string): Promise<{ credentialIds: string[]; complete: boolean }> {
+  const credentials = await listKeycloakCredentials(env, userId, 'passkey_list');
+  const webauthn = credentials.filter((c) => isWebAuthnType(c.type));
+  const credentialIds = webauthn.flatMap((c) => (c.webauthnId ? [c.webauthnId] : []));
+  return { credentialIds, complete: credentialIds.length === webauthn.length };
 }
 
 /**

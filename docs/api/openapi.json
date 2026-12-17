@@ -13879,6 +13879,84 @@
         }
       }
     },
+    "/api/users/me/passkeys/ids": {
+      "get": {
+        "operationId": "getUsersMePasskeysIds",
+        "summary": "The WebAuthn user handle and credential ids of the account, for the Signal API. 404 while PASSKEYS_FROM_BACKEND is off.",
+        "tags": [
+          "Account"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "description": "Forbidden: insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: not_found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: account_deleting.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Unavailable: schema_not_migrated, service_unavailable, try_again_later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/users/me/passkeys/{credentialId}": {
       "delete": {
         "operationId": "deleteUsersMePasskeysCredentialId",
@@ -13940,7 +14018,7 @@
             "$ref": "#/components/responses/NotSignedIn"
           },
           "403": {
-            "description": "Forbidden: email_not_verified, insufficient_scope, reauth_required.",
+            "description": "Forbidden: email_not_verified, insufficient_scope, reauth_required, step_up_required.",
             "content": {
               "application/problem+json": {
                 "schema": {
