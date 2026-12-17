@@ -130,8 +130,9 @@ test.describe('map canvas: add here', () => {
     await touch('touchStart', p.x, p.y);
     await touch('touchEnd', p.x, p.y);
     await expect(page.locator('.te-add-sheet')).toHaveCount(0);
+    // The sheet opens while the finger is still down, once the hold time (500 ms) has passed.
     await touch('touchStart', p.x, p.y);
-    await page.waitForTimeout(650);
+    await expect(page.locator('.te-add-sheet')).toBeVisible();
     await touch('touchEnd', p.x, p.y);
     await expect(page.locator('.te-add-sheet')).toBeVisible();
     await context.close();
