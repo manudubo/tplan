@@ -526,6 +526,13 @@ half of the backend's `STEPUP_REQUIRE_ACR`: turn both on together, only after th
 page loads, or a share between 0 and 1) builds the frontend that sends them. No table and no migration: each sample is one
 `webvitals.sample` line in the backend log (page kind, navigation type, LCP, CLS, INP, FCP, TTFB; no address, no user).
 
+**Frontend note, the map as a canvas (docs/design/MAP-CANVAS.md).** Day chips over the editor's map and "add here" by a long
+press, a right click or the context-menu key. The place's name comes from `GET /api/geocode/reverse`, a route of the same
+Nominatim proxy (same `NOMINATIM_CONTACT`, the same 1 request per second and per-user limits, cached for a day), so a
+self-hosted Nominatim must also serve `/reverse` next to `/search`. The switch is `FEATURE_MAP_CANVAS` in `deploy/selfhost/.env`
+(opt-in, off by default, read at the next frontend build, which `update.sh` runs). With `FEATURE_PLACE_BANK` on too, the ideas
+show on the map as hollow squares.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

@@ -62,6 +62,7 @@ ARG VITE_FEATURE_DPOP=
 ARG VITE_PASSKEY_SIGNAL=
 ARG VITE_STEPUP_ACR=
 ARG VITE_WEB_VITALS_BEACON=
+ARG VITE_FEATURE_MAP_CANVAS=
 ENV VITE_BASE=${VITE_BASE} \
     VITE_API_URL=${VITE_API_URL} \
     VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL} \
@@ -88,7 +89,8 @@ ENV VITE_BASE=${VITE_BASE} \
     VITE_FEATURE_DPOP=${VITE_FEATURE_DPOP} \
     VITE_PASSKEY_SIGNAL=${VITE_PASSKEY_SIGNAL} \
     VITE_STEPUP_ACR=${VITE_STEPUP_ACR} \
-    VITE_WEB_VITALS_BEACON=${VITE_WEB_VITALS_BEACON}
+    VITE_WEB_VITALS_BEACON=${VITE_WEB_VITALS_BEACON} \
+    VITE_FEATURE_MAP_CANVAS=${VITE_FEATURE_MAP_CANVAS}
 # vite build only: `npm run build` also runs tsc over the tests, which CI already did.
 # The CSP plugin fails the build on a missing or malformed origin; the base path is validated too.
 RUN npm exec --workspace=frontend -- vite build

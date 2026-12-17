@@ -30,10 +30,14 @@ import { formatHash, parseHash } from './nav';
 import { openingView } from './openingView';
 import { recallLastDay } from './lastDay';
 import { routeStops, tripSummary, type ETrip } from './model';
-import { cityPreview, visibleGroups } from './previewModel';
+import { cityPreview, visibleGroups, type CityPreview } from './previewModel';
 import { PreviewMap } from './ui/previewMap';
 import { isMapSheetEnabled, sessionStore, sheetLayoutRequested } from '@/modules/mapSheetFlag';
 import type { MapSheet } from './ui/mapSheet';
+import { isMapCanvasEnabled } from '@/modules/mapCanvasFlag';
+import type { CanvasCity, MapCanvas } from './ui/mapCanvas';
+import { isPlaceBankEnabled } from '@/modules/placeBankFlag';
+import { toCoords } from '@/modules/tripAdapter';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, icon, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
@@ -185,6 +189,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const sheetOptIn = isMapSheetEnabled() && sheetLayoutRequested(location.search, sessionStore());
   let sheet: MapSheet | null = null;
   let sheetLoading = false;
+  // VITE_FEATURE_MAP_CANVAS (docs/design/MAP-CANVAS.md): day chips and "add here" on the map of a city; off, nothing is loaded.
+  const canvasOn = isMapCanvasEnabled();
+  let canvas: MapCanvas | null = null;
+  let canvasLoading = false;
+  /** The city view's search results, drawn on the map by the canvas. */
+  let canvasResults: Array<{ name: string; label: string; lat: number; lng: number }> = [];
   /** Round 3 item 2: "Ask AI" shows once the server said the planner agent is on (agent/availability.ts). */
   let agentOn = false;
 
@@ -333,6 +343,14 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         },
       });
     },
+    ...(canvasOn ? {
+      showResults(places: ReadonlyArray<{ name: string; label: string; lat: number; lng: number }> | null) {
+        const next = places ? places.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).slice(0, 10) : [];
+        if (next.length === 0 && canvasResults.length === 0) return;
+        canvasResults = next;
+        schedulePreview();
+      },
+    } : {}),
   };
 
   // The budget and share views (and their modules) are fetched on first use: most edits never open them.
@@ -416,16 +434,60 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     return window.matchMedia?.(NARROW).matches === true && !previewPane.classList.contains('is-active');
   }
 
+  /** The day row under the map and the canvas's chips on it: one way to choose the day the map shows. */
+  function selectCityDate(date: string | null): void {
+    if (view.step !== 'city') return;
+    if (date === null) { showAll = true; renderPreview(); return; }
+    showAll = false;
+    go({ step: 'city', destKey: view.destKey, date });
+  }
+
+  function canvasCity(city: CityPreview): CanvasCity {
+    const bank = isPlaceBankEnabled();
+    const port = mounted?.canvas;
+    return {
+      days: city.chips.map((c) => ({ date: c.date, label: c.label, color: c.color })),
+      shown: showAll || view.step !== 'city' ? null : view.date,
+      addDay: port?.day() ?? null,
+      canEdit: !!port && ctx.access.can('edit_content'),
+      bank,
+      ideas: bank
+        ? store.trip.bank.flatMap((b) => {
+          const c = toCoords(b.lat, b.lng);
+          return c ? [{ key: b._key, name: b.name, lat: c[0], lng: c[1] }] : [];
+        })
+        : [],
+      results: canvasResults,
+    };
+  }
+
+  /** VITE_FEATURE_MAP_CANVAS: bring the canvas up to date with the city on show (null: no city); its code is fetched the first time. */
+  function syncCanvas(city: CityPreview | null): void {
+    if (!canvasOn) return;
+    if (canvas) { canvas.update(city ? canvasCity(city) : null); return; }
+    if (!city || canvasLoading) return;
+    canvasLoading = true;
+    void import('./ui/mapCanvas').then((m) => {
+      canvasLoading = false;
+      if (disposed || canvas) return;
+      canvas = m.mountMapCanvas({
+        map: map.map,
+        wrap: mapEl.closest<HTMLElement>('.te-map-wrap') ?? mapEl.parentElement ?? mapEl,
+        cards: cardsHost,
+        selectDate: selectCityDate,
+        add: (place, to, from) => mounted?.canvas?.add(place, to, from) ?? false,
+        schedule: (key) => mounted?.canvas?.schedule(key) ?? false,
+        isPicking: () => map.isPicking(),
+      });
+      renderPreview();
+    }, () => { canvasLoading = false; /* the chunk did not load: the map and the day row work as before */ });
+  }
+
   function renderPreview(): void {
     if (previewHidden()) return;
     const handlers = {
       onOpenCity: (destKey: string) => go({ step: 'city', destKey, date: null }),
-      onSelectDate: (date: string | null) => {
-        if (view.step !== 'city') return;
-        if (date === null) { showAll = true; renderPreview(); return; }
-        showAll = false;
-        go({ step: 'city', destKey: view.destKey, date });
-      },
+      onSelectDate: selectCityDate,
       onFocusItem: (key: string) => map.openItem(key),
     };
     const t = store.trip;
@@ -436,11 +498,13 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         const groups = visibleGroups(city, view.date, showAll);
         map.render({ kind: 'city', city, groups, editable: ctx.access.can('edit_content') });
         renderCityCards(cardsHost, { city, groups, activeDate: view.date, showAll }, handlers);
+        syncCanvas(city);
         mapEmpty.textContent = tr('editor.map.emptyCity');
         mapEmpty.hidden = map.hasMarkers();
         return;
       }
     }
+    syncCanvas(null);
     const stops = routeStops(t);
     map.render({ kind: 'route', stops, selectedKey: null });
     const s = tripSummary(t);
@@ -907,6 +971,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     mounted = null;
     queue.dispose();
     printDoc.destroy();
+    canvas?.destroy();
+    canvas = null;
     map.destroy();
   }
 

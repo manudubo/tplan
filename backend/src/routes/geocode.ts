@@ -68,6 +68,7 @@ let sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Test hook. */
 export function __resetGeocoderForTests(opts: { now?: () => number; sleep?: (ms: number) => Promise<void> } = {}) {
   cache.clear();
+  reverseCache.clear();
   nextSlotAt = 0;
   clock = opts.now ?? (() => Date.now());
   sleep = opts.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -273,6 +274,114 @@ geocode.get('/', async (c) => {
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
   c.header('Cache-Control', 'private, max-age=3600');
   return c.json({ success: true, data: results });
+});
+
+/**
+ * GET /api/geocode/reverse?lat=…&lon=… — the name of a point (Nominatim `reverse`), for "add here" on the editor's map
+ * (docs/design/MAP-CANVAS.md). Same proxy rules as the search above: authenticated, the same per-IP and per-user limits
+ * (the middleware of this router), the same process-wide 1 req/s gate to the upstream and a 24 h bounded cache.
+ *
+ *  - the point is rounded to 4 decimals (about 11 m) before it is cached or sent: a finger is less precise than that, nearby
+ *    presses share an answer, and the upstream never sees more precision than the name needs;
+ *  - the answer is reduced to {name, display_name}; a point with no address (open sea) answers `data: null`, which is cached
+ *    too (asking again will not find one);
+ *  - the upstream URL is NOMINATIM_URL with its last segment `search` replaced by `reverse` (a self-hosted Nominatim
+ *    serves both under one base).
+ */
+export const REVERSE_DECIMALS = 4;
+
+export interface ReverseResult {
+  name: string;
+  display_name: string;
+}
+
+const reverseCache = new Map<string, { at: number; result: ReverseResult | null }>();
+
+/** A coordinate as the query gives it: plain decimal, inside `limit`, rounded to REVERSE_DECIMALS. null = malformed. */
+export function parseCoordinate(raw: string | undefined, limit: number): number | null {
+  const v = raw?.trim() ?? '';
+  if (!/^-?\d{1,3}(\.\d{1,12})?$/.test(v)) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || Math.abs(n) > limit) return null;
+  const f = 10 ** REVERSE_DECIMALS;
+  return Math.round(n * f) / f;
+}
+
+/** NOMINATIM_URL's sibling `reverse` endpoint (same origin and base path). */
+export function reverseUrlOf(search: URL): URL {
+  const u = new URL(search.href);
+  u.search = '';
+  u.pathname = /\/search\/?$/.test(u.pathname) ? u.pathname.replace(/\/search\/?$/, '/reverse') : u.pathname.replace(/\/?$/, '/reverse');
+  return u;
+}
+
+function sanitiseReverse(data: unknown): ReverseResult | null | undefined {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
+  const { name, display_name, error } = data as Record<string, unknown>;
+  if (typeof error === 'string') return null; // "Unable to geocode": nothing there, a real answer
+  if (typeof display_name !== 'string' || display_name.trim() === '') return undefined;
+  const label = display_name.replace(CONTROL_ALL, ' ').trim().slice(0, 500);
+  const own = typeof name === 'string' ? name.replace(CONTROL_ALL, ' ').trim() : '';
+  const first = label.split(',')[0]?.trim() ?? '';
+  return { name: (own || first || label).slice(0, 255), display_name: label };
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_ALL = /[\u0000-\u001f\u007f]/g;
+
+geocode.get('/reverse', async (c) => {
+  const lat = parseCoordinate(c.req.query('lat'), 90);
+  const lon = parseCoordinate(c.req.query('lon'), 180);
+  if (lat === null || lon === null) return problem(c, 400, 'invalid_coordinates');
+
+  const contact = c.env.NOMINATIM_CONTACT?.trim() || (isDevelopment(c.env) ? 'development@localhost' : '');
+  const upstream = upstreamUrl(c.env);
+  if (!contact || !upstream) {
+    log.error('geocode.not_configured', { missing: !contact ? 'NOMINATIM_CONTACT' : 'NOMINATIM_URL (https)' });
+    return problem(c, 503, 'geocoder_not_configured');
+  }
+
+  const lang = acceptLanguage(c.req.header('accept-language'));
+  const key = `${lang}|${lat}|${lon}`;
+  const hit = reverseCache.get(key);
+  if (hit && clock() - hit.at < CACHE_TTL_MS) {
+    reverseCache.delete(key);
+    reverseCache.set(key, hit);
+    c.header('Cache-Control', 'private, max-age=3600');
+    return c.json({ success: true, data: hit.result });
+  }
+
+  if (!(await takeUpstreamSlot())) {
+    return problem(c, 429, 'geocoder_busy', { retryAfter: 5 });
+  }
+
+  const url = reverseUrlOf(upstream);
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lon));
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('zoom', '18');
+  let result: ReverseResult | null | undefined;
+  try {
+    const res = await fetch(url.href, {
+      headers: { 'User-Agent': userAgent(contact, c.env.NOMINATIM_USER_AGENT), 'Accept-Language': lang, Accept: 'application/json' },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: 'error',
+    });
+    if (res.ok) {
+      const text = await res.text();
+      if (text.length <= MAX_UPSTREAM_BYTES) result = sanitiseReverse(JSON.parse(text));
+    } else {
+      log.warn('geocode.upstream_status', { status: res.status, reverse: true });
+    }
+  } catch (err) {
+    log.warn('geocode.upstream_error', { error: err, reverse: true });
+  }
+  if (result === undefined) return problem(c, 502, UPSTREAM_UNAVAILABLE, { error: 'geocoder_unavailable' });
+
+  reverseCache.set(key, { at: clock(), result });
+  while (reverseCache.size > CACHE_MAX) reverseCache.delete(reverseCache.keys().next().value as string);
+  c.header('Cache-Control', 'private, max-age=3600');
+  return c.json({ success: true, data: result });
 });
 
 export default geocode;

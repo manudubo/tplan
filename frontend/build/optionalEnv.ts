@@ -38,6 +38,7 @@ export const OPTIONAL_ENV = [
   'VITE_FEATURE_INVITE_LINK',
   'VITE_FEATURE_DPOP',
   'VITE_WEB_VITALS_BEACON',
+  'VITE_FEATURE_MAP_CANVAS',
 ] as const;
 
 /** `define` entries (`import.meta.env.NAME` to `undefined`) for every switch the build was not given. */

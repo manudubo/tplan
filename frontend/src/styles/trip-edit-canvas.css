@@ -1,0 +1,132 @@
+/*
+ * The map as a canvas in the trip editor (docs/design/MAP-CANVAS.md, VITE_FEATURE_MAP_CANVAS): loaded only with the lazy chunk
+ * pages/trip-edit/ui/mapCanvas.ts. Square corners, theme tokens only (both themes), motion tokens behind
+ * prefers-reduced-motion (docs/design/MOTION-SYSTEM.md), z-index from the --jp-z scale.
+ */
+
+/* ---- day chips over the map: to the right of the zoom buttons, one row that scrolls sideways ---------------------- */
+.te-map-days {
+  position: absolute;
+  top: 12px;
+  left: 56px; /* the zoom bar: 12 px margin + 32 px buttons + border + gap */
+  right: 12px;
+  z-index: var(--jp-z-popover);
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: none; /* the gaps between chips belong to the map */
+}
+.te-map-days::-webkit-scrollbar { display: none; }
+.te-map-days[hidden] { display: none; }
+/* Pin mode: the banner takes the top of the map, and every tap must reach the map. */
+.leaflet-container.is-picking ~ .te-map-days { display: none; }
+
+.te-map-day {
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--jp-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
+  cursor: pointer;
+}
+/* The shown day: filled AND underlined, never colour alone. */
+.te-map-day[aria-pressed="true"] {
+  background: var(--jp-accent-solid);
+  color: var(--jp-on-accent);
+  border-color: var(--jp-accent-solid);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.te-map-day:focus-visible {
+  outline: 2px solid var(--jp-text);
+  outline-offset: 2px;
+}
+.te-map-day-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1px solid var(--jp-surface);
+}
+/* Scroll the row so a chip that takes the focus is fully in view, its outline included (WCAG 2.4.11). */
+.te-map-days { scroll-padding-inline: 4px; padding: 3px; margin: -3px; }
+
+@media (pointer: coarse) {
+  .te-map-days { left: 68px; }
+  .te-map-day { min-height: var(--jp-target); padding: 0 14px; }
+}
+
+/* One day selector: while the chips are on the map, the row under the map is not drawn. */
+.te-cards--days-on-map #te-preview-days { display: none; }
+
+/* A long press is "add here": no text selection, no callout over the map. */
+.leaflet-container.te-map-canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---- ideas (hollow squares, no number) and search results ------------------------------------------------------------ */
+.numbered-marker.te-idea-marker {
+  width: 24px;
+  height: 24px;
+  background: var(--jp-surface);
+  border: 3px solid var(--jp-text);
+  box-shadow: var(--jp-shadow-md);
+}
+.te-result-marker {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: var(--jp-text-md);
+  background: var(--jp-text);
+  color: var(--jp-surface);
+  border: 2px solid var(--jp-surface);
+  box-shadow: var(--jp-shadow-md);
+}
+.leaflet-marker-icon:focus-visible .te-result-marker,
+.leaflet-marker-icon:focus-visible .te-idea-marker {
+  outline: 2px solid var(--jp-text);
+  outline-offset: 2px;
+}
+.te-idea-popup .te-idea-add { margin-top: 8px; }
+
+/* Where the press landed, while the sheet is open. */
+.te-press-marker {
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--jp-accent-solid);
+  background: color-mix(in srgb, var(--jp-accent-solid) 20%, transparent);
+}
+
+/* ---- the add sheet ----------------------------------------------------------------------------------------------------- */
+.te-add-body p { margin: 0 0 8px; }
+.te-add-status { font-size: var(--jp-text-md); }
+.te-add-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* ---- motion: the chips and the press marker come in; nothing moves with reduced motion -------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .te-map-days:not([hidden]) { animation: te-canvas-in var(--jp-dur-enter) var(--jp-ease-out); }
+  .te-press-marker { animation: te-canvas-pop var(--jp-dur-enter) var(--jp-ease-out); }
+  .te-map-day { transition: background-color var(--jp-dur-feedback) var(--jp-ease), color var(--jp-dur-feedback) var(--jp-ease), border-color var(--jp-dur-feedback) var(--jp-ease); }
+}
+@keyframes te-canvas-in {
+  from { opacity: 0; transform: translateY(calc(-1 * var(--jp-motion-shift))); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes te-canvas-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}

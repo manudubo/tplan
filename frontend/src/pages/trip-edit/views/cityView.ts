@@ -21,7 +21,7 @@ import { makeSortable } from '../ui/sortable';
 import { dropMove } from '../ui/slideRows';
 import { dayTabTransition } from '@/modules/motion';
 import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
-import type { MountedView, ViewCtx } from './types';
+import type { CityCanvasPort, MountedView, ViewCtx } from './types';
 import { displayWrittenCountry, tripCountryCodes } from '@/modules/countries';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
@@ -37,6 +37,7 @@ import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
 import type { ReorderMode } from './reorderMode';
 import { isPlaceBankEnabled } from '@/modules/placeBankFlag';
 import type { PlaceBankView } from './placeBank';
+import { isMapCanvasEnabled } from '@/modules/mapCanvasFlag';
 
 /**
  * A disclosure: a 44px toggle (`aria-expanded`, `aria-controls`) and the panel it shows or hides. Unlike <details> the toggle can
@@ -185,6 +186,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => tr('editor.city.freeText', { text: t }),
   });
+  // VITE_FEATURE_MAP_CANVAS: the box's results are drawn on the map too (a tap on one opens the map's add sheet). The list
+  // stays the way to add them without the map (WCAG 2.5.7).
+  const canvasOn = isMapCanvasEnabled() && typeof ctx.showResults === 'function';
+  const stopResults = canvasOn
+    ? actSearch.subscribe((s) => {
+      ctx.showResults?.(s.status === 'results' ? s.places.map((p) => ({ name: p.name, label: p.label, lat: p.lat, lng: p.lng })) : null);
+    })
+    : null;
   const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), tr('editor.city.dropPin'));
   const pickHintMsg = h('span', { id: 'pick-hint-text', attrs: { role: 'status' } });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
@@ -272,6 +281,42 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     announce(tr('editor.bank.added', { name: a.name }));
     addBox.focus();
   }
+
+  /** VITE_FEATURE_MAP_CANVAS: the map canvas adds through the same store calls as the list (the outbox keeps them). */
+  const canvas: CityCanvasPort | undefined = canvasOn ? {
+    day() {
+      const chip = date ? chipOf(date) : undefined;
+      return chip && chip.date ? { date: chip.date, label: chip.label } : null;
+    },
+    add(place, to, from) {
+      if (!ctx.access.can('edit_content')) return false;
+      const maps_url = googleMapsPlaceUrl({ name: place.name, city: dest?.city_name, country: dest?.country, lat: place.lat, lng: place.lng });
+      if (to === 'idea') {
+        if (!bankFlag) return false;
+        store.addBankPlace({ name: place.name, lat: place.lat, lng: place.lng, maps_url });
+        announce(tr('editor.bank.added', { name: place.name }));
+      } else {
+        // The day the sheet named, even while the list shows the ideas: the press chose it.
+        if (!date) return false;
+        const act = store.addActivity(destKey, date, { name: place.name, lat: place.lat, lng: place.lng, maps_url });
+        if (!act) return false;
+        remember(date);
+        if (addUi) addUi.added(act, 'place');
+        else announce(tr('editor.city.added', { name: place.name, day: chipOf(date)?.label ?? tr('editor.city.thisDay') }));
+      }
+      if (from === 'result') addBox.clear();
+      return true;
+    },
+    schedule(ideaKey) {
+      if (!bankFlag || !date || !ctx.access.can('edit_content')) return false;
+      const idea = store.idea(ideaKey);
+      const act = store.scheduleBankPlace(ideaKey, destKey, date);
+      if (!act) return false;
+      remember(date);
+      announce(tr('editor.bank.moved', { name: idea?.name ?? act.name, day: chipOf(date)?.label ?? tr('editor.city.thisDay') }));
+      return true;
+    },
+  } : undefined;
 
   function setBank(on: boolean): void {
     if (!bankFlag || on === bankOn) return;
@@ -774,8 +819,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       render();
       mode?.sync({ kind: 'structure' });
     },
+    ...(canvas ? { canvas } : {}),
     destroy() {
       destroyed = true;
+      if (stopResults) { stopResults(); ctx.showResults?.(null); }
       addUi?.destroy();
       mode?.stop();
       hints?.destroy();

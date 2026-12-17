@@ -688,6 +688,22 @@ export const ROUTES: readonly RouteDoc[] = [
   },
   {
     method: 'get',
+    path: '/api/geocode/reverse',
+    summary: 'The name of a point (Nominatim reverse, through the server); data is null where there is no address.',
+    tag: PLACES,
+    query: [
+      { name: 'lat', description: 'Latitude, rounded to 4 decimals before it is sent or cached.', required: true },
+      { name: 'lon', description: 'Longitude, rounded to 4 decimals before it is sent or cached.', required: true },
+    ],
+    problems: {
+      400: ['invalid_coordinates'],
+      429: ['geocoder_busy'],
+      502: ['upstream_unavailable'],
+      503: ['geocoder_not_configured'],
+    },
+  },
+  {
+    method: 'get',
     path: '/api/suggestions',
     response: z.array(R.Suggestion),
     summary: 'Tourist attractions near a point (Wikidata).',
