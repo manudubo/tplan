@@ -37,3 +37,7 @@ Origen: anexo 02 REF-09, anexo 04 Innovación 1. Citas: README, C-01 a C-06.
 
 ## Acción manual del dueño
 Medir el LCP con y sin `VITE_VT_EXPECT_MAP=true` en un navegador real antes de encenderlo en el deploy.
+La medición de laboratorio está preparada (escrita, sin correr): **Actions > Web Vitals > Run workflow**, modo
+`expect-map`, o en local con los comandos de `docs/practices/web-vitals-budgets.md` ("Medición de `VITE_VT_EXPECT_MAP`").
+Compara el LCP de dos builds en las mismas vistas con el criterio de 50 ms de esta ficha. No reemplaza la prueba en un
+teléfono real con Safari: la acota.

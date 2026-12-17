@@ -60,8 +60,8 @@ function andClauses(cond: string | undefined): string[] {
 }
 
 describe('workflow inventory', () => {
-  it('finds the twelve workflows', () => {
-    expect(ALL.sort()).toEqual(['agent-deps-update.yml', 'agent-pr-review.yml', 'ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'release-images.yml', 'security.yml', 'upgrade-compat.yml', 'ux-review.yml', 'visual-baselines.yml']);
+  it('finds the thirteen workflows', () => {
+    expect(ALL.sort()).toEqual(['agent-deps-update.yml', 'agent-pr-review.yml', 'ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'release-images.yml', 'security.yml', 'upgrade-compat.yml', 'ux-review.yml', 'visual-baselines.yml', 'web-vitals.yml']);
   });
 });
 

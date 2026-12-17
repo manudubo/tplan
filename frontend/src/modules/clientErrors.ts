@@ -163,6 +163,11 @@ let installed = false;
 export function installClientErrorReporter(win: Window = window): () => void {
   if (installed) return () => {};
   installed = true;
+  // Field Web Vitals (docs/practices/web-vitals-budgets.md): only in a build with VITE_WEB_VITALS_BEACON, as a lazy chunk, so a
+  // build without the flag carries none of it (vite.config.ts defines the unset switch as undefined and the branch folds away).
+  const beacon = import.meta.env.VITE_WEB_VITALS_BEACON as string | undefined;
+  if (beacon && beacon !== 'false') void import('@/modules/webVitalsBeacon').then((m) => m.installWebVitalsBeacon(beacon, win)).catch(() => {});
+
   const reporter = createReporter({
     endpoint: reportingEndpoint(import.meta.env.VITE_API_URL, import.meta.env.DEV),
     online: () => win.navigator.onLine !== false,

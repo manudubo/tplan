@@ -313,6 +313,10 @@ export const POLICIES = {
   // in a loop sends a handful, an attacker hits the per-IP cap first and the global ceiling second.
   clientErrorsPerIp: { name: 'client-errors-ip', limit: 10, windowMs: 15 * MIN, key: byIp },
   clientErrorsGlobal: { name: 'client-errors-global', limit: 120, windowMs: HOUR, key: globalBucket },
+  // Field Web Vitals (routes/web-vitals.ts, off unless WEB_VITALS_BEACON_ENABLED): one sample per sampled page load, so a
+  // person browsing sends a few; the global ceiling bounds the log lines per hour whatever the traffic.
+  webVitalsPerIp: { name: 'web-vitals-ip', limit: 30, windowMs: 15 * MIN, key: byIp },
+  webVitalsGlobal: { name: 'web-vitals-global', limit: 1200, windowMs: HOUR, key: globalBucket },
   cityFeedPerIp: { name: 'city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
   cityFeedPerUser: { name: 'city-feed-user', limit: 20, windowMs: MIN, key: byUser },
   // The demo city pages' News and Events cards (anonymous, fixed cities, cached): two calls per page view.

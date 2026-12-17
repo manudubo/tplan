@@ -1,0 +1,173 @@
+name: Web Vitals
+
+# Lab Web Vitals per view against committed budgets (roadmap 10, step 5 "Presupuestos de bundle y de Web Vitals, con alerta en
+# CI"; docs/practices/web-vitals-budgets.md; guarded by frontend/tests/workflows-web-vitals.test.ts and
+# scripts/web-vitals/web-vitals.test.mjs). Written, not yet run ("escrito, sin correr"). The bundle budget stays where it was
+# (security.yml, frontend/tests/bundle-budget.test.ts); this adds what the bytes do on a phone.
+#
+#   budgets     on a pull request that touches the frontend (only with the repository variable WEB_VITALS_ENABLED == 'true'),
+#               or by hand (Run workflow, modo = presupuestos). Builds the frontend with the e2e env, loads each view of
+#               tests/e2e/web-vitals.spec.ts on an emulated phone (390 px, CPU 4x, slow 4G through CDP) three times with the
+#               e2e mocks, and compares the medians with scripts/web-vitals/budgets.json. It FAILS only when a metric exceeds
+#               its budget by more than the margin of budgets.json; within the margin it warns (annotation). It uploads one
+#               small JSON artifact (raw records and summary).
+#   expect-map  by hand only (Run workflow, modo = expect-map): the pending measurement of VITE_VT_EXPECT_MAP (audit
+#               2026-12-12, item 16). Two builds, without and with the flag, the same spec on the same views, and
+#               scripts/web-vitals/compare-ab.mjs on the LCP. It reports, it never fails on the result.
+#
+# Not a required check: GitHub only makes a check required in the branch protection, which is the owner's (and this workflow
+# is not "CI", so no deploy follows it). GitHub-hosted runners only: the self-hosted runners live on the production host and only
+# run trusted code of main (A1, OPS-01, OPS-04). No secret, no write permission, never on a fork, on Dependabot or on a draft.
+# Every install skips lifecycle scripts.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'frontend/**'
+      - 'tests/e2e/fixtures/**'
+      - 'tests/e2e/web-vitals.spec.ts'
+      - 'tests/playwright.config.ts'
+      - 'tests/package-lock.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/web-vitals/**'
+      - '.github/workflows/web-vitals.yml'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'presupuestos: medir contra budgets.json. expect-map: LCP con y sin VITE_VT_EXPECT_MAP.'
+        type: choice
+        options: [presupuestos, expect-map]
+        default: presupuestos
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: web-vitals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budgets:
+    if: (github.event_name == 'workflow_dispatch' && inputs.modo == 'presupuestos' && github.actor != 'dependabot[bot]') || (github.event_name == 'pull_request' && vars.WEB_VITALS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: 'npm'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      # The build env of the e2e, visual-baselines and ux-review jobs, with the styleguide page. The origins are never
+      # contacted: the spec mocks the API, the IdP and every third party. Playwright's webServer serves dist with vite preview.
+      - name: Build frontend (with the styleguide page)
+        run: npm run build:frontend
+        env:
+          VITE_STYLEGUIDE: '1'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      # Measures, never judges: a test fails only when its page does not open, and that view is "sin dato" in the summary.
+      # One worker, so two loads never share the runner's two cores.
+      - name: Lab Web Vitals (phone profile, three cold loads per view)
+        continue-on-error: true
+        run: npx playwright test --project=chromium e2e/web-vitals.spec.ts --retries=0 --workers=1
+        working-directory: tests
+        env:
+          WEB_VITALS_OUT: ${{ runner.temp }}/web-vitals
+          SKIP_REAL_AUTH: 'true'
+      # The gate: exit 1 only past budget plus margin, or when no view was measured at all.
+      - name: Compare with the budgets
+        run: node scripts/web-vitals/summarize.mjs "$RUNNER_TEMP/web-vitals" "$RUNNER_TEMP/web-vitals/summary.json"
+      - name: Upload the measurements (JSON only)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-vitals
+          path: ${{ runner.temp }}/web-vitals/
+          if-no-files-found: warn
+          retention-days: 7
+
+  expect-map:
+    if: github.event_name == 'workflow_dispatch' && inputs.modo == 'expect-map' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: 'npm'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      # A: the build as it is deployed today, flag off.
+      - name: Build frontend without VITE_VT_EXPECT_MAP
+        run: npm run build:frontend
+        env:
+          VITE_VT_EXPECT_MAP: 'false'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      # The pages with #map and two without it as the control (their difference is the runner's noise).
+      - name: LCP without the flag
+        continue-on-error: true
+        run: npx playwright test --project=chromium e2e/web-vitals.spec.ts --retries=0 --workers=1
+        working-directory: tests
+        env:
+          WEB_VITALS_OUT: ${{ runner.temp }}/expect-map/sin-expect
+          WEB_VITALS_LABEL: sin-expect
+          WEB_VITALS_VIEWS: landing,trip-city,editor-route,city-tokyo,dashboard,profile
+          WEB_VITALS_REPS: '5'
+          SKIP_REAL_AUTH: 'true'
+      # B: the same build with the render-blocking <link rel="expect" href="#map">.
+      - name: Build frontend with VITE_VT_EXPECT_MAP
+        run: npm run build:frontend
+        env:
+          VITE_VT_EXPECT_MAP: 'true'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      - name: LCP with the flag
+        continue-on-error: true
+        run: npx playwright test --project=chromium e2e/web-vitals.spec.ts --retries=0 --workers=1
+        working-directory: tests
+        env:
+          WEB_VITALS_OUT: ${{ runner.temp }}/expect-map/con-expect
+          WEB_VITALS_LABEL: con-expect
+          WEB_VITALS_VIEWS: landing,trip-city,editor-route,city-tokyo,dashboard,profile
+          WEB_VITALS_REPS: '5'
+          SKIP_REAL_AUTH: 'true'
+      # Fails only when a side is not the build it claims to be (then the numbers mean nothing); the result itself never fails.
+      - name: Compare the LCP (A/B)
+        run: node scripts/web-vitals/compare-ab.mjs "$RUNNER_TEMP/expect-map/sin-expect" "$RUNNER_TEMP/expect-map/con-expect" "$RUNNER_TEMP/expect-map/ab.json"
+      - name: Upload the measurements (JSON only)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-vitals-expect-map
+          path: ${{ runner.temp }}/expect-map/
+          if-no-files-found: warn
+          retention-days: 7

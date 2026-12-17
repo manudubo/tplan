@@ -14145,6 +14145,128 @@
           }
         }
       }
+    },
+    "/api/web-vitals": {
+      "post": {
+        "operationId": "postWebVitals",
+        "summary": "Report the Web Vitals of one sampled page load (page kind and five numbers). Off unless WEB_VITALS_BEACON_ENABLED: then 404.",
+        "tags": [
+          "Feeds"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "string",
+                    "enum": [
+                      "landing",
+                      "dashboard",
+                      "trip",
+                      "trip-edit",
+                      "profile",
+                      "city",
+                      "account",
+                      "other"
+                    ]
+                  },
+                  "nav": {
+                    "type": "string",
+                    "enum": [
+                      "navigate",
+                      "reload",
+                      "back-forward",
+                      "prerender",
+                      "other"
+                    ]
+                  },
+                  "lcp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "fcp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "ttfb": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "inp": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "cls": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10
+                  }
+                },
+                "required": [
+                  "page",
+                  "nav"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Logged (no table)."
+          },
+          "400": {
+            "description": "Bad request: bad_request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large: payload_too_large.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable: validation_error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -17,7 +17,7 @@ Last checked: 2026-12-12.
 
 Practices today: Keycloak versioning, engineering process, fluidity, UI standards, controls, dialogs and sheets, UI layout
 review (twelve rules, `ui-layout-lint`), mobile lens, desktop lens, phone actions, see it before shipping, new-user
-walkthrough, styleguide and visual baselines (baselines only from the CI workflow), UX review in CI (off by default). Naming (what still says Japan and
+walkthrough, styleguide and visual baselines (baselines only from the CI workflow), UX review in CI (off by default), Web Vitals budgets (off by default). Naming (what still says Japan and
 why, repo rename runbook): `docs/design/ux-redesign-v4/05-generic-naming-and-repo-rename.md`.
 
 ## Hard limits
@@ -100,6 +100,7 @@ Strict mode, `noUnusedLocals`, `noUnusedParameters`; `tsc` only type-checks (Vit
 - CI: pull requests and Dependabot run on GitHub-hosted runners; self-hosted runners only for `main` (`docs/security/ola3-infra-runbook.md`, `docs/CI-COST.md`). With the repo variable `MAIN_BUILD_ON_GITHUB=true`, `main` also builds on GitHub and the host only deploys images by digest (`docs/security/ops-03-runners-efimeros.md`, off until the owner flips it). The pull model (`deploy/selfhost/scripts/pull-release.sh` on a timer, `docs/security/pull-deploy-sin-runner.md`, off) removes the last runner from the host.
 - Repository agents (PR reviewer, deps updater): `.github/workflows/agent-*.yml`, off until the owner sets their variables (`docs/design/agentes-repo.md`).
 - UX review per pull request (screenshots, axe, baselines, one comment, never blocking): `.github/workflows/ux-review.yml`, GitHub-hosted, off until the owner sets `UX_REVIEW_ENABLED=true` (`docs/practices/ux-review-ci.md`).
+- Lab Web Vitals per pull request against `scripts/web-vitals/budgets.json` (fails only past budget plus margin, not required; manual A/B of `VITE_VT_EXPECT_MAP`): `.github/workflows/web-vitals.yml`, GitHub-hosted, off until the owner sets `WEB_VITALS_ENABLED=true` (`docs/practices/web-vitals-budgets.md`).
 - The default base path is `/tplan/` (`frontend/build/basePath.ts`), the GitHub Pages path of the renamed repo; `VITE_BASE=/` only for the self-hosted frontend.
 - Node 22 or newer (`engines` in `frontend/package.json`).
 

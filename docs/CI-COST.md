@@ -44,6 +44,10 @@ dispatch (about 44 minutes) to get the same checks. The draft-first rule is for 
 - Run `idp-flow` only when `keycloak/`, `terraform/` or the auth code changed.
 - Run CI on the server's own self-hosted runner: see the next section and
   [SELF-HOSTED-RUNNER.md](SELF-HOSTED-RUNNER.md).
+- Lab Web Vitals (`web-vitals.yml`, [practices/web-vitals-budgets.md](practices/web-vitals-budgets.md)) always runs on
+  GitHub-hosted runners, so it spends plan minutes even when the rest of CI is on the server: an estimated 7 to 12 minutes per
+  push to a frontend pull request, and 20 to 30 for the manual `VITE_VT_EXPECT_MAP` measurement. It is off until the owner
+  sets `WEB_VITALS_ENABLED=true`; delete the variable to stop it. Estimates, not measured (it has not run yet).
 
 ## Measured: where a pull request's time goes (2026-11-04, a full run on the server)
 

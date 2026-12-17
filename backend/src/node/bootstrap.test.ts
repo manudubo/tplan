@@ -69,6 +69,7 @@ const SELFHOST: RawEnv = {
   PASSKEYS_FROM_BACKEND: 'false',
   AI_AGENT_ENABLED: 'false',
   PLACES_NEARBY_ENABLED: 'false',
+  WEB_VITALS_BEACON_ENABLED: 'false',
   STEPUP_REQUIRE_ACR: 'false',
   INVITE_EMAIL_ENABLED: 'false',
   DB_RLS_CONTEXT: 'false',

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "nota": "Presupuestos de Web Vitals de laboratorio por vista (docs/practices/web-vitals-budgets.md). Se miden en CI sobre el stack simulado de los e2e (API, IdP y terceros mockeados, build de producción servido por vite preview con gzip), en un teléfono emulado de 390 px con CPU y red frenadas. No son números de campo: sirven para ver si un cambio empeora la carga, no para decir cuánto tarda en el teléfono de un usuario. Valores iniciales del 2026-12-17, estimados sin navegador (en el entorno donde se escribieron no hay): umbrales de Core Web Vitals, lo medido en la auditoría (LCP de unos 3 s y CLS de 0,27 a 0,32 en dashboard, editor y perfil) y los topes de frontend/build/bundle-budget.json. Después de las primeras tres corridas en CI se calibran con `summarize.mjs --sugerir` (mediana más 20 %). Subir un tope es una decisión: se dice por qué en el commit.",
+  "perfil": {
+    "ancho": 390,
+    "alto": 844,
+    "escala": 3,
+    "cpu": 4,
+    "latenciaMs": 150,
+    "bajadaKbps": 1638,
+    "subidaKbps": 750,
+    "repeticiones": 3,
+    "por_que": "Un teléfono de gama media en 4G lento, el mismo perfil de scripts/perf/perf.mts y de la auditoría: 390 px de ancho (el ancho de móvil de las líneas base), CPU 4 veces más lenta por CDP y red de 150 ms de latencia, 1638 kbit/s de bajada (1,6 Mibit/s, como perf-cls.spec.ts) y 750 kbit/s de subida (kbit de 1024 bits). Tres cargas en frío por vista y la mediana, porque los runners de GitHub son compartidos y una sola carga es ruido."
+  },
+  "margen": {
+    "lcpMs": { "valor": 0.15, "por_que": "Relativo. El LCP en un runner compartido varía de una corrida a otra en un 10 % aproximadamente; 15 % sobre el tope separa una regresión real del ruido." },
+    "cls": { "valor": 0.02, "por_que": "Absoluto, en unidades de CLS. El CLS del stack simulado es casi determinista; 0,02 es menos que un salto visible de una fila." },
+    "tbtMs": { "valor": 0.25, "por_que": "Relativo. Las tareas largas dependen mucho de la CPU del runner y el freno de CDP multiplica esa variación; 25 % evita fallas por la máquina." },
+    "inpMs": { "valor": 0.25, "por_que": "Relativo. Una sola interacción medida con Event Timing, en pasos de 8 ms y con la CPU frenada: variación alta, mismo margen que el TBT." },
+    "transferKb": { "valor": 0.05, "por_que": "Relativo. Los bytes transferidos son deterministas para un mismo build; 5 % deja pasar un cambio chico y para uno que agrega una biblioteca." }
+  },
+  "vistas": {
+    "landing": {
+      "lcpMs": { "tope": 4000, "por_que": "Umbral de 'malo' de Core Web Vitals (el objetivo es 2500). El LCP es la foto del encabezado, precargada con fetchpriority alta (tests/lcp-budget.test.ts)." },
+      "cls": { "tope": 0.1, "por_que": "Umbral de 'bueno'. La portada ya reserva la barra y usa una fuente de respaldo con las mismas métricas: no debería moverse nada." },
+      "tbtMs": { "tope": 600, "por_que": "Umbral de 'malo' de Lighthouse en móvil (el objetivo es 200). La portada carga el mapa del viaje demo, que es la tarea más larga." },
+      "transferKb": { "tope": 260, "por_que": "JS de la página (tope de bundle 68 KB gzip), CSS 10 KB, HTML, la foto AVIF de 27 KB y las fuentes: unos 215 KB estimados, más 20 %." }
+    },
+    "dashboard": {
+      "lcpMs": { "tope": 4000, "por_que": "Umbral de 'malo' de Core Web Vitals. La auditoría midió unos 3 s en producción; el stack simulado no tiene la latencia del backend real." },
+      "cls": { "tope": 0.3, "por_que": "Lo que midió la auditoría (0,27 a 0,32) para que el primer día no falle por un problema conocido (UX-06, UX-07). Bajarlo a 0,25 y después a 0,1 cuando se corrija: el tope solo baja." },
+      "tbtMs": { "tope": 600, "por_que": "Umbral de 'malo' de Lighthouse en móvil (el objetivo es 200)." },
+      "transferKb": { "tope": 230, "por_que": "JS de la página (tope de bundle 87 KB gzip), CSS 16 KB, HTML y fuentes: unos 185 KB estimados, más 20 %." }
+    },
+    "dialog-create-trip": {
+      "lcpMs": { "tope": 4000, "por_que": "La misma carga del dashboard: mismo tope." },
+      "cls": { "tope": 0.3, "por_que": "La misma carga del dashboard: mismo tope. El movimiento que provoca el toque no cuenta (hadRecentInput)." },
+      "tbtMs": { "tope": 600, "por_que": "La misma carga del dashboard más abrir el formulario: mismo tope." },
+      "inpMs": { "tope": 500, "por_que": "Aproximación de INP: la interacción más larga al tocar Nuevo viaje. Umbral de 'malo' (el objetivo es 200); el diálogo es un chunk que se baja al tocar." },
+      "transferKb": { "tope": 260, "por_que": "El dashboard más el chunk del diálogo de crear viaje: unos 215 KB estimados, más 20 %." }
+    },
+    "trip-city": {
+      "lcpMs": { "tope": 4500, "por_que": "Más JS al inicio que el resto (tope de bundle 135 KB gzip) y el mapa: 500 ms sobre el umbral de 'malo' hasta medirlo. Bajarlo a 4000 después de la primera calibración." },
+      "cls": { "tope": 0.25, "por_que": "Umbral de 'malo'. La lista se pinta antes que Leaflet y el mapa tiene su lugar reservado; el clima y las noticias son simulados." },
+      "tbtMs": { "tope": 800, "por_que": "Leaflet y la lista de lugares en la misma carga: 200 ms sobre el umbral de 'malo' hasta medirlo." },
+      "transferKb": { "tope": 330, "por_que": "JS de la página (135 KB gzip), el chunk de Leaflet (52 KB), CSS 20 KB y fuentes: unos 275 KB estimados, más 20 %. Las teselas del mapa son de terceros y no cuentan." }
+    },
+    "profile": {
+      "lcpMs": { "tope": 4000, "por_que": "Umbral de 'malo' de Core Web Vitals. La auditoría midió unos 3 s en producción." },
+      "cls": { "tope": 0.3, "por_que": "Lo que midió la auditoría (0,27 a 0,32), igual que el dashboard: bajarlo cuando se corrija." },
+      "tbtMs": { "tope": 600, "por_que": "Umbral de 'malo' de Lighthouse en móvil (el objetivo es 200)." },
+      "transferKb": { "tope": 200, "por_que": "JS de la página (69 KB gzip), CSS 12 KB, HTML y fuentes: unos 165 KB estimados, más 20 %." }
+    },
+    "editor-route": {
+      "lcpMs": { "tope": 5000, "por_que": "La página más pesada (tope de bundle 205 KB gzip al inicio) con la CPU frenada 4 veces. La auditoría midió unos 3 s en un teléfono real; bajar a 4000 después de calibrar." },
+      "cls": { "tope": 0.3, "por_que": "Lo que midió la auditoría (0,27 a 0,32): bajarlo cuando se corrija." },
+      "tbtMs": { "tope": 900, "por_que": "Más código al inicio que cualquier otra página: 300 ms sobre el umbral de 'malo' hasta medirlo." },
+      "transferKb": { "tope": 420, "por_que": "JS de la página (205 KB gzip), Leaflet (52 KB), CSS 28 KB y fuentes: unos 350 KB estimados, más 20 %." }
+    },
+    "styleguide": {
+      "lcpMs": { "tope": 4000, "por_que": "Página de desarrollo, fuera de producción. Umbral de 'malo': si la muestra de controles carga lenta, lo hará el control en su página." },
+      "cls": { "tope": 0.1, "por_que": "Página estática con fechas fijas: no debería moverse nada." },
+      "tbtMs": { "tope": 600, "por_que": "Umbral de 'malo' de Lighthouse en móvil." },
+      "transferKb": { "tope": 450, "por_que": "Carga todos los componentes a la vez; sin estimación fina: tope amplio hasta la primera calibración." }
+    },
+    "city-tokyo": {
+      "lcpMs": { "tope": 4000, "por_que": "Página demo de ciudad, la que motiva VITE_VT_EXPECT_MAP. Umbral de 'malo' de Core Web Vitals." },
+      "cls": { "tope": 0.1, "por_que": "La lista y los días se pintan antes que Leaflet (CLS de 0,71 a 0,001 en 2026-11): umbral de 'bueno'." },
+      "tbtMs": { "tope": 600, "por_que": "Umbral de 'malo' de Lighthouse en móvil." },
+      "transferKb": { "tope": 280, "por_que": "JS de la página (68 KB gzip), Leaflet (52 KB), CSS 11 KB, datos de la ciudad y fuentes: unos 230 KB estimados, más 20 %." }
+    }
+  }
+}

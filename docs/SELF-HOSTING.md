@@ -521,6 +521,10 @@ with a non-extractable key (RFC 9449 proof in a `DPoP` header); the backend chec
 profile page (the complete passkey list also needs the backend's `PASSKEYS_FROM_BACKEND=true`). `STEPUP_ACR=true` is the page
 half of the backend's `STEPUP_REQUIRE_ACR`: turn both on together, only after the realm's step-up flow is live
 (`docs/security/stepup-acr-runbook.md`). Both are opt-in, off by default, read at the next frontend build.
+**Field Web Vitals (opt-in; `docs/practices/web-vitals-budgets.md`).** Two switches in `deploy/selfhost/.env`, both off:
+`WEB_VITALS_BEACON_ENABLED=true` makes `/api/web-vitals` accept samples (otherwise 404), and `WEB_VITALS_BEACON=true` (10 % of
+page loads, or a share between 0 and 1) builds the frontend that sends them. No table and no migration: each sample is one
+`webvitals.sample` line in the backend log (page kind, navigation type, LCP, CLS, INP, FCP, TTFB; no address, no user).
 
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the

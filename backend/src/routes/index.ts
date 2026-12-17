@@ -14,6 +14,7 @@ import clientErrorsRoute from './client-errors';
 import calendarRoute from './calendar';
 import agentRoute from './agent';
 import nearbyRoute from './nearby';
+import webVitalsRoute from './web-vitals';
 import { isDevelopment } from '../config/environment';
 
 /**
@@ -53,6 +54,10 @@ routes.route('/city-feed', cityFeedRoute);
 
 // Uncaught browser errors (CLIENTERR-01): unauthenticated, rate limited, closed schema.
 routes.route('/client-errors', clientErrorsRoute);
+
+// Field Web Vitals from a sample of page loads: unauthenticated, closed schema, logged only; 404 unless
+// WEB_VITALS_BEACON_ENABLED (docs/practices/web-vitals-budgets.md).
+routes.route('/web-vitals', webVitalsRoute);
 
 // Private calendar subscription feed (EXPORT-02): the token in the path is the only credential, so there is
 // no authMiddleware here, by design (Google, Apple and Outlook send no Authorization header).
