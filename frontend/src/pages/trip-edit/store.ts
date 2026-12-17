@@ -16,7 +16,7 @@
  *  - failed creates that the server refuses for good are rolled back locally
  */
 
-import { t as tr } from '@/i18n';
+import { plural, t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { newIdempotencyKey } from '@/api/idempotencyKey';
@@ -302,13 +302,20 @@ export class EditorStore {
   }
 
   private op(op: QueueOp): void {
+    this.settleSpread();
     this.queue.enqueue(op);
   }
 
   /** Queue a call that belongs to one place; for a place added in this session it is remembered so undoAdd can take it back. */
   private opOf(act: EActivity, op: QueueOp): void {
+    this.settleSpread();
     this.ownOps.get(act)?.push(op);
     this.queue.enqueue(op);
+  }
+
+  /** Any other change makes a pending "Spread over the days" final first: its calls go before the change that follows. */
+  private settleSpread(): void {
+    if (this.lastDelete?.verb === 'spread') this.commitDelete();
   }
 
   // ---- outbox on this device (FP-01) -----------------------------------------------------------
@@ -1170,15 +1177,62 @@ export class EditorStore {
     if (!day) return null;
     const at = this.trip.bank.indexOf(idea);
     this.trip.bank.splice(at, 1);
-    const act = this.placeFromIdea(idea, day);
+    const { act, op } = this.scheduleOp(idea, day, at);
     day.activities.push(act);
     this.emit('structure');
+    this.op(op);
+    return act;
+  }
+
+  /**
+   * "Spread over the days" (round 5): every idea of `plan` goes to its day at once, with one undo window for all of them.
+   * The days are created now (an empty day is harmless); the calls that move the ideas wait for the window to close, and any
+   * other change closes it first, so nothing queued can run before the places it relies on. Undo puts every idea back where
+   * it was and takes out the days made only for them that have not been sent. Returns how many ideas moved.
+   */
+  spreadBankPlaces(destKey: string, plan: ReadonlyArray<{ key: string; date: string }>): number {
+    const dest = this.dest(destKey);
+    if (!dest) return 0;
+    const moved: Array<{ idea: EBankPlace; at: number; day: EDay; act: EActivity; op: QueueOp }> = [];
+    for (const { key, date } of plan) {
+      const idea = this.idea(key);
+      const day = idea ? this.ensureDay(destKey, date) : null;
+      if (!idea || !day) continue;
+      const at = this.trip.bank.indexOf(idea);
+      this.trip.bank.splice(at, 1);
+      const { act, op } = this.scheduleOp(idea, day, at);
+      day.activities.push(act);
+      moved.push({ idea, at, day, act, op });
+    }
+    if (moved.length === 0) return 0;
+    this.emit('structure');
+    this.deferDelete(plural('editor.count.places', moved.length), () => {
+      for (const m of [...moved].reverse()) {
+        const i = m.day.activities.indexOf(m.act);
+        if (i >= 0) m.day.activities.splice(i, 1);
+        this.ownOps.delete(m.act);
+        if (!this.trip.bank.includes(m.idea)) this.trip.bank.splice(Math.min(m.at, this.trip.bank.length), 0, m.idea);
+      }
+      for (const day of new Set(moved.map((m) => m.day))) {
+        const op = this.dayOps.get(day);
+        if (op && day.activities.length === 0 && day.label === null && isTempId(day.id) && this.queue.cancel(op)) {
+          dest.days.splice(dest.days.indexOf(day), 1);
+        }
+      }
+      this.emit('structure');
+    }, () => { for (const m of moved) this.queue.enqueue(m.op); }, 'spread');
+    return moved.length;
+  }
+
+  /** The place an idea becomes on `day` and the call that moves it there (not queued yet). `at` is where the idea was. */
+  private scheduleOp(idea: EBankPlace, day: EDay, at: number): { act: EActivity; op: QueueOp } {
+    const act = this.placeFromIdea(idea, day);
     const idem = newIdempotencyKey();
     const ideaRef = this.refOf(idea, 'b');
     const dayRef = this.refOf(day, 'd');
     this.bornHere(act, idem);
     const scheduleOp: QueueOp = {
-      label: tr('editor.op.schedule', { name: idea.name, date }),
+      label: tr('editor.op.schedule', { name: idea.name, date: day.date }),
       entry: this.entry(ideaRef && dayRef ? { kind: 'bank.schedule', ref: ideaRef, dayRef, idem, version: idea.version } : null),
       run: async () => {
         const placed = await this.api.scheduleBankPlace(this.tripId(), this.liveId(idea.id), Number(this.liveId(day.id)), {
@@ -1198,8 +1252,7 @@ export class EditorStore {
       },
     };
     this.ownOps.set(act, [scheduleOp]);
-    this.op(scheduleOp);
-    return act;
+    return { act, op: scheduleOp };
   }
 
   /**

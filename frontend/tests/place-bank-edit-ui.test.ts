@@ -177,3 +177,19 @@ describe('a place of a day back to the ideas', () => {
     expect($('[data-role="to-bank"]')).toBeNull();
   });
 });
+
+describe('the undo of "Spread over the days"', () => {
+  it('the spread offers one Undo for all the ideas; Undo shows them in the bank again', async () => {
+    const { store, ctx } = setup([idea(30, 'Nanzen-ji', 35.011, 135.794), idea(31, 'Fushimi Inari', 34.967, 135.773), idea(32, 'Ginkaku-ji', 35.027, 135.798)]);
+    const undo: unknown[] = [];
+    store.onUndo((u) => undo.push(u));
+    await mount(ctx);
+    await vi.waitFor(() => expect(names()).toEqual(['Nanzen-ji', 'Fushimi Inari', 'Ginkaku-ji']));
+    $<HTMLButtonElement>('#place-bank-spread')!.click();
+    expect(store.trip.bank).toEqual([]);
+    expect(undo.at(-1)).toEqual({ label: '3 places', verb: 'spread' });
+    expect(store.undoDelete()).toBe(true);
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji', 'Fushimi Inari', 'Ginkaku-ji']);
+    expect(store.trip.destinations[0]!.days.flatMap((d) => d.activities)).toEqual([]);
+  });
+});

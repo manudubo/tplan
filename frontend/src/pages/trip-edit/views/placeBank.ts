@@ -218,10 +218,8 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
       const c = toCoords(i.lat, i.lng);
       return { key: i._key, lat: c?.[0] ?? null, lng: c?.[1] ?? null };
     }), days.length, deps.centre());
-    let moved = 0;
-    plan.forEach((keys, n) => {
-      for (const key of keys) if (store.scheduleBankPlace(key, deps.destKey(), days[n]!.date)) moved += 1;
-    });
+    // One undo window for the whole spread (round 5): the undo bar offers to put every idea back.
+    const moved = store.spreadBankPlaces(deps.destKey(), plan.flatMap((keys, n) => keys.map((key) => ({ key, date: days[n]!.date }))));
     const used = plan.filter((keys) => keys.length > 0).length;
     announce(tr('editor.bank.spreadDone', { places: plural('editor.count.places', moved), days: plural('editor.bank.days', used) }));
     update();

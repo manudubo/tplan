@@ -251,3 +251,62 @@ describe('a place of a day back to the ideas', () => {
     expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji', 'Kinkaku-ji']);
   });
 });
+
+describe('the undo of "Spread over the days"', () => {
+  const three = (): ApiTrip => serverTrip({ bank: [
+    { id: 30, version: 2, name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null },
+    { id: 31, version: 1, name: 'Fushimi Inari', lat: null, lng: null, notes: null, maps_url: null },
+    { id: 32, version: 1, name: 'Ginkaku-ji', lat: null, lng: null, notes: null, maps_url: null },
+  ] });
+
+  it('every idea goes to its day at once, with one undo window; Undo puts them back in their order, takes out the new days and sends no move', async () => {
+    const { store, api } = open(createMemoryOutboxPort(), three(), false);
+    const kyoto = store.trip.destinations[0]!;
+    const undo: unknown[] = [];
+    store.onUndo((u) => undo.push(u));
+    const [a, b, c] = store.trip.bank.map((i) => i._key);
+    expect(store.spreadBankPlaces(kyoto._key, [{ key: a!, date: '2026-03-01' }, { key: b!, date: '2026-03-02' }, { key: c!, date: '2026-03-02' }])).toBe(3);
+    expect(store.trip.bank).toEqual([]);
+    expect(kyoto.days.map((d) => [d.date, d.activities.map((x) => x.name)])).toEqual([
+      ['2026-03-01', ['Kinkaku-ji', 'Nanzen-ji']], ['2026-03-02', ['Fushimi Inari', 'Ginkaku-ji']],
+    ]);
+    expect(undo.at(-1)).toEqual({ label: '3 places', verb: 'spread' });
+    expect(store.undoDelete()).toBe(true);
+    expect(store.trip.bank.map((i) => i.name)).toEqual(['Nanzen-ji', 'Fushimi Inari', 'Ginkaku-ji']);
+    expect(kyoto.days.map((d) => [d.date, d.activities.map((x) => x.name)])).toEqual([['2026-03-01', ['Kinkaku-ji']]]);
+    await settle();
+    expect(api.scheduleBankPlace).not.toHaveBeenCalled();
+    expect(api.createDay).not.toHaveBeenCalled();
+  });
+
+  it('when the window closes the moves are sent, each with its own key and If-Match; another change closes the window first', async () => {
+    const { store, queue, api } = open(createMemoryOutboxPort(), three(), true);
+    const kyoto = store.trip.destinations[0]!;
+    const [a, b] = store.trip.bank.map((i) => i._key);
+    store.spreadBankPlaces(kyoto._key, [{ key: a!, date: '2026-03-01' }, { key: b!, date: '2026-03-01' }]);
+    await queue.idle();
+    expect(api.scheduleBankPlace).not.toHaveBeenCalled();
+    store.patchBankPlace(store.trip.bank[0]!._key, { notes: 'Moss garden' });
+    await queue.idle();
+    expect(api.scheduleBankPlace.mock.calls.map((x) => [x[1], x[2], (x[3] as { version: number }).version])).toEqual([['30', 7, 2], ['31', 7, 1]]);
+    const keys = api.scheduleBankPlace.mock.calls.map((x) => (x[3] as { idempotencyKey: string }).idempotencyKey);
+    expect(new Set(keys).size).toBe(2);
+    expect(api.updateBankPlace).toHaveBeenCalledWith('1', '32', { notes: 'Moss garden' }, 1);
+    expect(store.undoDelete()).toBe(false);
+  });
+
+  it('offline: once final, the moves are kept on this device and sent after a reload', async () => {
+    const port = createMemoryOutboxPort();
+    const first = open(port, three(), false);
+    const kyoto = first.store.trip.destinations[0]!;
+    first.store.spreadBankPlaces(kyoto._key, first.store.trip.bank.map((i) => ({ key: i._key, date: '2026-03-01' })));
+    expect(first.queue.hasPending()).toBe(false); // nothing queued while the window is open
+    first.store.commitDelete();
+    await settle();
+    expect(entries(port).map((e) => e.intent.kind)).toEqual(['bank.schedule', 'bank.schedule', 'bank.schedule']);
+    const api = fakeApi();
+    const { store } = await reload(port, three(), api);
+    expect(api.scheduleBankPlace).toHaveBeenCalledTimes(3);
+    expect(store.trip.bank).toEqual([]);
+  });
+});
