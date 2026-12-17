@@ -130,6 +130,9 @@ jobs:
       - run: node --test scripts/agents/*.test.mjs
       # UX review (docs/practices/ux-review-ci.md): changed paths to views, the closed summary schema, the one comment.
       - run: node --test scripts/ux-review/*.test.mjs
+      # Lab Web Vitals (docs/practices/web-vitals-budgets.md): metrics from the raw records, budget and margin, the A/B of
+      # VITE_VT_EXPECT_MAP. Node built-ins only, nothing to install.
+      - run: node --test scripts/web-vitals/*.test.mjs
       # Local verification kit (docs/verification/README.md): only local targets, dry run by default, tampered tokens and
       # the fuzzed OpenAPI copy. Stub tools and a fake server on 127.0.0.1; nothing is scanned here.
       - run: bash scripts/verify/local-verify.test.sh
