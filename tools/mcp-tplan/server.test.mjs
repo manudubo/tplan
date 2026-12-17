@@ -828,3 +828,15 @@ describe('terraform/keycloak/mcp.tf (static; terraform test in tests/mcp.tftest.
     assert.match(vars, /"https:\/\/claude\.ai\/api\/mcp\/auth_callback"/);
   });
 });
+
+describe('runbook (docs/security/mcp-remoto-runbook.md)', () => {
+  test('documents every TPLAN_MCP_* variable the remote server reads, and the Claude callback Terraform registers', () => {
+    const src = readFileSync(fileURLToPath(new URL('./http.mjs', import.meta.url)), 'utf8');
+    const doc = readFileSync(fileURLToPath(new URL('../../docs/security/mcp-remoto-runbook.md', import.meta.url)), 'utf8');
+    const read = [...new Set([...src.matchAll(/env\.(TPLAN_MCP_[A-Z_]+)/g)].map((m) => m[1]))];
+    assert.ok(read.length >= 12);
+    for (const name of read) assert.ok(doc.includes(`\`${name}\``), name);
+    assert.ok(doc.includes('https://claude.ai/api/mcp/auth_callback'));
+    assert.ok(doc.includes('tplan-mcp-client') && doc.includes('tplan-mcp:read'));
+  });
+});
