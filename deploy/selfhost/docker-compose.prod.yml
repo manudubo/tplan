@@ -68,6 +68,9 @@ services:
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env}
       KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set in .env}
+      # The data directory, written out: the default of the 16 image, and what the 18+ images need to keep using
+      # this mount point (they moved PGDATA to /var/lib/postgresql/18/docker; docker-library/postgres#1259).
+      PGDATA: /var/lib/postgresql/data
     command:
       - postgres
       - -c
@@ -79,7 +82,9 @@ services:
       - -c
       - log_min_duration_statement=2000
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # POSTGRES_VOLUME (ficha 01): a new major starts on an empty volume, restored from backup.sh; the old one stays
+      # untouched for the rollback (docs/security/upgrade-postgres-18-postgis.md). Only a volume declared below works.
+      - ${POSTGRES_VOLUME:-pgdata}:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [db]
     shm_size: 128m
@@ -101,6 +106,9 @@ services:
         # Deployed commit as the image label org.opencontainers.image.revision and in the start log line
         # (deploy.sh exports it from git; audit 2026-12-12 annex 14). Not served by the API (SEC-24).
         APP_COMMIT: ${APP_COMMIT:-}
+        # Node base image (ficha 01): unset = the Dockerfile's pinned default; set NODE_IMAGE in .env to build on
+        # another one (.env.example names the Node 24 image). One variable, reversible by removing it.
+        NODE_IMAGE:
     image: ${BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend:local}
     container_name: ${COMPOSE_PROJECT_NAME:-travelmap}-backend
     init: true
@@ -179,6 +187,8 @@ services:
       DATABASE_URL_JOBS: ${DATABASE_URL_JOBS:-}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-2}
       CLIENT_IP_HEADER: x-forwarded-for
+      # Places near the hotel (roadmap ficha 07): off unless "true"; PostGIS when installed, haversine otherwise.
+      PLACES_NEARBY_ENABLED: ${PLACES_NEARBY_ENABLED:-false}
       NODE_OPTIONS: --max-old-space-size=192
     depends_on:
       postgres:
@@ -198,6 +208,8 @@ services:
       context: ../..
       dockerfile: deploy/selfhost/backend/Dockerfile
       target: tools
+      args:
+        NODE_IMAGE:
     image: ${BACKEND_TOOLS_IMAGE:-${COMPOSE_PROJECT_NAME:-travelmap}-backend-tools:local}
     profiles: [tools]
     environment:
@@ -314,6 +326,8 @@ networks:
 
 volumes:
   pgdata:
+  # Postgres 18 with PostGIS (POSTGRES_VOLUME=pgdata18): empty until the upgrade runbook restores into it.
+  pgdata18:
   # Deletion ledger (ACC-01): one line per deleted account, never rotated. This volume is the live copy; backup.sh
   # puts a copy in every backup (encrypted with BACKUP_AGE_RECIPIENTS_FILE; backups run on the host, no mount here).
   ledger:

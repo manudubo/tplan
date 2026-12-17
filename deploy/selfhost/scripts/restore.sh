@@ -143,15 +143,36 @@ verify_dumps() { # <dir>
     case "$ONLY:$f" in app:keycloak|keycloak:travelmap) continue ;; esac
     [ -s "$d/$f.dump" ] || die "$d/$f.dump is missing or empty."
     docker exec -i "$PG" pg_restore -l < "$d/$f.dump" >/dev/null || die "$d/$f.dump is not readable by pg_restore."
+    if dump_has_postgis "$d/$f.dump" && [ "$(psql_pg -d postgres -tA -c "SELECT count(*) FROM pg_available_extensions WHERE name = 'postgis'")" != 1 ]; then
+      die "$d/$f.dump uses PostGIS but this Postgres image has no PostGIS (POSTGRES_IMAGE, docs/security/upgrade-postgres-18-postgis.md); nothing was touched."
+    fi
   done
 }
 
+# PostGIS (ficha 07, migration 0042) lives in its own schema "postgis". Its extension, schema, comment and
+# spatial_ref_sys rows need a superuser, and the restore runs as the owner role (--role), so the extension
+# is created here as postgres and those entries are left out of the restore list; the rest (the GiST index
+# on activities included) restores as before. A dump without PostGIS takes the plain path, unchanged.
+POSTGIS_TOC_RE='^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - postgis|EXTENSION - postgis|COMMENT - EXTENSION postgis|TABLE DATA postgis [a-z_]+)( |$)'
+dump_has_postgis() { # grep -c reads the whole list: -q would stop early and pipefail would see a SIGPIPE
+  [ "$(docker exec -i "$PG" pg_restore -l < "$1" | grep -Ec '^[0-9]+; [0-9]+ [0-9]+ EXTENSION - postgis( |$)')" -gt 0 ]
+}
+
 restore_db() { # <db> <owner> <dump>
-  local db="$1" owner="$2" dump="$3"
+  local db="$1" owner="$2" dump="$3" list=""
+  if dump_has_postgis "$dump"; then list="/tmp/tplan-restore-$db.list"; fi
   psql_pg -d postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)"
   psql_pg -d postgres -c "CREATE DATABASE \"$db\" OWNER \"$owner\" ENCODING 'UTF8' TEMPLATE template0"
   psql_pg -d "$db" -c "ALTER SCHEMA public OWNER TO \"$owner\""
-  docker exec -i "$PG" pg_restore -U postgres -d "$db" --no-owner --role="$owner" --exit-on-error < "$dump"
+  if [ -z "$list" ]; then
+    docker exec -i "$PG" pg_restore -U postgres -d "$db" --no-owner --role="$owner" --exit-on-error < "$dump"
+    return
+  fi
+  psql_pg -d "$db" -c "CREATE SCHEMA IF NOT EXISTS postgis AUTHORIZATION \"$owner\""
+  psql_pg -d "$db" -c "CREATE EXTENSION IF NOT EXISTS postgis SCHEMA postgis"
+  docker exec -i "$PG" pg_restore -l < "$dump" | grep -Ev "$POSTGIS_TOC_RE" | docker exec -i "$PG" sh -c "cat > '$list'"
+  docker exec -i "$PG" pg_restore -U postgres -d "$db" --no-owner --role="$owner" --exit-on-error -L "$list" < "$dump"
+  docker exec "$PG" rm -f "$list"
 }
 
 if [ "$DRILL" = 1 ]; then

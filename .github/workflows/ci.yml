@@ -80,6 +80,8 @@ jobs:
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
       - run: bash scripts/ci/port-lock.test.sh
+      # pg_dump inside the CI Postgres service (test-backend, upgrade-compat.yml), against a stub docker.
+      - run: bash scripts/ci/pg-dump-service.test.sh
       - run: bash scripts/ci/actions-minutes.test.sh
       # Self-hosting kit (docs/SELF-HOSTING.md): lint, then unit tests with a
       # stub tailscale, `docker compose config` per mode and Caddyfile parsing.
@@ -182,10 +184,11 @@ jobs:
     # and drops it afterwards.
     services:
       postgres:
-        # Pinned to the minor that matches the runner's pg_dump (16.15). From 16.16 the server stores a per-column
-        # `pg_attver` option that pg_dump 16.15 prints, with a different number in every database, so the
-        # upgrade-path schema comparison fails. Raise both together (the runner's postgresql-client-16 and this tag).
-        image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+        # The same digest as the production default (deploy/selfhost/docker-compose.prod.yml, POSTGRES_IMAGE): raise
+        # both together (frontend/tests/workflows-upgrade.test.ts). pg_dump for the upgrade-path schema comparison runs
+        # inside this container (PG_DUMP below), so the runner's client no longer holds the server back (16.16 added
+        # a per-column `pg_attver` option that the runner's 16.15 client printed differently in every database).
+        image: public.ecr.aws/docker/library/postgres:16.16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -233,6 +236,11 @@ jobs:
           echo "::error::no mirror gave freemarker-2.3.32.jar"
           exit 1
       - run: npm run test --workspace=backend
+        env:
+          # pg_dump of the service itself (scripts/ci/pg-dump-service.sh): the client is always the server's version.
+          # Step level: the job context (the service container id) is not available in the job's env.
+          PG_DUMP: ${{ github.workspace }}/scripts/ci/pg-dump-service.sh
+          PG_SERVICE_CONTAINER: ${{ job.services.postgres.id }}
 
   # Roadmap ficha 06: the same suite as test-backend, run as a non-owner role with row-level security on every
   # protected table (TEST_DB_RLS=1, src/test-utils/rls-mode.ts). Not a required check: it reports, it does not block.

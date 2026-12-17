@@ -1,0 +1,179 @@
+name: Upgrade compatibility
+
+# Roadmap ficha 01 (docs/design/roadmap/01-upgrade-hono-node-postgres.md): the backend and frontend suites on the next
+# runtime before production moves to it. Not required: no branch protection names these jobs and the deploy
+# workflows follow only the workflow called "CI" (workflow_run), so a red run here blocks no merge and no deploy.
+# GitHub-hosted only: the production host never runs it (and has no Node 24). Guarded by
+# frontend/tests/workflows-upgrade.test.ts.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    # Only when something that decides a version, or the code the suites test, changes.
+    paths:
+      - '.nvmrc'
+      - 'package-lock.json'
+      - 'frontend/package.json'
+      - 'backend/package.json'
+      - 'backend/src/db/migrations/**'
+      - 'deploy/selfhost/backend/Dockerfile'
+      - 'deploy/selfhost/frontend/Dockerfile'
+      - 'deploy/selfhost/docker-compose.prod.yml'
+      - 'scripts/ci/pg-dump-service.sh'
+      - '.github/workflows/upgrade-compat.yml'
+  # Weekly, a day after the full CI run, and on demand.
+  schedule:
+    - cron: '17 5 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: upgrade-compat-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Node 24 (Active LTS): the frontend type check and unit suite, as test-frontend in ci.yml runs them on Node 22.
+  node24-frontend:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^24.0.0'
+          cache: npm
+      - run: node --version
+      - run: npm ci --ignore-scripts --workspace=frontend
+      - run: npm run typecheck --workspace=frontend
+      - run: npm run test:run --workspace=frontend
+
+  # Node 24: the backend type check and suite against the CI Postgres (the same image as test-backend in ci.yml).
+  node24-backend:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16.16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      BACKEND_TEST_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^24.0.0'
+          cache: npm
+      - run: node --version
+      - run: npm ci --ignore-scripts --workspace=backend
+      - run: npx tsc --noEmit
+        working-directory: backend
+      # The FreeMarker jar of email-render.test.ts, fetched exactly as test-backend in ci.yml does (mirrors, sha256).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/japan-trip-email-preview
+          key: freemarker-jar-2.3.32
+      - name: Fetch the FreeMarker jar (mirrors, sha256-checked)
+        run: |
+          jar=/tmp/japan-trip-email-preview/freemarker-2.3.32.jar
+          want=04d65ec1bde6cea20e3495d5e78ef96ab774d9936434861d3254bd88e7e94f92 # same value as scripts/email-preview.mjs
+          path=org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
+          mkdir -p "$(dirname "$jar")"
+          if [ -s "$jar" ] && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+          # Maven Central answers 429 to shared runner IPs for long stretches: its Google mirror and the Apache alias serve the same file.
+          for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+            if curl -fsSL --retry 2 --retry-delay 10 --retry-all-errors -o "$jar" "$base/$path" \
+              && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+            echo "::warning::$base did not give the jar"
+          done
+          rm -f "$jar"
+          echo "::error::no mirror gave freemarker-2.3.32.jar"
+          exit 1
+      - run: npm run test --workspace=backend
+        env:
+          PG_DUMP: ${{ github.workspace }}/scripts/ci/pg-dump-service.sh
+          PG_SERVICE_CONTAINER: ${{ job.services.postgres.id }}
+
+  # Postgres 18 with PostGIS (fichas 01 and 07): the image production moves to, as the target of POSTGRES_IMAGE in
+  # deploy/selfhost/.env.example. The whole backend suite on Node 22, including backend/tests/system/upgrade-path.test.ts
+  # (pg_dump inside this container) and the PostGIS branch of migration 0042 and of the nearby query
+  # (REQUIRE_POSTGIS=1 turns their skip into a failure). The service runs as superuser, as the suite's global setup
+  # needs, so 0042 installs the extension itself here; production does it in the runbook.
+  postgres18-backend:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: docker.io/postgis/postgis:18-3.7-alpine@sha256:c4a1cca6bb0bc00169f4956a5b67e89d209babb43fab1771c3a8dffdfc7155f8
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      BACKEND_TEST_WORKERS: '2'
+      REQUIRE_POSTGIS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: npm
+      - run: npm ci --ignore-scripts --workspace=backend
+      - name: Server version and PostGIS
+        run: docker exec -i "$PG_SERVICE_CONTAINER" psql -U postgres -Atc "SELECT version(); SELECT default_version FROM pg_available_extensions WHERE name = 'postgis'"
+        env:
+          PG_SERVICE_CONTAINER: ${{ job.services.postgres.id }}
+      # The FreeMarker jar of email-render.test.ts, fetched exactly as test-backend in ci.yml does (mirrors, sha256).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/japan-trip-email-preview
+          key: freemarker-jar-2.3.32
+      - name: Fetch the FreeMarker jar (mirrors, sha256-checked)
+        run: |
+          jar=/tmp/japan-trip-email-preview/freemarker-2.3.32.jar
+          want=04d65ec1bde6cea20e3495d5e78ef96ab774d9936434861d3254bd88e7e94f92 # same value as scripts/email-preview.mjs
+          path=org/freemarker/freemarker/2.3.32/freemarker-2.3.32.jar
+          mkdir -p "$(dirname "$jar")"
+          if [ -s "$jar" ] && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+          # Maven Central answers 429 to shared runner IPs for long stretches: its Google mirror and the Apache alias serve the same file.
+          for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+            if curl -fsSL --retry 2 --retry-delay 10 --retry-all-errors -o "$jar" "$base/$path" \
+              && [ "$(sha256sum "$jar" | cut -d' ' -f1)" = "$want" ]; then exit 0; fi
+            echo "::warning::$base did not give the jar"
+          done
+          rm -f "$jar"
+          echo "::error::no mirror gave freemarker-2.3.32.jar"
+          exit 1
+      - run: npm run test --workspace=backend
+        env:
+          PG_DUMP: ${{ github.workspace }}/scripts/ci/pg-dump-service.sh
+          PG_SERVICE_CONTAINER: ${{ job.services.postgres.id }}

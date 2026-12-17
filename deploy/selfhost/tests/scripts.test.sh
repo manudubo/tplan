@@ -732,15 +732,25 @@ case "$tool" in
   pg_restore)
     content="$(cat)"
     case "$content" in PGDUMP:*) ;; *) echo "pg_restore: not a dump" >&2; exit 1 ;; esac
-    [ "$list" = 1 ] && exit 0
+    if [ "$list" = 1 ]; then
+      # A PostGIS dump (content POSTGIS...) lists the entries of a real pg_restore -l, trailing spaces included.
+      case "$content" in PGDUMP:*:POSTGIS*) printf '%s\n' '7; 2615 30089917 SCHEMA - postgis travelmap' \
+        '2; 3079 30089918 EXTENSION - postgis ' '3459; 0 0 COMMENT - EXTENSION postgis ' \
+        '3450; 0 30090001 TABLE DATA postgis spatial_ref_sys postgres' '3452; 0 30090007 TABLE DATA public activities postgres' \
+        '3460; 1259 30090010 INDEX public activities_geog_gist_idx travelmap' ;; esac
+      exit 0
+    fi
+    case " $* " in *" -L "*) cp "$FAKE/restore-list" "$FAKE/used-list" ;; esac
     printf '%s' "${content#PGDUMP:*:}" > "$FAKE/live-$db"
     echo "RESTORE $db <- $content" >> "$FAKE_LOG" ;;
+  sh) cat > "$FAKE/restore-list" ;;
   psql)
     if [ -n "$kid" ]; then cat > /dev/null; echo "LEDGER-DELETE $kid" >> "$FAKE_LOG"; exit 0; fi
     case "$sql" in
       "DROP DATABASE"*) d="${sql#*EXISTS }"; d="${d%% *}"; d="${d//\"/}"; rm -f "$FAKE/live-$d" ;;
       "CREATE DATABASE"*) [ "${FAKE_FAIL_CREATE:-}" = 1 ] && { echo "create failed" >&2; exit 1; }
                           d="${sql#*\"}"; d="${d%%\"*}"; : > "$FAKE/live-$d" ;;
+      *pg_available_extensions*) [ "${FAKE_NO_POSTGIS:-}" = 1 ] && echo 0 || echo 1 ;;
       *"'realm'"*) printf 'credential 2\nrealm %s\nuser_entity 3\n' "${FAKE_REALMS:-1}" ;;
       *"'users'"*) printf 'activities 4\ndestinations 3\ntrips 2\nusers 1\n' ;;
     esac ;;
@@ -780,6 +790,32 @@ restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)
 [ -n "$drop_line" ] && [ "$drop_line" -lt "$restore_line" ] && t_ok "  DROP precedes the restore" || t_fail "  DROP precedes the restore"
 safety_dump_line="$(grep -n 'pg_dump' "$FAKE_LOG" | head -1 | cut -d: -f1)"
 [ -n "$safety_dump_line" ] && [ "$safety_dump_line" -lt "$drop_line" ] && t_ok "  safety backup is taken before the DROP" || t_fail "  safety backup is taken before the DROP"
+
+# Ficha 07: a dump with PostGIS. The extension is created by postgres in schema postgis before the restore,
+# whose list leaves out only the superuser entries; the plain dump above never took this path.
+expect_eq "a dump without PostGIS restores with no list and no extension" "" \
+  "$(grep -E 'CREATE EXTENSION| -L ' "$FAKE_LOG")"
+fake_reset; mk_backup 20250101-000000 POSTGIS1
+out="$(pgenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore of a PostGIS dump succeeds" 0 "$rc"
+expect_eq "  live app data is the backup's" "POSTGIS1" "$(cat "$FAKE/live-travelmap")"
+log="$(cat "$FAKE_LOG")"
+expect_has "  creates the extension schema owned by the app role" 'CREATE SCHEMA IF NOT EXISTS postgis AUTHORIZATION "travelmap"' "$log"
+expect_has "  creates the extension in it, as postgres" "psql -U postgres -v ON_ERROR_STOP=1 -q -d travelmap -c CREATE EXTENSION IF NOT EXISTS postgis SCHEMA postgis" "$log"
+ext_line="$(grep -n 'CREATE EXTENSION' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ -n "$ext_line" ] && [ "$ext_line" -lt "$restore_line" ] && t_ok "  the extension exists before the restore" || t_fail "  the extension exists before the restore"
+expect_has "  restores with the filtered list, as the owner role" "pg_restore -U postgres -d travelmap --no-owner --role=travelmap --exit-on-error -L /tmp/tplan-restore-travelmap.list" "$log"
+expect_eq "  the list leaves out exactly the superuser entries" \
+  "3452; 0 30090007 TABLE DATA public activities postgres|3460; 1259 30090010 INDEX public activities_geog_gist_idx travelmap" \
+  "$(paste -sd'|' "$FAKE/used-list")"
+expect_has "  and removes the list" "rm -f /tmp/tplan-restore-travelmap.list" "$log"
+fake_reset; mk_backup 20250101-000000 POSTGIS1
+out="$(pgenv FAKE_NO_POSTGIS=1 "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "a PostGIS dump on an image without PostGIS is refused" 1 "$rc"
+expect_has "  says which image is needed" "uses PostGIS but this Postgres image has no PostGIS" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" stop "*|*"DROP DATABASE"*) t_fail "  nothing stopped or dropped" ;; *) t_ok "  nothing stopped or dropped" ;; esac
+expect_eq "  live data untouched" "LIVE0" "$(cat "$FAKE/live-travelmap")"
 
 # OPS-02: restoring the OLDEST of N when the safety backup would push it out of BACKUP_KEEP.
 fake_reset; mk_backup 20250101-000000 OLD; mk_backup 20250102-000000 MID; mk_backup 20250103-000000 NEW
@@ -1161,6 +1197,31 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
     "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:28082" "$(proxy_json)"
   expect_eq "compose: KC_ADMIN_PROXY_PORT moves the tailnet admin listener, still on 127.0.0.1" \
     "-|$caddy_default|-|-|-|127.0.0.1:28080,127.0.0.1:39082" "$(proxy_json KC_ADMIN_PROXY_PORT=39082)"
+  # Ficha 01: the Postgres data volume follows POSTGRES_VOLUME (only a declared one), PGDATA stays on the mount point.
+  pg_json() { # KEY=VAL... -> "<volume source>:<target>|<PGDATA>|<image>"
+    (
+      for kv in "$@"; do export "${kv?}"; done
+      # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+      . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+      compose config --format json 2>&1 | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    p = json.loads(raw)["services"]["postgres"]
+except Exception:
+    print("error"); sys.exit(0)
+v = [x for x in p.get("volumes", []) if x.get("target") == "/var/lib/postgresql/data"]
+print("|".join([",".join("%s:%s" % (x.get("source"), x["target"]) for x in v), (p.get("environment") or {}).get("PGDATA", "-"), p["image"]]))'
+    )
+  }
+  # shellcheck disable=SC2016  # the literal ${POSTGRES_IMAGE:-...} text of the compose file
+  pg_default="$(sed -n 's/^    image: \${POSTGRES_IMAGE:-\(.*\)}$/\1/p' "$HERE/../docker-compose.prod.yml")"
+  expect_eq "compose: Postgres keeps volume pgdata and its image by default, PGDATA written out" \
+    "pgdata:/var/lib/postgresql/data|/var/lib/postgresql/data|$pg_default" "$(pg_json)"
+  pg18="docker.io/postgis/postgis:18-3.7-alpine@sha256:$(printf '%064d' 18)"
+  expect_eq "compose: POSTGRES_IMAGE and POSTGRES_VOLUME=pgdata18 switch both, same mount point and PGDATA" \
+    "pgdata18:/var/lib/postgresql/data|/var/lib/postgresql/data|$pg18" "$(pg_json POSTGRES_IMAGE="$pg18" POSTGRES_VOLUME=pgdata18)"
+  expect_eq "compose: an undeclared POSTGRES_VOLUME is refused (no silent new empty volume)" "error" "$(pg_json POSTGRES_VOLUME=typo)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -2382,7 +2443,7 @@ expect_has "pin --list: finds the Caddy default of the production compose" "dock
 expect_has "pin --list: finds the BuildKit frontend of a Dockerfile (# syntax=)" "keycloak/Dockerfile:1	docker/dockerfile:" "$(PIN_ROOT="$PD" "$PIN" --list)"
 expect_eq "pin --list: our own :local images are not third-party" 0 "$(PIN_ROOT="$PD" "$PIN" --list | grep -c ':local')"
 pin_listed="$(PIN_ROOT="$PD" "$PIN" --list)"
-expect_has "pin --list: finds the Postgres service of the CI workflow" ".github/workflows/ci.yml:" "$(grep 'postgres:16.15-alpine' <<<"$pin_listed")"
+expect_has "pin --list: finds the Postgres service of the CI workflow" ".github/workflows/ci.yml:" "$(grep 'postgres:16.16-alpine' <<<"$pin_listed")"
 expect_has "pin --list: finds the BuildKit image of the release builder" ".github/workflows/release-images.yml:" "$(grep 'moby/buildkit:' <<<"$pin_listed")"
 expect_has "pin --list: finds the Keycloak and Mailpit images of scripts/ci/keycloak-flow.sh" "scripts/ci/keycloak-flow.sh:" "$(grep 'mailpit:' <<<"$pin_listed")"
 expect_has "pin --list: finds the Postgres image of scripts/ci/registration-stack.sh" "scripts/ci/registration-stack.sh:" "$pin_listed"
@@ -2427,7 +2488,7 @@ caddy_digest="sha256:$(printf '%s' public.ecr.aws/docker/library/caddy:2.11-alpi
 expect_has "  the compose default keeps the tag and gains the digest" "\${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest}" "$(cat "$PD/docker-compose.prod.yml")"
 expect_has "  the Dockerfile ARG too" "ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine@$caddy_digest" "$(cat "$PD/frontend/Dockerfile")"
 expect_has "  and the # syntax= frontend" "# syntax=docker/dockerfile:1.7@sha256:" "$(head -1 "$PD/keycloak/Dockerfile")"
-expect_has "  the CI Postgres service" "image: postgres:16.15-alpine@sha256:" "$(cat "$PD/_repo/.github/workflows/ci.yml")"
+expect_has "  the CI Postgres service" "image: public.ecr.aws/docker/library/postgres:16.16-alpine@sha256:" "$(cat "$PD/_repo/.github/workflows/ci.yml")"
 expect_has "  the BuildKit image of the release builder" "BUILDKIT_IMAGE: moby/buildkit:buildx-stable-1@sha256:" "$(cat "$PD/_repo/.github/workflows/release-images.yml")"
 expect_has "  the Keycloak image of scripts/ci/keycloak-flow.sh" 'KC_IMAGE="quay.io/keycloak/keycloak:26.8.1@sha256:' "$(cat "$PD/_repo/scripts/ci/keycloak-flow.sh")"
 expect_eq "  a test fixture that only mentions an image is left alone" "" "$(diff "$HERE/../../../scripts/ci/docker-pull-retry.test.sh" "$PD/_repo/scripts/ci/docker-pull-retry.test.sh")"

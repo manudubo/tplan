@@ -664,6 +664,22 @@ export const ROUTES: readonly RouteDoc[] = [
     },
   },
 
+  // Places near the hotel (roadmap ficha 07), off by default
+  {
+    method: 'get',
+    path: '/api/nearby/trips/{tripId}/destinations/{destId}',
+    summary: "The trip's places within radius_m metres of the stop's hotel, nearest first, with their distance in whole metres.",
+    tag: TRIP,
+    description:
+      'Off unless the server runs with PLACES_NEARBY_ENABLED=true: then every /api/nearby path is the plain 404 of a route that does not exist. ' +
+      'Measured with PostGIS when the extension is installed and with the haversine formula otherwise; both give the same list.',
+    query: [
+      { name: 'radius_m', description: 'Whole metres, 1 to 50000; default 1000.' },
+      { name: 'limit', description: 'At most this many places, 1 to 200; default 50.' },
+    ],
+    problems: { 403: ['insufficient_role'], 409: ['hotel_without_location'], 422: ['validation_error'] },
+  },
+
   // Browser error reports
   {
     method: 'post',

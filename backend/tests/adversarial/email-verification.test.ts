@@ -35,8 +35,14 @@ let req: Req;
 let env: Env;
 
 // AI_AGENT_ENABLED: the planner agent's routes answer 404 before any auth while it is off (item 15); on here so the
-// table also proves they sit behind the verified-address gate when the owner turns them on.
-const REQUIRE = { ENVIRONMENT: 'development', REQUIRE_VERIFIED_EMAIL: 'true', AI_AGENT_ENABLED: 'true' };
+// table also proves they sit behind the verified-address gate when the owner turns them on. PLACES_NEARBY_ENABLED
+// (roadmap 07) is the same kind of switch, on here for the same reason.
+const REQUIRE = {
+  ENVIRONMENT: 'development',
+  REQUIRE_VERIFIED_EMAIL: 'true',
+  AI_AGENT_ENABLED: 'true',
+  PLACES_NEARBY_ENABLED: 'true',
+};
 
 beforeAll(async () => {
   signer = await createSigner();
