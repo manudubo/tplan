@@ -6,9 +6,13 @@ Auditoria 2026-12-12, `07-backend-api.md`, hallazgo BE-08 y Propuestas 2 y 3.
 
 `docs/api/openapi.json` es OpenAPI 3.1 y **se genera desde el codigo**. No se edita a mano.
 
-- Las rutas estan en `backend/src/openapi/registry.ts`: metodo, ruta, parametros, cuerpo y codigos de error propios.
+- Las rutas estan en `backend/src/openapi/registry.ts`: metodo, ruta, parametros, cuerpo, **cuerpo de exito**
+  (`response`) y codigos de error propios.
 - El cuerpo de cada ruta es el mismo esquema zod con el que la ruta valida (`validation/*.ts`), convertido con
   `zod-to-json-schema`. No hay `@hono/zod-openapi`: las rutas no cambian.
+- El cuerpo de cada exito es un esquema zod de `backend/src/validation/responses.ts` (ficha 08). Cada esquema
+  exportado ahi que una operacion alcanza es un componente con nombre (`TripDetail`, `DestinationRow`, ...). Los
+  objetos no dicen `additionalProperties`: un campo nuevo no rompe a un cliente estricto.
 - `backend/src/openapi/document.ts` arma el documento y agrega lo comun: `Problem`, `ValidationProblem`, `If-Match`,
   `Idempotency-Key`, `ETag`, `Retry-After` y los errores que comparten todas las rutas (auth, rate limit, ids).
 
@@ -25,15 +29,46 @@ y commitear `docs/api/openapi.json` junto con el cambio. `backend/src/openapi/op
 - la politica `If-Match` del registro no coincide con `contracts/api-preconditions.json`;
 - hay un `$ref` roto o una forma de JSON Schema que no es 2020-12.
 
-Una ruta nueva se agrega a `ROUTES`. Si no es parte de la API publica va a `EXCLUDED` con el motivo (hoy: las sondas
-de salud, `/internal/signup-gate` y el propio documento).
+`backend/src/openapi/response-coverage.test.ts` falla cuando una ruta no declara el cuerpo de sus exitos JSON o no tiene
+errores propios, y el mensaje dice que linea agregar.
+
+Una ruta nueva se agrega a `ROUTES` con:
+
+- `response`: el cuerpo de sus exitos, por ejemplo `R.envelope(R.TripRow)`, `R.envelope(z.array(R.DayRow))`,
+  `R.MessageResponse` (`{ success, message }`), `R.AckResponse` (`{ success }`) o `R.pagedEnvelope(...)`. Si la forma
+  es nueva, el esquema va en `validation/responses.ts`. Un exito con otro cuerpo lo dice con `body` en `ok`.
+- `problems`: los codigos propios por status (los comunes los agrega el generador).
+- si algo depende de `API_STATUS_V2`: `statusV2: 'off' | 'on'` en el exito y `problemsV2` en los errores.
+
+Si no es parte de la API publica va a `EXCLUDED` con el motivo (hoy: las sondas de salud, `/internal/signup-gate` y
+el propio documento).
+
+### Las respuestas reales se validan contra el documento
+
+`call` (`backend/src/test-utils/app.ts`) y el arnes adversarial (`backend/tests/adversarial/harness.ts`) pasan cada
+respuesta de cada test de rutas por `backend/src/test-utils/response-contract.ts`:
+
+- un exito con un status que el registro no lista para esa ruta, o del lado equivocado de `API_STATUS_V2`, falla;
+- su cuerpo JSON se valida con el esquema zod, **estricto y en profundidad**: un campo que el esquema no nombra, o uno
+  que falta, falla el test que lo recibio, con la ruta del campo y el archivo a cambiar;
+- un error cuyo `code` no esta documentado para esa ruta y ese status (o solo del otro lado del flag) falla y dice
+  que agregar a `problems`.
+
+`backend/src/routes/openapi-responses.test.ts` recorre las rutas principales (viaje completo con hotel, tramo, idea y
+gasto; vista de un editor; listas paginadas) con el flag apagado y prendido y comprueba que la validacion corrio.
+
+Ademas `tsc` ata los esquemas al codigo (`validation/responses.ts`, al final): una columna nueva en una tabla sin su
+campo en el esquema de fila, o un cambio en los tipos de resultado de geocode, sugerencias, noticias, el agente o el
+export, no compila.
 
 Con `ENVIRONMENT=development` el backend sirve el documento, armado en el momento, en `GET /api/openapi.json`. En
 cualquier otro entorno esa ruta responde el mismo 404 que una ruta inexistente.
 
-Pendiente: el `data` de las respuestas exitosas se documenta como un sobre generico `{ success: true, data }`; falta
-describir cada uno. Tambien quedan para despues los tipos del frontend con `openapi-typescript` y las pruebas de
-contrato con `schemathesis`.
+Cuerpos de exito: hechos (ficha 08), las 89 operaciones con cuerpo JSON de las 93 (las otras 4 responden un iCalendar, una imagen o 204). Formas reales que el documento describe tal cual
+y que un cambio de contrato podria ordenar despues: `expires_at` de las transferencias es texto de Postgres
+(`2026-12-31 14:43:12.902063+00`), no ISO; los horarios de los tramos son hora local sin zona; las coordenadas son
+texto decimal. Quedan para despues los tipos del frontend con `openapi-typescript` (no hay cliente generado hoy) y
+correr `schemathesis` (`scripts/verify/local-verify.sh fuzz`), que ahora tambien valida los cuerpos de exito.
 
 ## Formato de errores (RFC 9457, fase 0)
 

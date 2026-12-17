@@ -37,6 +37,8 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `backend/src/types/index.ts` | quitar la variable |
 | `backend/src/openapi/document.ts` | quitar "With API_STATUS_V2" |
 | `backend/src/openapi/registry.ts` | `statusV2` pasa a ser el status de cada ruta |
+| `backend/src/validation/responses.ts` | `next_cursor` sin la frase del flag |
+| `backend/src/test-utils/response-contract.ts` | sin el lado del flag: vale lo de `on` |
 | `backend/src/routes/preconditions.ts` | 412 siempre |
 | `backend/src/routes/agent.ts` | 412 siempre |
 | `backend/src/routes/trips.ts` | reorden 409/422 y paginación siempre |
@@ -52,6 +54,8 @@ falla si el código y esta lista se separan: un archivo nuevo con compatibilidad
 | `backend/src/routes/stale-or-gone.test.ts` | sólo el caso v2 |
 | `backend/src/routes/stale-or-gone-race.test.ts` | sólo el caso v2 |
 | `backend/src/routes/users.test.ts` | sólo el caso v2 |
+| `backend/src/routes/openapi-responses.test.ts` | sólo el pase con el flag |
+| `backend/src/test-utils/response-contract.test.ts` | sin los casos del lado `off` |
 | `contracts/api-fidelity.json` | `statusesV2` pasa a ser el status |
 | `contracts/api-preconditions.json` | `statusV2` pasa a ser el status |
 | `contracts/api-problems.json` | `v2` pasa a ser el caso |

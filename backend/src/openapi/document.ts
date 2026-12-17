@@ -2,10 +2,11 @@
  * Builds the OpenAPI 3.1 document of the public API from the route registry and the zod schemas the routes validate
  * with (BE-08, docs/api/README.md). Pure: same code in, same JSON out, so docs/api/openapi.json can be compared with it.
  */
-import type { ZodTypeAny } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { ZodType, type ZodTypeAny } from 'zod';
+import { ignoreOverride, zodToJsonSchema } from 'zod-to-json-schema';
 import { PROBLEM_CONTENT_TYPE, PROBLEM_MEMBERS, PROBLEM_TYPE_BASE } from '../http/problem';
-import { ROUTES, type RouteDoc, type SuccessDoc } from './registry';
+import * as Responses from '../validation/responses';
+import { ROUTES, type RouteDoc, type StatusV2Side, type SuccessDoc } from './registry';
 
 type Json = Record<string, unknown>;
 
@@ -19,6 +20,56 @@ export function bodySchema(schema: ZodTypeAny): Json {
   const out = zodToJsonSchema(schema, { target: 'jsonSchema7', $refStrategy: 'none' }) as Json;
   delete out.$schema;
   return out;
+}
+
+/**
+ * The named success schemas (validation/responses.ts) become components and are referenced, not inlined: the trip
+ * rows would otherwise be repeated in every operation. Every exported zod schema of that module is a candidate; only
+ * the ones an operation reaches end up in the document.
+ */
+const NAMED_RESPONSES = new Map<unknown, string>(
+  (Object.entries(Responses) as Array<[string, unknown]>)
+    .filter((entry): entry is [string, ZodTypeAny] => entry[1] instanceof ZodType)
+    .map(([name, schema]) => [schema._def, name]),
+);
+
+/**
+ * JSON Schema of a success body. Named schemas are `$ref`s to components/schemas. Objects leave `additionalProperties`
+ * unsaid, so a field added later does not break a strict client; the route tests are the ones that check, strictly,
+ * that the server sends no field the schema does not name (test-utils/response-contract.ts).
+ */
+export function responseSchema(schema: ZodTypeAny, refs: Set<string> = new Set(), asComponent = false): Json {
+  const out = zodToJsonSchema(schema, {
+    target: 'jsonSchema7',
+    $refStrategy: 'none',
+    removeAdditionalStrategy: 'strict',
+    allowedAdditionalProperties: undefined,
+    override: (def, r) => {
+      const name = NAMED_RESPONSES.get(def);
+      if (name === undefined || (asComponent && r.currentPath.length <= 1)) return ignoreOverride;
+      refs.add(name);
+      return { $ref: `#/components/schemas/${name}` };
+    },
+  }) as Json;
+  delete out.$schema;
+  return out;
+}
+
+/** The components the operations reach, and the ones those reach, by name. */
+function responseComponents(reached: Set<string>): Record<string, Json> {
+  const byName = new Map([...NAMED_RESPONSES].map(([def, name]) => [name, def]));
+  const out: Record<string, Json> = {};
+  const queue = [...reached];
+  while (queue.length > 0) {
+    const name = queue.shift()!;
+    if (out[name] !== undefined) continue;
+    const schema = (Responses as Record<string, unknown>)[name] as ZodTypeAny;
+    if (schema?._def !== byName.get(name)) throw new Error(`responses.ts: ${name} is not a schema`);
+    const more = new Set<string>();
+    out[name] = responseSchema(schema, more, true);
+    for (const n of more) if (out[n] === undefined) queue.push(n);
+  }
+  return Object.fromEntries(Object.keys(out).sort().map((name) => [name, out[name]!]));
 }
 
 const PROBLEM_SCHEMA: Json = {
@@ -54,19 +105,29 @@ const ISSUE_SCHEMA: Json = {
 
 const ENVELOPE_SCHEMA: Json = {
   type: 'object',
-  description: 'Every JSON success. The shape of `data` per route is not described yet (docs/api/README.md).',
+  description: 'The common shape of a JSON success. Each operation names its own body (validation/responses.ts); this one stays for clients that referenced it.',
   required: ['success'],
   properties: { success: { const: true }, data: {}, message: { type: 'string' } },
 };
 
-/** The codes every route of its kind may answer, on top of its own. */
-function sharedProblems(route: RouteDoc): Map<number, Set<string>> {
-  const out = new Map<number, Set<string>>();
-  const add = (status: number, ...codes: string[]) => {
-    const set = out.get(status) ?? new Set<string>();
-    for (const code of codes) set.add(code);
-    out.set(status, set);
+/** Which side of API_STATUS_V2 answers a code: both, or only one (BE-08). */
+export type CodeSide = 'both' | StatusV2Side;
+
+/**
+ * The error codes of a route, by status: the ones every route of its kind may answer plus its own, each with the side
+ * of API_STATUS_V2 that answers it.
+ */
+export function routeProblems(route: RouteDoc): Map<number, Map<string, CodeSide>> {
+  const out = new Map<number, Map<string, CodeSide>>();
+  const addSide = (side: CodeSide, status: number, ...codes: readonly string[]) => {
+    const map = out.get(status) ?? new Map<string, CodeSide>();
+    for (const code of codes) {
+      const had = map.get(code);
+      map.set(code, had === undefined || had === side ? side : 'both');
+    }
+    out.set(status, map);
   };
+  const add = (status: number, ...codes: string[]) => addSide('both', status, ...codes);
   const params = pathParams(route.path);
   const auth = route.auth ?? 'bearer';
 
@@ -76,7 +137,7 @@ function sharedProblems(route: RouteDoc): Map<number, Set<string>> {
   if (auth === 'bearer') {
     add(401, 'missing_token', 'invalid_token', 'token_revoked');
     add(403, 'insufficient_scope');
-    add(409, 'account_deleting');
+    add(409, 'account_deleting', 'email_conflict');
     if (!route.anyEmail) add(403, 'email_not_verified');
   }
   // A write the database refuses (middleware/errors.ts): a check or type the schema did not catch, a race, a date trigger.
@@ -96,13 +157,14 @@ function sharedProblems(route: RouteDoc): Map<number, Set<string>> {
   if (params.length > 0 && !params.includes('credentialId')) add(404, 'not_found');
   // A collaborator whose role does not allow a write; reads that only the owner may make list it themselves.
   if (route.path.startsWith('/api/trips/{tripId}') && route.method !== 'get') add(403, 'insufficient_role');
-  if (route.ifMatch === 'required') {
+  // Off unless AI_AGENT_ENABLED=true: every /api/agent path is then the 404 of an unknown route.
+  if (route.path.startsWith('/api/agent/')) add(404, 'not_found');
+  if (route.ifMatch !== undefined) {
     add(400, 'invalid_if_match');
-    add(409, 'stale_trip');
-    add(428, 'precondition_required');
-  } else if (route.ifMatch === 'optional' || route.ifMatch === 'honoured') {
-    add(400, 'invalid_if_match');
-    add(409, 'stale_trip');
+    // Point 7: a stale If-Match is 409 without API_STATUS_V2 and 412 with it, the code the same.
+    addSide('off', 409, 'stale_trip');
+    addSide('on', 412, 'stale_trip');
+    if (route.ifMatch === 'required') add(428, 'precondition_required');
   }
   if (route.idempotent) {
     add(400, 'invalid_idempotency_key');
@@ -110,7 +172,21 @@ function sharedProblems(route: RouteDoc): Map<number, Set<string>> {
     add(422, 'idempotency_key_reused');
   }
   for (const [status, codes] of Object.entries(route.problems ?? {})) add(Number(status), ...codes);
+  for (const side of ['off', 'on'] as const) {
+    for (const [status, codes] of Object.entries(route.problemsV2?.[side] ?? {})) addSide(side, Number(status), ...codes);
+  }
   return out;
+}
+
+/** The successes of a route, both sides of API_STATUS_V2. */
+export function routeSuccesses(route: RouteDoc): SuccessDoc[] {
+  return [...(route.ok ?? [{ status: 200, kind: 'json', description: 'Done.' }])];
+}
+
+/** The schema of a success's JSON body, or undefined when it carries none or the registry names none. */
+export function successBody(route: RouteDoc, ok: SuccessDoc): ZodTypeAny | undefined {
+  if (ok.kind !== 'json' && ok.kind !== 'download') return undefined;
+  return ok.body ?? route.response;
 }
 
 /** Path ids the routes parse with parseId: a 400 invalid_id when not a positive integer. */
@@ -129,6 +205,7 @@ function paramSchema(name: string): Json {
 }
 
 const SUCCESS_CONTENT: Record<SuccessDoc['kind'], Json | undefined> = {
+  // Only for a route the registry gives no body yet (response-coverage.test.ts fails on it).
   json: { 'application/json': { schema: { $ref: '#/components/schemas/Envelope' } } },
   download: { 'application/json': { schema: { type: 'object' } } },
   calendar: { 'text/calendar': { schema: { type: 'string' } } },
@@ -143,6 +220,7 @@ const STATUS_TEXT: Record<number, string> = {
   404: 'Not found',
   409: 'Conflict',
   410: 'Gone',
+  412: 'Precondition failed',
   413: 'Too large',
   415: 'Unsupported media type',
   422: 'Unprocessable',
@@ -153,12 +231,22 @@ const STATUS_TEXT: Record<number, string> = {
   503: 'Unavailable',
 };
 
-function problemResponse(status: number, codes: readonly string[]): Json {
+const SIDE_TEXT: Record<StatusV2Side, string> = { off: 'without API_STATUS_V2', on: 'with API_STATUS_V2' };
+
+function problemResponse(status: number, codes: readonly string[] | ReadonlyMap<string, CodeSide>): Json {
+  const sides: ReadonlyMap<string, CodeSide> = Array.isArray(codes) ? new Map(codes.map((c) => [c, 'both' as const])) : (codes as ReadonlyMap<string, CodeSide>);
+  const names = [...sides.keys()].sort();
+  const words = names.map((code) => {
+    const side = sides.get(code)!;
+    return side === 'both' ? code : `${code} (${SIDE_TEXT[side]})`;
+  });
   const response: Json = {
-    description: `${STATUS_TEXT[status] ?? 'Error'}: ${codes.join(', ')}.`,
+    description: `${STATUS_TEXT[status] ?? 'Error'}: ${words.join(', ')}.`,
     content: { [PROBLEM_CONTENT_TYPE]: { schema: { $ref: `#/components/schemas/${status === 422 ? 'ValidationProblem' : 'Problem'}` } } },
   };
-  if (status === 429 || codes.includes('idempotency_in_progress')) response.headers = { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } };
+  if (status === 429 || names.includes('idempotency_in_progress')) response.headers = { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } };
+  const onlySide = new Set(sides.values());
+  if (onlySide.size === 1 && !onlySide.has('both')) response['x-api-status-v2'] = [...onlySide][0];
   return response;
 }
 
@@ -170,7 +258,7 @@ const SHARED_RESPONSES: Record<number, { name: string; codes: readonly string[] 
   503: { name: 'Unavailable', codes: ['schema_not_migrated', 'service_unavailable'] },
 };
 
-function operation(route: RouteDoc): Json {
+function operation(route: RouteDoc, refs: Set<string>): Json {
   const auth = route.auth ?? 'bearer';
   const parameters: Json[] = pathParams(route.path).map((name) => ({ name, in: 'path', required: true, schema: paramSchema(name) }));
   for (const q of route.query ?? []) {
@@ -213,21 +301,24 @@ function operation(route: RouteDoc): Json {
   }
 
   const responses: Json = {};
-  for (const ok of route.ok ?? [{ status: 200, kind: 'json', description: 'Done.' }]) {
+  for (const ok of routeSuccesses(route)) {
     const response: Json = { description: ok.description };
-    const content = SUCCESS_CONTENT[ok.kind];
+    const body = successBody(route, ok);
+    const content = body === undefined ? SUCCESS_CONTENT[ok.kind] : { 'application/json': { schema: responseSchema(body, refs) } };
     if (content !== undefined) response.content = content;
     const headers: Json = {};
     if (route.etag && ok.status < 300) headers.ETag = { $ref: '#/components/headers/ETag' };
     if (ok.status === 201 && route.noLocation === undefined) headers.Location = { $ref: '#/components/headers/Location' };
     if (Object.keys(headers).length > 0) response.headers = headers;
+    if (ok.statusV2 !== undefined) response['x-api-status-v2'] = ok.statusV2;
     responses[String(ok.status)] = response;
   }
-  const problems = sharedProblems(route);
+  const problems = routeProblems(route);
   for (const status of [...problems.keys()].sort((a, b) => a - b)) {
-    const codes = [...problems.get(status)!].sort();
+    const codes = problems.get(status)!;
+    const plain = [...codes.values()].every((side) => side === 'both');
     const shared = SHARED_RESPONSES[status];
-    if (shared !== undefined && shared.codes.join() === codes.join()) {
+    if (plain && shared !== undefined && shared.codes.join() === [...codes.keys()].sort().join()) {
       responses[String(status)] = { $ref: `#/components/responses/${shared.name}` };
       continue;
     }
@@ -240,11 +331,15 @@ function operation(route: RouteDoc): Json {
 
 export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json {
   const paths: Record<string, Json> = {};
+  const refs = new Set<string>();
   for (const route of routes) {
     const item = (paths[route.path] ??= {});
     if (item[route.method] !== undefined) throw new Error(`Twice in the registry: ${route.method.toUpperCase()} ${route.path}`);
-    item[route.method] = operation(route);
+    item[route.method] = operation(route, refs);
   }
+  const successSchemas = responseComponents(refs);
+  const clash = Object.keys(successSchemas).filter((name) => ['Problem', 'ValidationProblem', 'Issue', 'Envelope'].includes(name));
+  if (clash.length > 0) throw new Error(`responses.ts names clash with built-in components: ${clash.join(', ')}`);
   const sortedPaths = Object.fromEntries(Object.keys(paths).sort().map((path) => [path, paths[path]!]));
   const tags = [...new Set(routes.map((r) => r.tag))].sort().map((name) => ({ name }));
 
@@ -256,8 +351,9 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
       description:
         'Generated from backend/src/openapi/registry.ts and the zod schemas of the routes (npm run openapi --workspace=backend). ' +
         'Do not edit by hand: docs/api/README.md. ' +
-        'The statuses are those of the default deployment. A backend with API_STATUS_V2=true answers the new ones of ' +
-        'docs/api/status-codes-transition.md, given in the description of each operation they change.',
+        'Both sides of API_STATUS_V2 (docs/api/status-codes-transition.md) are described: an answer only one side ' +
+        'gives says so in its description and in `x-api-status-v2` (off: only without the flag, the default; on: only ' +
+        'with it). Each operation names what changes in its description.',
     },
     servers: [{ url: '/' }],
     tags,
@@ -276,6 +372,7 @@ export function buildOpenApiDocument(routes: readonly RouteDoc[] = ROUTES): Json
         },
         Issue: ISSUE_SCHEMA,
         Envelope: ENVELOPE_SCHEMA,
+        ...successSchemas,
       },
       parameters: {
         IfMatchRequired: {

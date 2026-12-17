@@ -31,6 +31,7 @@ import {
 } from '../../src/test-utils/global-setup';
 import type { Env } from '../../src/types';
 import { isProblemPath, problemViolations } from '../../src/test-utils/problem';
+import { responseViolations } from '../../src/test-utils/response-contract';
 
 /** Kept for readability of the suites: every DB-backed block always runs. */
 export const describeDb = describe;
@@ -268,6 +269,9 @@ export function client(env: Env) {
       const wrong = problemViolations(res.status, res.headers, parsed);
       if (wrong.length > 0) throw new Error(`${method} ${path} answered ${res.status} that breaks the error contract: ${wrong.join('; ')}`);
     }
+    // And every answer against the OpenAPI document: status, problem code and success body (ficha 08).
+    const undocumented = responseViolations({ method, path, status: res.status, headers: res.headers, body: parsed, env });
+    if (undocumented.length > 0) throw new Error(`${method} ${path} answered ${res.status} that the OpenAPI document does not describe: ${undocumented.join(' | ')}`);
     return { status: res.status, headers: res.headers, body: parsed, text };
   };
 }
