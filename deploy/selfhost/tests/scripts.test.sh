@@ -732,15 +732,25 @@ case "$tool" in
   pg_restore)
     content="$(cat)"
     case "$content" in PGDUMP:*) ;; *) echo "pg_restore: not a dump" >&2; exit 1 ;; esac
-    [ "$list" = 1 ] && exit 0
+    if [ "$list" = 1 ]; then
+      # A PostGIS dump (content POSTGIS...) lists the entries of a real pg_restore -l, trailing spaces included.
+      case "$content" in PGDUMP:*:POSTGIS*) printf '%s\n' '7; 2615 30089917 SCHEMA - postgis travelmap' \
+        '2; 3079 30089918 EXTENSION - postgis ' '3459; 0 0 COMMENT - EXTENSION postgis ' \
+        '3450; 0 30090001 TABLE DATA postgis spatial_ref_sys postgres' '3452; 0 30090007 TABLE DATA public activities postgres' \
+        '3460; 1259 30090010 INDEX public activities_geog_gist_idx travelmap' ;; esac
+      exit 0
+    fi
+    case " $* " in *" -L "*) cp "$FAKE/restore-list" "$FAKE/used-list" ;; esac
     printf '%s' "${content#PGDUMP:*:}" > "$FAKE/live-$db"
     echo "RESTORE $db <- $content" >> "$FAKE_LOG" ;;
+  sh) cat > "$FAKE/restore-list" ;;
   psql)
     if [ -n "$kid" ]; then cat > /dev/null; echo "LEDGER-DELETE $kid" >> "$FAKE_LOG"; exit 0; fi
     case "$sql" in
       "DROP DATABASE"*) d="${sql#*EXISTS }"; d="${d%% *}"; d="${d//\"/}"; rm -f "$FAKE/live-$d" ;;
       "CREATE DATABASE"*) [ "${FAKE_FAIL_CREATE:-}" = 1 ] && { echo "create failed" >&2; exit 1; }
                           d="${sql#*\"}"; d="${d%%\"*}"; : > "$FAKE/live-$d" ;;
+      *pg_available_extensions*) [ "${FAKE_NO_POSTGIS:-}" = 1 ] && echo 0 || echo 1 ;;
       *"'realm'"*) printf 'credential 2\nrealm %s\nuser_entity 3\n' "${FAKE_REALMS:-1}" ;;
       *"'users'"*) printf 'activities 4\ndestinations 3\ntrips 2\nusers 1\n' ;;
     esac ;;
@@ -780,6 +790,32 @@ restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)
 [ -n "$drop_line" ] && [ "$drop_line" -lt "$restore_line" ] && t_ok "  DROP precedes the restore" || t_fail "  DROP precedes the restore"
 safety_dump_line="$(grep -n 'pg_dump' "$FAKE_LOG" | head -1 | cut -d: -f1)"
 [ -n "$safety_dump_line" ] && [ "$safety_dump_line" -lt "$drop_line" ] && t_ok "  safety backup is taken before the DROP" || t_fail "  safety backup is taken before the DROP"
+
+# Ficha 07: a dump with PostGIS. The extension is created by postgres in schema postgis before the restore,
+# whose list leaves out only the superuser entries; the plain dump above never took this path.
+expect_eq "a dump without PostGIS restores with no list and no extension" "" \
+  "$(grep -E 'CREATE EXTENSION| -L ' "$FAKE_LOG")"
+fake_reset; mk_backup 20250101-000000 POSTGIS1
+out="$(pgenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore of a PostGIS dump succeeds" 0 "$rc"
+expect_eq "  live app data is the backup's" "POSTGIS1" "$(cat "$FAKE/live-travelmap")"
+log="$(cat "$FAKE_LOG")"
+expect_has "  creates the extension schema owned by the app role" 'CREATE SCHEMA IF NOT EXISTS postgis AUTHORIZATION "travelmap"' "$log"
+expect_has "  creates the extension in it, as postgres" "psql -U postgres -v ON_ERROR_STOP=1 -q -d travelmap -c CREATE EXTENSION IF NOT EXISTS postgis SCHEMA postgis" "$log"
+ext_line="$(grep -n 'CREATE EXTENSION' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ -n "$ext_line" ] && [ "$ext_line" -lt "$restore_line" ] && t_ok "  the extension exists before the restore" || t_fail "  the extension exists before the restore"
+expect_has "  restores with the filtered list, as the owner role" "pg_restore -U postgres -d travelmap --no-owner --role=travelmap --exit-on-error -L /tmp/tplan-restore-travelmap.list" "$log"
+expect_eq "  the list leaves out exactly the superuser entries" \
+  "3452; 0 30090007 TABLE DATA public activities postgres|3460; 1259 30090010 INDEX public activities_geog_gist_idx travelmap" \
+  "$(paste -sd'|' "$FAKE/used-list")"
+expect_has "  and removes the list" "rm -f /tmp/tplan-restore-travelmap.list" "$log"
+fake_reset; mk_backup 20250101-000000 POSTGIS1
+out="$(pgenv FAKE_NO_POSTGIS=1 "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "a PostGIS dump on an image without PostGIS is refused" 1 "$rc"
+expect_has "  says which image is needed" "uses PostGIS but this Postgres image has no PostGIS" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" stop "*|*"DROP DATABASE"*) t_fail "  nothing stopped or dropped" ;; *) t_ok "  nothing stopped or dropped" ;; esac
+expect_eq "  live data untouched" "LIVE0" "$(cat "$FAKE/live-travelmap")"
 
 # OPS-02: restoring the OLDEST of N when the safety backup would push it out of BACKUP_KEEP.
 fake_reset; mk_backup 20250101-000000 OLD; mk_backup 20250102-000000 MID; mk_backup 20250103-000000 NEW
