@@ -555,6 +555,19 @@ export const ROUTES: readonly RouteDoc[] = [
     ],
     problems: { 400: ['invalid_kind', 'invalid_city', 'invalid_country', 'invalid_lang'], 502: ['upstream_unavailable'] },
   },
+  {
+    method: 'get',
+    path: '/api/public/city-feed',
+    summary: 'News or event headlines of a demo city page (no account; only the demo cities).',
+    tag: PLACES,
+    auth: 'none',
+    query: [
+      { name: 'kind', description: 'news or events.', required: true },
+      { name: 'city', description: 'The demo page key (kyoto, osaka, ...).', required: true },
+      { name: 'lang', description: 'The language of the headlines.' },
+    ],
+    problems: { 400: ['invalid_kind', 'invalid_city', 'invalid_lang'], 502: ['upstream_unavailable'] },
+  },
 
   // Planner agent (item 15, docs/design/agente-planner.md), off by default
   {
