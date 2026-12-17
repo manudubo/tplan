@@ -67,7 +67,7 @@ async function openDashboard(page: Page, vp: { width: number; height: number }, 
 async function openSheet(page: Page) {
   await page.locator('#empty-state-create-btn').tap();
   await expect(page.locator('#create-trip-overlay')).toBeVisible();
-  await expect(page.locator('#trip-name')).toBeFocused();
+  await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
   await expect(page.locator('.qd-chip').first()).toBeVisible();
 }
 

@@ -66,9 +66,9 @@ test.describe('create-trip dialog on a phone', () => {
   test('the form content goes back where it was, so it opens again with its listeners', async ({ page }) => {
     for (let i = 0; i < 2; i++) {
       await page.locator('#empty-state-create-btn').tap();
-      await expect(page.locator('#trip-name')).toBeFocused();
-      await page.locator('#create-trip-form [type="submit"]').tap(); // empty name: the page's own validation answers
-      await expect(page.locator('#trip-name-error')).toBeVisible();
+      await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
+      await page.locator('#create-trip-form [type="submit"]').tap(); // empty destination and name: the page's own validation answers
+      await expect(page.locator('#trip-dest-error')).toBeVisible();
       await page.locator('#create-trip-cancel').tap();
       await expect(page.locator('#create-trip-overlay')).toBeHidden();
     }

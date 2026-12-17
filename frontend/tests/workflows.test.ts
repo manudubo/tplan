@@ -44,7 +44,7 @@ function load(name: string): Workflow {
 // Audit 2026-12-12 (A1, OPS-04): the self-hosted runner only for trusted runs of main, never a pull request or Dependabot
 // (frontend/tests/workflows-runner-trust.test.ts evaluates the expression).
 const TRUSTED_MAIN = "github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
-const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-latest"\') }}';
+const RUNS_ON = '${{ fromJSON((' + TRUSTED_MAIN + ' && vars.RUNNER) || \'"ubuntu-24.04"\') }}';
 // `--with-deps` needs root (apt): only on GitHub-hosted runners; the self-hosted installer does it.
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 

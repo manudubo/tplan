@@ -137,7 +137,8 @@ test.describe('Sign-up code edge cases (real Keycloak, backend, Postgres, Mailpi
       ]);
       expect(ok.status()).toBe(200);
       await expect(v.heading).toBeHidden();
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      // SV-05: sign-up by e-mail has no name and the address is no longer shown as one, so the title may stand in for the greeting.
+      await expect(page.locator('#dashboard-greeting')).toHaveText(/Hello|My Trips/);
     } finally {
       await cdp.detach().catch(() => {});
       await kcAdmin.deleteUser(email);
@@ -165,7 +166,8 @@ test.describe('Sign-up code edge cases (real Keycloak, backend, Postgres, Mailpi
         form?.requestSubmit();
       });
       await expect(v.heading).toBeHidden();
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      // SV-05: sign-up by e-mail has no name and the address is no longer shown as one, so the title may stand in for the greeting.
+      await expect(page.locator('#dashboard-greeting')).toHaveText(/Hello|My Trips/);
       expect(confirms).toEqual([200]);
     } finally {
       await cdp.detach().catch(() => {});
@@ -198,7 +200,8 @@ test.describe('Sign-up code edge cases (real Keycloak, backend, Postgres, Mailpi
 
       // A reload gets a token that says the address is verified: straight into the app, no verify screen.
       await page.reload();
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      // SV-05: sign-up by e-mail has no name and the address is no longer shown as one, so the title may stand in for the greeting.
+      await expect(page.locator('#dashboard-greeting')).toHaveText(/Hello|My Trips/);
       await expect(v.heading).toHaveCount(0);
     } finally {
       await cdp.detach().catch(() => {});

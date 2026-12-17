@@ -551,7 +551,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     await queue.idle();
     try {
       const fresh = await deps.fetchTrip(store.trip.id);
+      // The fresh trip brings new client keys for every stop, so the city on screen is found again by its server id; without
+      // it the view's key points at nothing and the editor drops to the route (the day the person was on is lost).
+      const here = view.step === 'city' ? { id: store.dest(view.destKey)?.id, date: view.date } : null;
       store.replaceTrip(fresh);
+      const same = here?.id !== undefined ? store.trip.destinations.find((d) => d.id === here.id) : undefined;
+      if (same) { view = { step: 'city', destKey: same._key, date: here!.date }; relocateHash(); }
       queue.dismissIssues();
       mountView();
       renderChrome();

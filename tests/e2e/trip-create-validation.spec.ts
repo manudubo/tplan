@@ -20,7 +20,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 /** Answer the next POST /trips with a 422 carrying `issues` (like the real validator), then fall through to the mock. */
-async function rejectNextCreate(page: Page, issues: Array<{ path: string; message: string }>, status = 422): Promise<void> {
+async function rejectNextCreate(page: Page, issues: Array<{ path: string; message: string; code?: string; params?: Record<string, unknown> }>, status = 422): Promise<void> {
   let used = false;
   await page.route('**/api/trips', (route) => {
     if (used || route.request().method() !== 'POST') return route.fallback();
@@ -61,8 +61,9 @@ test.describe('dashboard create-trip modal', () => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('   ');
     await submit(page);
-    await expect(page.locator('#trip-name-error')).toContainText('Give your trip a name');
-    await expect(page.locator('#trip-name')).toBeFocused();
+    // REF-03: with no place chosen, a blank name is asked for on the destination field ("Choose where you are going, or type a name").
+    await expect(page.locator('#trip-dest-error')).toContainText('Choose where you are going');
+    await expect(page.locator('#trip-dest')).toBeFocused();
     expect(trips(calls)).toHaveLength(0);
   });
 
@@ -100,8 +101,8 @@ test.describe('dashboard create-trip modal', () => {
     await forceDirectCreate(page);
     const calls = await openModal(page);
     await rejectNextCreate(page, [
-      { path: 'start_date', message: 'Invalid date' },
-      { path: 'end_date', message: 'end_date must be on or after start_date' },
+      { path: 'start_date', code: 'invalid_string', params: { validation: 'date' }, message: 'Invalid date' },
+      { path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' },
     ]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-description').fill('Spring');
@@ -174,7 +175,7 @@ test.describe('guided editor: create trip', () => {
 
   test('a server 422 with issues is shown on the field, not as one generic sentence', async ({ page }) => {
     const store = await openNew(page);
-    await rejectNextCreate(page, [{ path: 'end_date', message: 'end_date must be on or after start_date' }]);
+    await rejectNextCreate(page, [{ path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' }]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-start-date').fill('2026-05-01');
     await page.locator('#trip-end-date').fill('2026-05-09');
@@ -229,7 +230,7 @@ for (const width of [375, 390]) {
       await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
-      await expect(page.locator('#trip-name-error')).toBeVisible();
+      await expect(page.locator('#trip-dest-error')).toBeVisible(); // REF-03: a blank name is asked for on the destination
       await expect(page.locator('#trip-start-error')).toBeVisible();
 
       const r = await audit(page);

@@ -49,7 +49,7 @@ test.describe('trip page in Spanish', () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       await expect(page).toHaveTitle('Japan 2027 – Itinerario');
       await expect(page.locator('#trip-stats li')).toHaveText(['5 ciudades', '14 días', '12 lugares']);
-      await expect(cards(page).nth(0).locator('small')).toContainText('3 días · 6 lugares');
+      await expect(cards(page).nth(0).locator('small')).toContainText('4 días · 6 lugares') /* stay days, first to last day inclusive (PRD-01) */;
       await expect(cards(page).nth(4).locator('strong')).toHaveText('Tokyo (regreso)');
       await expect(page.locator('#overview-cities-title')).toHaveText('Ciudades');
       await expect(page.locator('#overview-map-slot #map')).toHaveAttribute('aria-label', 'Mapa de Japan 2027');

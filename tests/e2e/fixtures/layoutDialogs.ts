@@ -174,7 +174,7 @@ export const DIALOGS: DialogCase[] = [
       await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
-      await expect(page.locator('#trip-name-error')).toBeVisible();
+      await expect(page.locator('#trip-dest-error')).toBeVisible(); // REF-03: a blank name is asked for on the destination
     },
   },
   {

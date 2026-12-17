@@ -135,7 +135,7 @@ export async function signUpVerified(page: Page, email: string, setEmailVerified
   const trouble = watchPageTrouble(page);
   await signUp(page, email, () => setEmailVerified(email, true));
   try {
-    await expect(page.locator('#dashboard-greeting')).toContainText('Hello', { timeout: 20_000 });
+    await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/, { timeout: 20_000 });
   } catch (err) {
     // One failure here (a page that stayed on its skeleton, "My Trips" for the whole 20 s, with the "taking longer"
     // block over it) could not be told apart from the log alone: say whether the app's module ever started, what

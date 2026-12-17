@@ -73,23 +73,23 @@ if [ "$WRITE_BACK" = 1 ] && [ -n "$extra" ]; then
   while read -r id _rest; do
     if [[ "${id:-}" =~ $LEDGER_ID_RE ]]; then known["$id"]=1; fi
   done <<< "$live"
-  missing=""
+  to_add=""
   while read -r id when _rest; do
     [[ "${id:-}" =~ $LEDGER_ID_RE ]] || continue
     [ -z "${known[$id]:-}" ] || continue
     known["$id"]=1
     [[ "${when:-}" =~ ^[0-9][0-9TZ:.+-]*$ ]] || when=restored   # only a time goes back in, never other text
-    missing+="$id $when"$'\n'
+    to_add+="$id $when"$'\n'
   done <<< "$extra"
-  missing="${missing%$'\n'}"
-  if [ -z "$missing" ]; then
+  to_add="${to_add%$'\n'}"
+  if [ -z "$to_add" ]; then
     ok "the live ledger already lists every account in the backup's copy"
   elif [ "$DRY_RUN" = 1 ]; then
-    say "  [dry-run] would add $(printf '%s\n' "$missing" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
+    say "  [dry-run] would add $(printf '%s\n' "$to_add" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
   else
-    printf '%s\n' "$missing" | ledger_append \
+    printf '%s\n' "$to_add" | ledger_append \
       || die "Could not write the backup's ledger lines into the live ledger: stopped. Do not start the backend until it is."
-    ok "added $(printf '%s\n' "$missing" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
+    ok "added $(printf '%s\n' "$to_add" | wc -l | tr -d ' ') line(s) from the backup's copy to the live ledger"
   fi
 fi
 

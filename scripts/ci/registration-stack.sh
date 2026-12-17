@@ -33,7 +33,7 @@ MAILPIT_SMTP_PORT="${MAILPIT_SMTP_PORT:-1025}"
 API_PORT="${API_PORT:-8787}"
 PG_PORT="${PG_PORT:-}"
 PG_CONTAINER="${KC_CONTAINER}-pg"
-PG_IMAGE="public.ecr.aws/docker/library/postgres:16-alpine"
+PG_IMAGE="public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585"
 if [ -z "${KC_WORK:-}" ]; then
   [ -n "${RUNNER_TEMP:-}" ] || die "set KC_WORK (or RUNNER_TEMP) to the directory keycloak-flow.sh uses"
   KC_WORK="$RUNNER_TEMP/keycloak-flow"

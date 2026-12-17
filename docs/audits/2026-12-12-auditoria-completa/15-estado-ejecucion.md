@@ -5,8 +5,6 @@ Ejecución del plan de acción de la auditoría del 2026-12-12 (informe sobre el
 
 - **Ronda 1**: olas 1 a 6, entre los commits c45fa37 y c570757 (cierre del informe en 27fc29a).
 - **Ronda 2**: los pendientes del repo, olas A a E, entre los commits b8d5133 y el que actualiza este informe.
-- **Ronda 3**: integración con main, paquetes de PR, revisión y verificación preparada. Su estado está en
-  [17-estado-ronda-3.md](17-estado-ronda-3.md) y el plan de PRs en [16-plan-de-prs.md](16-plan-de-prs.md).
 
 Sin PR, sin cambios en producción, en el servidor, en secretos, en runners, en DNS ni en un Keycloak en vivo. Lo que
 necesita esas acciones quedó preparado (script, diff, flag apagado o runbook) y figura al final como acción manual del

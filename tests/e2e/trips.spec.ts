@@ -260,8 +260,9 @@ test.describe('Create trip form', () => {
       await page.locator('#trip-name').fill(name);
       await page.locator('#create-trip-form button[type="submit"]').click();
 
-      await expect(page.locator('#trip-name-error')).toContainText('Give your trip a name');
-      await expect(page.locator('#trip-name')).toHaveAttribute('aria-invalid', 'true');
+      // REF-03: with no place chosen, a blank name is asked for on the destination field.
+      await expect(page.locator('#trip-dest-error')).toContainText('Choose where you are going');
+      await expect(page.locator('#trip-dest')).toHaveAttribute('aria-invalid', 'true');
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       expect(new URL(page.url()).pathname).toMatch(/dashboard\.html$/);
       // Submit button must be usable again after the failure.

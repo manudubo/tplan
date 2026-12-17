@@ -6,6 +6,7 @@ import {
   trackBearer, uniqueEmail, withoutWebAuthn,
 } from './fixtures/realStackApp';
 import type { Api } from './fixtures/realStackApp';
+import postgres from 'postgres';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
 
 /**
@@ -45,7 +46,17 @@ async function person(browser: Browser, kcAdmin: { createUser: (u: string, p: st
   const bearer = trackBearer(page);
   // Signing in provisions the account's row (GET /users/me), so an invitation to this address finds it.
   await signInWithPassword(page, email, PASSWORD);
-  return { email, context, page, token: () => bearerOf(bearer) };
+  const token = () => bearerOf(bearer);
+  // An invitation is only taken for an address the app has verified (users.email_verified_at, which the e-mail code sets and the
+  // Keycloak flag does not), so the row is marked the way that code would, after sign-in has provisioned it.
+  const db = postgres(process.env['POSTGRES_URL']!);
+  try {
+    const marked = await db`UPDATE users SET email_verified_at = now() WHERE lower(email) = ${email.toLowerCase()} AND email_verified_at IS NULL RETURNING id`;
+    expect(marked, `the app row of ${email}`).toHaveLength(1);
+  } finally {
+    await db.end();
+  }
+  return { email, context, page, token };
 }
 
 async function data<T>(res: { status(): number; text(): Promise<string>; json(): Promise<unknown> }, status: number): Promise<T> {
@@ -139,7 +150,10 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(afterEditor.version, 'the save bumped the version').toBe(2);
 
       // The owner opens the same day and sees the editor's change.
+      // The owner's editor is already open on this trip (the Share step), so going to the day is only a hash change: the
+      // editor does not follow other people live, and a reload is how the owner gets the editor's version.
       await owner.page.goto(cityUrl(t));
+      await owner.page.reload();
       await expect(owner.page.locator('#activity-list .te-act-name').first()).toHaveValue('Fushimi Inari (editor)');
 
       // Both pages now hold version 2. The owner saves first (version 3); the editor's next save still says 2.
@@ -151,8 +165,15 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
       expect(kept.version).toBe(3);
 
       // Reload brings the owner's change to the editor and clears the banner; its next save is taken again.
+      // Reload asks the server for the trip again; say what that answer holds, so a failure shows which side is stale.
+      const refetched = editor.page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/trips/${t.tripId}`);
       await editor.page.locator('#save-reload').click();
-      await expect(editor.page.locator('#activity-list .te-act-name').first()).toHaveValue('Fushimi Inari (owner)');
+      const fresh = await refetched;
+      expect(fresh.status(), 'Reload asks the server for the trip').toBe(200);
+      const freshName = (await fresh.json() as { data: { destinations: Array<{ days: Array<{ activities: Array<{ id: number; name: string }> }> }> } }).data
+        .destinations.flatMap((d) => d.days).flatMap((d) => d.activities).find((a) => a.id === t.actId)?.name;
+      expect(freshName, 'the server\'s answer to Reload').toBe('Fushimi Inari (owner)');
+      await expect(editor.page.locator('#activity-list .te-act-name').first(), 'the editor shows what the server answered').toHaveValue('Fushimi Inari (owner)');
       await expect(editor.page.locator('#te-banners .te-banner')).toHaveCount(0);
       expect(await renameFirstPlace(editor.page, t, 'Fushimi Inari (after reload)')).toBe(200);
       expect((await placeOf(request, await owner.token(), t)).name).toBe('Fushimi Inari (after reload)');
@@ -258,8 +279,7 @@ test.describe('Real-stack collaboration (two real people on one trip)', () => {
         // An update or delete says what it saw, so the refusal is the role's and not a missing If-Match; a create says nothing.
         const headers = method === 'POST' ? vh : { ...vh, 'If-Match': `"${version}"` };
         const res = await request.fetch(url, { method, headers, ...(body === undefined ? {} : { data: body }) });
-        // The trip itself refuses If-Match before it looks at the role (SV-04); every other write is refused by role.
-        if (method === 'PATCH' && url === base) { expect(res.status()).toBe(400); continue; }
+        // The trip has a version now (SV-04), so its PATCH is refused by role like every other write.
         expect(res.status(), `viewer ${method} ${url.replace(API_URL, '')}`).toBe(403);
         expect(((await res.json()) as Api).code).toBe('insufficient_role');
       }

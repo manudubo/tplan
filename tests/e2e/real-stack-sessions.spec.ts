@@ -386,7 +386,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 7. A write after the session is gone: nothing is lost on the page, nothing half-written on the server
   // ------------------------------------------------------------------------
-  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor and offers the typed text back (F2)', async ({ page, browser, request, kcAdmin }) => {
+  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor with the typed text recovered from the device queue and saved (FP-01)', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-dead');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -442,15 +442,12 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         // Back from the sign-in the editor is on #route with the trip details card folded (09-editor-ia.md): unfold it.
         if (!(await page.locator('#trip-name').isVisible())) await page.locator('#trip-details-toggle').click();
         await expect(page.locator('#trip-name')).toBeVisible();
-        // F2: the change typed before the sign-in is offered back (UNRUN: written without a real stack).
-        await expect(page.locator('#trip-name')).toHaveValue('Before the dead session');
-        const offer = page.locator('#te-draft-banner');
-        await expect(offer).toContainText('Unsaved changes found');
-        await offer.getByRole('button', { name: 'Restore changes' }).click();
+        // FP-01: the change typed before the sign-in was kept in the device queue (editor-persistent-queue.md): the
+        // reopened editor already shows it and sends it to the server, so there is nothing left for the F2 draft offer.
         await expect(page.locator('#trip-name')).toHaveValue('Typed after the session died');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
         expect(await tripName(request, await bearerOf(bearer), tripId)).toBe('Typed after the session died');
-        await expect(offer).toHaveText('');
+        await expect(page.locator('#te-draft-banner')).toHaveText('');
         // The editor keeps working and saves a new edit.
         await page.locator('#trip-name').fill('Retyped after signing in');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
@@ -585,7 +582,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       // (B has no virtual authenticator, so the new-account "set a password" dialog may cover it: DOM and API are the evidence.)
       await expect.poll(() => apiB.slice(apiBefore).some((c) => c.path === '/api/users/me' && c.status === 200), { message: 'tab B loaded the account with the adopted session' }).toBe(true);
       await expect(tabB.locator('#dashboard-login-prompt')).toBeHidden();
-      await expect(tabB.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(tabB.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
       await expect.poll(() => apiB.slice(apiBefore).some((c) => c.path === '/api/trips' && c.status === 200), { message: 'tab B loaded the trips again' }).toBe(true);
       expect(loginsB.count, 'tab B never went to Keycloak: it adopted the session').toBe(0);
       expect(new URL(tabB.url()).pathname).toBe('/tplan/dashboard.html');
@@ -680,7 +677,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
           await page.goto(where);
           await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         }
-        await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+        await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
         // keycloak-js corrects for the skew (iat of the token vs the local clock): a five-minute token is fresh, so no
         // renewal is started by three page loads, and no call is refused.
         await stays(() => `${refreshes.length}/${api.length}`, 8);
@@ -693,7 +690,9 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
           }
         })();
         expect(refreshes, `no renewal; asked: ${renewalLog.join(' | ')}; ${life}`).toEqual([]);
-        expect(api.filter((c) => c.status >= 400), JSON.stringify(api)).toEqual([]);
+        // GET /api/agent/status is the editor's once-per-tab probe of the planner agent: 404 is its normal answer while
+        // AI_AGENT_ENABLED is off (the default), so it is not a refusal of the session.
+        expect(api.filter((c) => c.status >= 400 && c.path !== '/api/agent/status'), JSON.stringify(api)).toEqual([]);
         await expect(page.locator(NOTICE)).toHaveCount(0);
       });
     } finally {

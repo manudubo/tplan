@@ -382,14 +382,16 @@ test.describe('@qa-noauth landing when Keycloak is unreachable', () => {
     expect(idp.step1Requests).toBeGreaterThanOrEqual(1);
   });
 
-  test('offline: notice without waiting for any timeout', async ({ page }) => {
+  test('offline: the one offline message without waiting for any timeout', async ({ page }) => {
     await blockExternal(page);
     const idp = await fakeIdp(page, { mode: 'anonymous' });
     await page.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
     });
     await page.goto('index.html');
-    await expect(page.locator('#auth-notice')).toBeVisible({ timeout: 1500 });
+    // UX-14: one message for one cause. Offline the page says so once (the offline banner); the sign-in notice stays quiet.
+    await expect(page.locator('#offline-banner')).toContainText('You are offline', { timeout: 1500 });
+    await expect(page.locator('#auth-notice')).toBeHidden();
     expect(idp.step1Requests).toBe(0);
   });
 });

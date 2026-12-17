@@ -101,6 +101,10 @@ test.describe('@qa-noauth a session that ends while the page is open', () => {
     await mockApi(page, { trip, trips: [trip] });
     await page.goto('trip-edit.html?tripId=42');
     await expect(page.locator('#te-workspace')).toBeVisible();
+    // The editor shell paints before sign-in has been confirmed (in-document handoff). End the session only once the page
+    // knows it is signed in; earlier, the page's own first sign-in check meets the dead session and boots as a guest, with
+    // no "session ended" to show (always the case on WebKit, where the check is slower than the first paint).
+    await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
 
     idp.alive = false;
     const notice = page.locator('#session-ended-notice');

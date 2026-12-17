@@ -123,7 +123,7 @@ async function signUp(page: Page, email: string, beforePasskey?: () => Promise<v
  */
 async function signUpVerified(page: Page, email: string, kcAdmin: { setEmailVerified: (u: string, v: boolean) => Promise<void> }): Promise<void> {
   await signUp(page, email, () => kcAdmin.setEmailVerified(email, true));
-  await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+  await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
   await expect(signedInMarker(page)).toBeVisible();
 }
 
@@ -286,7 +286,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         // Verify with the mailed code: the gate opens, the dashboard loads trips.
         await page.keyboard.type(await mailedCode(page, email, /confirm|confirmar/i));
         await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeHidden();
-        await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+        await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
         await expect(signedInMarker(page)).toBeVisible();
         if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'sign-up page');
         await expect.poll(() => statuses.some((s) => s.method === 'GET' && s.path === '/api/trips' && s.status === 200)).toBe(true);
@@ -497,7 +497,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       const body = (await fiveDigitYear.json()) as Api;
       expect(body).toMatchObject({ success: false, code: 'validation_error' });
       expect(body.issues!.map((i) => i.path)).toContain('start_date');
-      for (const issue of body.issues!) expect(issue).toEqual({ path: expect.any(String), message: expect.any(String) });
+      // FP-15: each issue may also carry a machine code and its params, which the frontend translates.
+      for (const issue of body.issues!) expect(issue).toMatchObject({ path: expect.any(String), message: expect.any(String) });
 
       const endBeforeStart = await request.post(`${API_URL}/api/trips`, { headers, data: { name: 'Japan 2027', start_date: '2026-10-13', end_date: '2026-10-01' } });
       expect(endBeforeStart.status()).toBe(422);
@@ -667,7 +668,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await notice.getByRole('button', { name: 'Sign in' }).click();
       await authorize;
       await page.waitForURL(/\/tplan\/dashboard\.html/);
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+      await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|My Trips/);
       await expect(page.locator(NOTICE)).toHaveCount(0);
     } finally {
       await cdp.detach().catch(() => {});
