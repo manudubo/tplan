@@ -788,3 +788,38 @@ describe('stdio: 2026-07-28 requests next to the legacy handshake', () => {
     assert.equal(legacy.result.protocolVersion, '2025-11-25');
   });
 });
+
+// ---------- the Keycloak side (terraform/keycloak/mcp.tf) agrees with the server, read statically ----------
+
+import { readFileSync } from 'node:fs';
+import { MCP_READ_SCOPE as SERVER_MCP_SCOPE, API_READ_SCOPE } from './server.mjs';
+import { DEFAULT_ALLOWED_AZP, DEFAULT_API_AUDIENCE } from './http.mjs';
+
+describe('terraform/keycloak/mcp.tf (static; terraform test in tests/mcp.tftest.hcl)', () => {
+  const tf = readFileSync(fileURLToPath(new URL('../../terraform/keycloak/mcp.tf', import.meta.url)), 'utf8');
+  const vars = readFileSync(fileURLToPath(new URL('../../terraform/keycloak/variables.tf', import.meta.url)), 'utf8');
+
+  test('every resource is behind enable_mcp, which defaults to false', () => {
+    const blocks = tf.split(/\nresource "/).slice(1);
+    assert.ok(blocks.length >= 8);
+    for (const b of blocks) assert.match(b, /\n  count = local\.mcp_on \? 1 : 0\n/, b.slice(0, 80));
+    assert.match(tf, /mcp_on\s+= var\.enable_mcp/);
+    assert.match(vars, /variable "enable_mcp" \{[^}]*default\s+= false/);
+  });
+
+  test('names match the server: scope, client id, API audience and API scope', () => {
+    assert.match(tf, new RegExp(`mcp_read_scope\\s+= "${SERVER_MCP_SCOPE}"`));
+    assert.match(tf, new RegExp(`mcp_client_id\\s+= "${DEFAULT_ALLOWED_AZP[0]}"`));
+    assert.match(tf, new RegExp(`optional_scopes = \\["${API_READ_SCOPE}"\\]`));
+    assert.match(tf, /included_client_audience = keycloak_openid_client\.japan_trip_api\.client_id/);
+    assert.equal(DEFAULT_API_AUDIENCE, 'japan-trip-api');
+  });
+
+  test('public client with PKCE S256 and consent, no dynamic registration, no wildcard redirect', () => {
+    assert.match(tf, /pkce_code_challenge_method\s+= "S256"/);
+    assert.match(tf, /consent_required\s+= true/);
+    assert.doesNotMatch(tf, /client_registration|clients-registrations|registration_policy/);
+    assert.doesNotMatch(vars.slice(vars.indexOf('variable "mcp_redirect_uris"')), /"\*"|\/\*"/);
+    assert.match(vars, /"https:\/\/claude\.ai\/api\/mcp\/auth_callback"/);
+  });
+});
