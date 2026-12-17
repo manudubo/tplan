@@ -148,6 +148,18 @@ export function applyI18n(root: ParentNode = document): void {
   });
 }
 
+/** The mark build/i18nFirstPaintPlugin.ts puts on <html> while the static English text of a Spanish page is hidden. */
+export const I18N_PENDING_ATTR = 'data-i18n-pending';
+
+/**
+ * Show the page's text again once it is in its language (P-02). On a Spanish page the inline script of
+ * build/i18nFirstPaintPlugin.ts hides the English of the HTML before the first paint, so the visitor never sees it
+ * switch; the page start-up calls this right after writing the translation.
+ */
+export function revealTranslatedText(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): void {
+  doc?.documentElement.removeAttribute(I18N_PENDING_ATTR);
+}
+
 /**
  * Page start-up: the static text and, for a page that is translated as a whole, `<html lang>`. A page that is only
  * partly translated passes `{ htmlLang: false }` (its shared chrome, such as the skip link and the footer, still
@@ -156,6 +168,7 @@ export function applyI18n(root: ParentNode = document): void {
 export function initI18n(options: { htmlLang?: boolean } = {}): void {
   if (options.htmlLang !== false) syncHtmlLang();
   applyI18n(document);
+  revealTranslatedText();
   mountLanguageSwitch(document);
   mountThemeSwitch(document);
 }

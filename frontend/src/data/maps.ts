@@ -5,6 +5,8 @@
  * activities carry their own `mapsUrl`, or modules/activityLinks.ts builds a search for the name (DS-04: a partial
  * match sent a user's "Check-in Hotel" to the demo's hotel in Nagoya, and "constructor" returned a function).
  * The lookup is exact, on the table's own keys only. frontend/tests/maps-demo-only.test.ts checks every demo name.
+ * The keys are the stable keys of itinerary.ts, never the text the page shows in the app's language (P-01,
+ * data/demoText.ts): callers pass `placeKey(activity)` from modules/demoCity.ts.
  */
 const MAPS_URLS: ReadonlyMap<string, string> = new Map(Object.entries({
   // Hotels

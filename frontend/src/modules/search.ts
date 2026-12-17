@@ -1,4 +1,6 @@
 import { ITINERARY } from '@/data/itinerary';
+import { locale, LOCALES } from '@/i18n/locale';
+import { demoCity, demoText, placeKey } from './demoCity';
 import type { ApiTrip } from '@/types';
 import { seedUserSearchIndex, upsertUserTrip } from './userSearchIndex';
 import { formatDateLabel } from './tripEntries';
@@ -27,6 +29,11 @@ export interface SearchResult {
   tripId?: string;
   /** User scope only: "City · Trip name", so a hit is placeable among several trips. */
   context?: string;
+  /**
+   * Demo only: the place's names in the app's other languages (P-01), matched like the title, so "Maruyama Park" still
+   * finds "Parque Maruyama" on a Spanish page. Never shown.
+   */
+  alias?: string;
 }
 
 // ============================================
@@ -41,11 +48,23 @@ function withFocus(page: string, date: string, activity: string): string {
   return `${page}?${params.toString()}`;
 }
 
+/**
+ * The other names of a demo place: its stable key (the name it had before P-01, often the Spanish one) and its text in
+ * the other languages loaded on this page. Matched like the title, never shown.
+ */
+function otherNames(key: string, shown: string): { alias?: string } {
+  const others = [...new Set([key, ...LOCALES.map((l) => demoText(key, l))])].filter((n) => n !== shown);
+  return others.length ? { alias: others.join(' ') } : {};
+}
+
 /** Index entries for the static demo itinerary. */
 export function buildDemoEntries(): SearchResult[] {
   const out: SearchResult[] = [];
 
-  Object.entries(ITINERARY).forEach(([cityKey, cityData]) => {
+  const current = locale();
+  Object.keys(ITINERARY).forEach((cityKey) => {
+    // Names and notes in the app's language (P-01); the deep link carries the stable key, which works in any language.
+    const cityData = demoCity(cityKey, current)!;
     out.push({
       type: 'city',
       title: cityData.name,
@@ -83,12 +102,13 @@ export function buildDemoEntries(): SearchResult[] {
           type: 'activity',
           title: activity.name,
           subtitle: activity.notes || `${demoDayLabel(dateKey, day.label)} · ${cityData.name}`,
+          ...otherNames(placeKey(activity), activity.name),
           city: cityData.name,
           cityKey,
           date: dateKey,
           color: day.color,
           coords: activity.coords,
-          url: withFocus(`${cityKey}.html`, dateKey, activity.name),
+          url: withFocus(`${cityKey}.html`, dateKey, placeKey(activity)),
         });
       });
     });
@@ -212,6 +232,7 @@ interface Normalized {
   title: string;
   subtitle: string;
   city: string;
+  alias: string;
 }
 
 // Entries are immutable once built, so each is normalised once, not on every keystroke.
@@ -220,7 +241,12 @@ const normalizedCache = new WeakMap<SearchResult, Normalized>();
 function normalizedFields(item: SearchResult): Normalized {
   let n = normalizedCache.get(item);
   if (!n) {
-    n = { title: normalizeText(item.title), subtitle: normalizeText(item.subtitle), city: normalizeText(item.city) };
+    n = {
+      title: normalizeText(item.title),
+      subtitle: normalizeText(item.subtitle),
+      city: normalizeText(item.city),
+      alias: item.alias ? normalizeText(item.alias) : '',
+    };
     normalizedCache.set(item, n);
   }
   return n;
@@ -230,31 +256,30 @@ function normalizedFields(item: SearchResult): Normalized {
  * Calculate match score for a result
  */
 function calculateScore(item: SearchResult, terms: string[], fullQuery: string): number {
-  const { title: titleNorm, subtitle: subtitleNorm, city: cityNorm } = normalizedFields(item);
+  const { title: titleNorm, subtitle: subtitleNorm, city: cityNorm, alias: aliasNorm } = normalizedFields(item);
 
-  let score = 0;
+  // How well a name matches: the title, or a demo place's name in another language (the better of the two counts).
+  const nameScore = (name: string): number => {
+    let s = 0;
+    // Exact title match (highest priority)
+    if (name === fullQuery) s += 100;
+    // Title starts with query
+    if (name.startsWith(fullQuery)) s += 50;
+    // Title contains full query
+    if (name.includes(fullQuery)) s += 30;
+    terms.forEach((term) => {
+      if (name.includes(term)) {
+        s += 20;
+        if (name.startsWith(term)) s += 10;
+      }
+    });
+    return s;
+  };
 
-  // Exact title match (highest priority)
-  if (titleNorm === fullQuery) {
-    score += 100;
-  }
-
-  // Title starts with query
-  if (titleNorm.startsWith(fullQuery)) {
-    score += 50;
-  }
-
-  // Title contains full query
-  if (titleNorm.includes(fullQuery)) {
-    score += 30;
-  }
+  let score = Math.max(nameScore(titleNorm), aliasNorm ? nameScore(aliasNorm) : 0);
 
   // Check each term
   terms.forEach((term) => {
-    if (titleNorm.includes(term)) {
-      score += 20;
-      if (titleNorm.startsWith(term)) score += 10;
-    }
     if (subtitleNorm.includes(term)) {
       score += 10;
     }

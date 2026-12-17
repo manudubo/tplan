@@ -7,7 +7,7 @@
  * chunk later adds the markers and subscribes to the day filter through `onDayChange`.
  */
 import type { Activity, CityData, Day, Hotel } from '@/types';
-import { ITINERARY } from '@/data/itinerary';
+import { demoCity, demoText, placeKey } from './demoCity';
 import { getMapsUrl } from '@/data/maps';
 import { t } from '@/i18n';
 import { demoDayLabel } from './demoLabels';
@@ -134,7 +134,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
   const isOptional = !!activity.optional;
   const markerLabel = isOptional ? activity.optional! : idx + 1;
   const markerColor = isOptional ? '#af52de' : day.color;
-  const mapsUrl = getMapsUrl(activity.name);
+  const mapsUrl = getMapsUrl(placeKey(activity));
   const item = document.createElement('li');
   item.className = 'legend-item' + (isOptional ? ' is-optional' : '');
   if (isOptional) item.dataset['optionalLabel'] = t('common.optional');
@@ -282,7 +282,8 @@ function createShell(city: string, data: CityData, daySelector: HTMLElement | nu
  * more than once for the same page: the second call returns the shell the first one made.
  */
 export function renderCityShell(city: string): CityShell | null {
-  const data = ITINERARY[city];
+  // The names and notes in the app's language (P-01); each activity keeps its stable key for maps and deep links.
+  const data = demoCity(city);
   if (!data) return null;
   const legendGrid = document.getElementById('legend-grid');
   const daySelector = document.getElementById('day-selector');
@@ -311,5 +312,6 @@ export function applyCityDeepLink(shell: CityShell, search: string = window.loca
   const day = params.get('day');
   const activity = params.get('activity');
   if (!day || !activity) return false;
-  return selectDayAndFocusActivity(day, activity, shell.daySelector, null, shell.data, {}, { activityId: params.get('activityId') }) !== null;
+  // The link carries the place's stable key (any language); the list shows the name in the page's language (P-01).
+  return selectDayAndFocusActivity(day, demoText(activity), shell.daySelector, null, shell.data, {}, { activityId: params.get('activityId') }) !== null;
 }

@@ -3,10 +3,10 @@
  *
  * Usage:
  *   DATABASE_URL=postgres://... npx tsx backend/src/db/seed.ts
- *   SEED_LOCALE=es DATABASE_URL=postgres://... npx tsx backend/src/db/seed.ts   (place notes in Spanish)
+ *   SEED_LOCALE=es DATABASE_URL=postgres://... npx tsx backend/src/db/seed.ts   (place names and notes in Spanish)
  *
- * The notes of the places are in the app's language: English (the default) or Spanish with SEED_LOCALE=es
- * (seed-notes.ts).
+ * The names and notes of the places are in the app's language: English (the default) or Spanish with SEED_LOCALE=es
+ * (seed-notes.ts). The names in the data below are stable keys (the maps table and the frontend demo use them).
  *
  * The script is idempotent: it checks whether the demo user already exists
  * and skips the insert if so.
@@ -16,7 +16,7 @@ import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import * as schema from './schema';
 import { createDb, parseDbDriver } from './index';
-import { seedLocale, seedNote } from './seed-notes';
+import { seedLocale, seedName, seedNote } from './seed-notes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -538,7 +538,7 @@ async function seed() {
   // Node process: node-postgres works for local Postgres and Neon's TCP endpoint.
   const db = createDb(databaseUrl, parseDbDriver(process.env['DB_DRIVER'], 'pg'));
 
-  console.log(`Seeding database (notes in ${locale})...`);
+  console.log(`Seeding database (names and notes in ${locale})...`);
 
   // -------------------------------------------------------------------------
   // 1. Upsert demo user
@@ -664,7 +664,7 @@ async function seed() {
 
         await db.insert(schema.activities).values({
           day_id: day.id,
-          name: act.name,
+          name: seedName(act.name, locale),
           lat: String(act.coords[0]),
           lng: String(act.coords[1]),
           notes: seedNote(act.notes, locale),

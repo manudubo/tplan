@@ -3,6 +3,7 @@ import { resolve } from 'path';
 import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
 import { bootGuardPlugin } from './build/bootGuardPlugin';
+import { i18nFirstPaintPlugin } from './build/i18nFirstPaintPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
 import { todayManifestPlugin } from './build/todayManifestPlugin';
 import { mobileMetaPlugin } from './build/mobileMetaPlugin';
@@ -19,7 +20,7 @@ export default defineConfig(({ mode }) => ({
   define: unsetEnvDefines(loadEnv(mode, __dirname, 'VITE_')),
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), viewTransitionExpectPlugin(), bootGuardPlugin(), cspPlugin(), signupGatePlugin(), todayManifestPlugin(), swVersionPlugin(), authPreloadPlugin(), buildInfoPlugin()],
+  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), viewTransitionExpectPlugin(), bootGuardPlugin(), i18nFirstPaintPlugin(), cspPlugin(), signupGatePlugin(), todayManifestPlugin(), swVersionPlugin(), authPreloadPlugin(), buildInfoPlugin()],
 
   resolve: {
     alias: {

@@ -1,7 +1,6 @@
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Activity, Day, Hotel } from '@/types';
-import { ITINERARY } from '@/data/itinerary';
 import { getMapsUrl } from '@/data/maps';
 import { createBaseMap, switchBaseMapTheme } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
@@ -15,6 +14,7 @@ import { demoDayLabel } from './demoLabels';
 import { attachMapExpand } from './mapExpand';
 import { createDayFocus } from './dayFocus';
 import { renderCityShell, moveHotelInfo, type CityShell } from './cityPage';
+import { demoCity, demoText, placeKey } from './demoCity';
 
 export { selectDayAndFocusActivity, legendItemFor, type FocusOptions, type FocusResult } from './activityFocus';
 
@@ -68,7 +68,8 @@ export function createHotelPopup(hotel: Hotel, mapsUrl: string | null): string {
 }
 
 export function initCityMap(city: string): L.Map | null {
-  const data = ITINERARY[city];
+  // Same display copy as the list (P-01): names and notes in the app's language, stable keys for maps and deep links.
+  const data = demoCity(city);
   if (!data) return null;
 
   // Day buttons, activity list and hotel card do not need Leaflet: main.ts draws them first, and this is a no-op then.
@@ -93,7 +94,7 @@ export function initCityMap(city: string): L.Map | null {
       const markerLabel = isOptional ? activity.optional! : (idx + 1);
       const markerColor = isOptional ? '#af52de' : day.color;
       const marker = new DeclutteredMarker(activity.coords, { icon: createMarkerIcon(markerLabel, markerColor, isOptional), alt: activity.name });
-      const mapsUrl = getMapsUrl(activity.name);
+      const mapsUrl = getMapsUrl(placeKey(activity));
       marker.bindPopup(createPopupContent(activity, day, mapsUrl, demoDayLabel(dateKey, day.label)));
       markersByDay[dateKey].push(marker);
       allMarkers.push(marker);
@@ -141,7 +142,8 @@ export function initCityMap(city: string): L.Map | null {
   if (dayParam && activityParam) {
     // Wait for map to be fully initialized
     setTimeout(() => {
-      selectDayAndFocusActivity(dayParam, activityParam, daySelector, map, data, markersByDay, {
+      // The stable key of the link to the name shown in the page's language (P-01); a shown name passes unchanged.
+      selectDayAndFocusActivity(dayParam, demoText(activityParam), daySelector, map, data, markersByDay, {
         activityId: urlParams.get('activityId'),
       });
     }, 300);

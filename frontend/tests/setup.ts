@@ -45,6 +45,8 @@ import '@/i18n/areas/tripDocs';
 import '@/i18n/areas/hints';
 import '@/i18n/areas/palette';
 import { __resetLocaleForTests } from '@/i18n/locale';
+import { registerDemoSpanish } from '@/data/demoText';
+import { DEMO_TEXT_ES } from '@/data/demoText.es';
 
 // Production loads, per page, only the text areas the page shows, and Spanish only for a Spanish page. Tests switch language
 // at will and use every page's code, so every area (English by the imports above, Spanish here) is registered up front.
@@ -70,6 +72,8 @@ registerCatalog('es', es_addplace);
 registerCatalog('es', es_tripDocs);
 registerCatalog('es', es_hints);
 registerCatalog('es', es_palette);
+// The Spanish of the demo's place names and notes (P-01), a lazy chunk in production like the areas above.
+registerDemoSpanish(DEMO_TEXT_ES);
 
 
 // The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.
