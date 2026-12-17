@@ -57,8 +57,9 @@ export function dateShortcuts(opts: {
   end: HTMLInputElement;
   now?: () => Date;
   /**
-   * Compact layout (create-trip dialog): one row of length choices and "Pick dates"; the start shortcuts, the typed
-   * number of days and `panel` (the native date fields) open together under that button. Nothing is removed, only folded.
+   * Compact layout (create-trip dialog): one row of length choices and "Pick dates", then the start shortcuts (N-04: a length
+   * alone starts today, and the start was three taps away); the typed number of days and `panel` (the native date fields)
+   * open together under that button. Nothing is removed, only folded.
    */
   panel?: HTMLElement;
 }): HTMLElement {
@@ -178,7 +179,8 @@ export function dateShortcuts(opts: {
     details.className = 'qd-more';
     details.id = 'qd-more';
     details.hidden = true;
-    details.append(starts, wrap, message);
+    details.append(wrap, message);
+    starts.classList.add('qd-starts');
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'btn btn-secondary qd-chip qd-pick';
@@ -204,7 +206,7 @@ export function dateShortcuts(opts: {
     showSummary();
     // An error on a date (set by the page) must be seen: open the fields when one of them is invalid.
     root.addEventListener('qd-open', () => open(true));
-    root.append(lengths, summary, details, status);
+    root.append(lengths, starts, summary, details, status);
   } else {
     lengths.append(wrap);
     root.append(starts, lengths, message, status);
