@@ -15,6 +15,7 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.copyFailed': 'No se pudo copiar',
   'tripPage.more': 'Más acciones',
   'tripPage.moreTitle': 'Acciones del viaje',
+  'tripPage.adopt': 'Planificá tu propio viaje con TPlan',
   'tripPage.print': 'Imprimir o guardar como PDF',
   'tripPage.jumpToMap': 'Ver mapa',
   'tripPage.edit': 'Editar viaje',

@@ -18,6 +18,7 @@ export const en = {
   'tripPage.copyFailed': 'Could not copy',
   'tripPage.more': 'More actions',
   'tripPage.moreTitle': 'Trip actions',
+  'tripPage.adopt': 'Plan your own trip with TPlan',
   'tripPage.print': 'Print or save as PDF',
   'tripPage.jumpToMap': 'Show map',
   'tripPage.edit': 'Edit trip',

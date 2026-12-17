@@ -92,6 +92,7 @@ import { isTripDocsEnabled } from '@/modules/tripDocsFlag';
 import type { DocsHandle } from '@/modules/tripDocs/mount';
 import type { TodayExtras } from '@/modules/todayExtras';
 import type { TripMoreSources } from '@/modules/tripMore';
+import { syncAdoptInvite } from '@/modules/tripAdopt';
 import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
@@ -1605,6 +1606,7 @@ function onLoaded(loaded: ApiTrip): void {
   renderTodaySection(loaded);
   offerPaletteJumps();
 
+  syncAdoptInvite(mode === 'public', !!getUserInfo());
   if (mode === 'public') {
     // Do NOT call navbar.setDestinations() here — its links use tripId= which would be broken
     // URLs for guests. The guest view uses the default navbar.
