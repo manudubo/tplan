@@ -35,7 +35,10 @@ describe('news and events cards: failure versus empty (D-09)', () => {
   beforeEach(() => { localStorage.clear(); });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); document.body.innerHTML = ''; });
 
-  it('both proxies down (network): the failure piece, not "No recent news"', async () => {
+  // P-03: the cards used to say "Couldn't reach the server. Check your connection" for a third-party feed that failed
+  // while the rest of the page loaded. A reason is shown only when the person can act on it (a rate limit's wait);
+  // being offline is said once, by the page's offline banner.
+  it('both proxies down (network): heading and Try again only, no "check your connection", not "No recent news"', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (isProxy(url)) throw new TypeError('Failed to fetch');
       return weather();
@@ -45,19 +48,22 @@ describe('news and events cards: failure versus empty (D-09)', () => {
     for (const kind of ['news', 'events'] as const) {
       const box = content(kind);
       expect(box.getAttribute('aria-busy')).toBe('false');
-      expect(box.querySelector('[role="alert"].failure--network')).not.toBeNull();
+      expect(box.querySelector('[role="alert"].failure')).not.toBeNull();
       expect(box.querySelector('.failure-title')!.textContent).toBe(kind === 'news' ? 'News unavailable right now.' : 'Events unavailable right now.');
-      expect(box.querySelector('.failure-body')!.textContent).toBe("Couldn't reach the server. Check your connection and try again.");
+      expect(box.querySelector('.failure-body')).toBeNull();
+      expect(box.textContent).not.toMatch(/connection|server/i);
+      expect(box.querySelector(`#widget-${kind}-retry`)).not.toBeNull();
       expect(box.querySelector('.widget-empty[role="status"]')).toBeNull();
       expect(box.textContent).not.toMatch(/No recent/);
     }
   });
 
-  it('both proxies answering 500: the server sentence', async () => {
+  it('both proxies answering 500: the same heading and Try again, no blame on a server', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => isProxy(url) ? new Response('', { status: 500 }) : weather()));
     mountAndLoad();
     await flush();
-    expect(content('news').querySelector('.failure--server .failure-body')!.textContent).toBe('The server had a problem. Try again in a moment.');
+    expect(content('news').querySelector('.failure-body')).toBeNull();
+    expect(content('news').querySelector('#widget-news-retry')).not.toBeNull();
   });
 
   it('a 429 with Retry-After: the rate sentence with the seconds, and Try again held until then', async () => {

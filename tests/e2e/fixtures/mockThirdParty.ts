@@ -40,8 +40,9 @@ const RSS = `<?xml version="1.0"?><rss><channel>
 </channel></rss>`;
 
 /**
- * Answer the weather (Open-Meteo) and news (allorigins / corsproxy RSS proxy)
- * widget requests with valid payloads, so specs can assert the widgets render.
+ * Answer the weather (Open-Meteo) and news (the backend's GET /api/public/city-feed in a build with an API, P-03;
+ * the allorigins / corsproxy RSS proxies in a demo-only build) widget requests with valid payloads, so specs can
+ * assert the widgets render.
  * Routing happens at the network layer, after the page's CSP has allowed the
  * request, so the CSP stays enforced.
  */
@@ -69,5 +70,13 @@ export async function stubWidgetApis(page: Page): Promise<void> {
   );
   await page.route('https://corsproxy.io/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/xml', headers: cors, body: RSS }),
+  );
+  await page.route('**/api/public/city-feed?**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: cors,
+      body: JSON.stringify({ success: true, data: { kind: 'news', items: [{ title: 'Mock headline', url: 'https://example.com/news/1', source: 'Mock Source', publishedAt: '2026-01-01T00:00:00.000Z' }] } }),
+    }),
   );
 }

@@ -121,7 +121,7 @@ describe('CSP for same-origin hosting', () => {
   it("'self' covers the API and Keycloak: no origin of ours is listed, only the third parties", () => {
     const csp = buildCsp({ apiUrl: '/api', keycloakUrl: '/auth', target: 'build' });
     expect(connectSrc(csp)).toBe(
-      "connect-src 'self' https://api.allorigins.win https://corsproxy.io https://api.open-meteo.com",
+      "connect-src 'self' https://api.open-meteo.com",
     );
     expect(frameSrc(csp)).toBe("frame-src 'self'");
     // An API is configured, so the direct Nominatim fallback of demo-only builds stays out.

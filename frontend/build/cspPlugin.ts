@@ -23,9 +23,17 @@ export const DEFAULT_KEYCLOAK_URL = 'http://localhost:8080';
 
 /** Third-party origins the app itself fetches (see src/modules/*). */
 const CONNECT_SRC_STATIC = [
-  'https://api.allorigins.win', // widgets.ts news RSS proxy
-  'https://corsproxy.io', // widgets.ts news RSS proxy fallback
   'https://api.open-meteo.com', // widgets.ts weather
+];
+
+/**
+ * P-03: the public CORS proxies the demo city pages' News and Events cards used. With a backend those cards read
+ * GET /api/public/city-feed (widgets.ts feedSource), so the proxies are allowed only in a demo-only build, like
+ * Nominatim below: a relay any script could post to has no place in the policy of a build that does not use it.
+ */
+export const RSS_PROXY_ORIGINS = [
+  'https://api.allorigins.win', // widgets.ts news RSS proxy (demo-only build)
+  'https://corsproxy.io', // widgets.ts news RSS proxy fallback (demo-only build; answers localhost only)
 ];
 
 /**
@@ -66,7 +74,7 @@ const imgSrcStatic = (tiles: readonly string[]): string[] => [
  * single list; no wildcard). Only that page gets them: every other page keeps the narrower policy.
  *
  * Cost of the widening, stated: a script that managed to run on that page could send data to these hosts
- * (with a key of its own). allorigins.win and corsproxy.io, already allowed everywhere, are far worse relays.
+ * (with a key of its own). A build with a backend no longer allows the public RSS proxies (RSS_PROXY_ORIGINS, P-03).
  */
 export const AI_PAGES: readonly string[] = ['dashboard.html'];
 
@@ -169,7 +177,7 @@ export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiPro
     `script-src ${["'self'", ...scriptHashes].join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${unique(["'self'", ...imgSrcStatic(tileCspSources(tileProvider ?? resolveTileProvider(undefined)))]).join(' ')}`,
-    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), ...(vectorMap ? vectorTileCspSources() : []), apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
+    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), ...(vectorMap ? vectorTileCspSources() : []), ...(apiConfigured(apiUrl) ? [] : [...RSS_PROXY_ORIGINS, NOMINATIM_ORIGIN])]).join(' ')}`,
     "font-src 'self'",
     // 'self' = silent-check-sso.html; Keycloak = its 3p-cookies check iframe.
     `frame-src ${unique(["'self'", keycloak]).join(' ')}`,
