@@ -325,3 +325,106 @@ describe('GET /api/geocode', () => {
     expect(statuses.slice(-3)).toEqual([429, 429, 429]);
   });
 });
+
+describe('GET /api/geocode/reverse (MAP-CANVAS: "add here" on the editor map)', () => {
+  const REVERSE_BODY = { name: 'Yasaka Shrine', display_name: 'Yasaka Shrine, Gion, Higashiyama Ward, Kyoto, Japan', lat: '35.0037', lon: '135.7785', osm_id: 9, address: { secret: 1 } };
+  async function reverse(params: Record<string, string> | null, opts: { token?: string | null; env?: Env; headers?: Record<string, string> } = {}) {
+    const qs = new URLSearchParams(params ?? {});
+    const url = qs.size ? `/api/geocode/reverse?${qs.toString()}` : '/api/geocode/reverse';
+    const headers: Record<string, string> = { ...opts.headers };
+    const t = opts.token === undefined ? token : opts.token;
+    if (t) headers['Authorization'] = `Bearer ${t}`;
+    const res = await app.request(url, { headers }, opts.env ?? env());
+    return { status: res.status, body: (await res.json()) as Record<string, any>, headers: res.headers };
+  }
+  beforeEach(() => {
+    reply = () => new Response(JSON.stringify(REVERSE_BODY), { headers: { 'Content-Type': 'application/json' } });
+  });
+
+  it('requires a valid access token; no upstream call without one', async () => {
+    expect((await reverse({ lat: '35.0037', lon: '135.7785' }, { token: null })).status).toBe(401);
+    expect(upstream).toHaveLength(0);
+  });
+
+  it('asks Nominatim reverse with the identifying User-Agent and answers only name and display_name', async () => {
+    const r = await reverse({ lat: '35.00371234', lon: '135.77851234' });
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ name: 'Yasaka Shrine', display_name: 'Yasaka Shrine, Gion, Higashiyama Ward, Kyoto, Japan' });
+    expect(upstream).toHaveLength(1);
+    const { url, headers } = upstream[0]!;
+    expect(url.pathname).toBe('/reverse');
+    expect(headers.get('User-Agent')).toBe(userAgent('owner@example.org'));
+    expect(headers.get('Authorization')).toBeNull();
+    // Rounded to 4 decimals before it leaves: the upstream never sees more precision than a name needs.
+    expect(url.searchParams.get('lat')).toBe('35.0037');
+    expect(url.searchParams.get('lon')).toBe('135.7785');
+    expect(url.searchParams.get('format')).toBe('jsonv2');
+    expect(url.searchParams.get('zoom')).toBe('18');
+  });
+
+  it('caches by the rounded point: two presses a few metres apart cost one upstream call', async () => {
+    expect((await reverse({ lat: '35.00371', lon: '135.77851' })).status).toBe(200);
+    expect((await reverse({ lat: '35.00369', lon: '135.77849' })).status).toBe(200);
+    expect(upstream).toHaveLength(1);
+  });
+
+  it('shares the process-wide 1 request/second gate with the search', async () => {
+    await Promise.all([reverse({ lat: '35.1', lon: '135.1' }), geocode('Kyoto'), reverse({ lat: '35.2', lon: '135.2' })]);
+    expect(upstream).toHaveLength(3);
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('a point with no address answers data null (cached); a missing name falls back to the first part of the label', async () => {
+    reply = () => new Response(JSON.stringify({ error: 'Unable to geocode' }), { status: 200 });
+    const sea = await reverse({ lat: '30', lon: '140' });
+    expect(sea.status).toBe(200);
+    expect(sea.body.data).toBeNull();
+    await reverse({ lat: '30', lon: '140' });
+    expect(upstream).toHaveLength(1);
+    reply = () => new Response(JSON.stringify({ name: '', display_name: '12, Shijo Street, Kyoto' }), { status: 200 });
+    expect((await reverse({ lat: '35.0', lon: '135.0' })).body.data).toEqual({ name: '12', display_name: '12, Shijo Street, Kyoto' });
+  });
+
+  it.each([
+    ['missing', null],
+    ['missing lon', { lat: '35' }],
+    ['latitude out of range', { lat: '91', lon: '0' }],
+    ['longitude out of range', { lat: '0', lon: '181' }],
+    ['exponent', { lat: '3e1', lon: '0' }],
+    ['words', { lat: 'north', lon: '0' }],
+    ['an injection', { lat: '35&format=xml', lon: '0' }],
+  ])('%s → 400 invalid_coordinates and no upstream call', async (_l, params) => {
+    const r = await reverse(params as Record<string, string> | null);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('invalid_coordinates');
+    expect(upstream).toHaveLength(0);
+  });
+
+  it('upstream failure → 502 upstream_unavailable, not cached', async () => {
+    reply = () => new Response('oops', { status: 500 });
+    const failed = await reverse({ lat: '35.5', lon: '135.5' });
+    expect(failed.status).toBe(502);
+    expect(failed.body).toMatchObject({ success: false, code: 'upstream_unavailable' });
+    reply = () => new Response(JSON.stringify(REVERSE_BODY), { status: 200 });
+    expect((await reverse({ lat: '35.5', lon: '135.5' })).status).toBe(200);
+    expect(upstream).toHaveLength(2);
+  });
+
+  it('a self-hosted Nominatim: the reverse endpoint is the sibling of the configured search', async () => {
+    await reverse({ lat: '35.1', lon: '135.1' }, { env: env({ NOMINATIM_URL: 'https://geo.internal/nominatim/search' }) });
+    expect(upstream[0]!.url.href.startsWith('https://geo.internal/nominatim/reverse?')).toBe(true);
+    expect((await reverse({ lat: '35.1', lon: '135.1' }, { env: env({ NOMINATIM_CONTACT: '' }) })).status).toBe(503);
+  });
+
+  it('counts against the same per-user limit as the search (limits enabled)', async () => {
+    __setRateLimitingEnabledForTests(true);
+    __resetRateLimitsForTests();
+    const statuses: number[] = [];
+    for (let i = 0; i < POLICIES.geocodePerUser.limit + 2; i++) {
+      statuses.push(i % 2 === 0 ? (await reverse({ lat: `35.${i + 10}`, lon: '135.1' })).status : (await geocode(`town ${i}`)).status);
+    }
+    // The search answers 502 here (the fake upstream sends a reverse body): what counts is that both share one bucket.
+    expect(statuses.filter((s) => s !== 429)).toHaveLength(POLICIES.geocodePerUser.limit);
+    expect(statuses.slice(-2)).toEqual([429, 429]);
+  });
+});
