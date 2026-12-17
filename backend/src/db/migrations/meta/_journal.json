@@ -281,6 +281,13 @@
       "when": 1792515604000,
       "tag": "0039_place_bank",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1792515608000,
+      "tag": "0043_bank_city",
+      "breakpoints": true
     }
   ]
 }

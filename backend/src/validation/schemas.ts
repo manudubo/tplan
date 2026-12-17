@@ -301,7 +301,12 @@ export const CreateBankPlaceSchema = z.object({
   lng: coordinate('lng').nullable().optional(),
   notes: text().max(TEXT_LIMITS.notes).nullable().optional(),
   maps_url: httpUrl.nullable().optional(),
+  /** 0043: the city of the trip the idea is for; null or omitted = the whole trip (shown in every city). */
+  destination_id: z.number().int().positive().nullable().optional(),
 });
+
+/** Edit an idea (name, notes, its city, its place): any of the fields of an idea, at least one. */
+export const UpdateBankPlaceSchema = CreateBankPlaceSchema.partial().superRefine(atLeastOneField);
 
 export const ScheduleBankPlaceSchema = z.object({
   /** Day (of the same trip) the idea becomes a place of. */

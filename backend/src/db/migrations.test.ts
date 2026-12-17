@@ -1238,3 +1238,27 @@ describe('0039 place bank', () => {
     expect(await q('SELECT count(*)::int AS n FROM bank_places')).toEqual([{ n: 0 }]);
   });
 });
+
+describe('0043 city of an idea', () => {
+  it('keeps the ideas there were (of the whole trip), takes a city of the trip, a deleted city leaves its ideas; running it again is a no-op', async () => {
+    db = await scratchDbAt('0039_place_bank');
+    const u = await seedUser('bank-city@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Kansai') RETURNING id`, [u]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip.id]);
+    await q(`INSERT INTO bank_places (trip_id, name) VALUES ($1, 'Old idea')`, [trip.id]);
+
+    await db.migrateToLatest();
+
+    expect(await q('SELECT name, destination_id FROM bank_places')).toEqual([{ name: 'Old idea', destination_id: null }]);
+    await q(`INSERT INTO bank_places (trip_id, name, destination_id) VALUES ($1, 'Gion', $2)`, [trip.id, dest.id]);
+    await expect(q(`INSERT INTO bank_places (trip_id, name, destination_id) VALUES ($1, 'x', 999999)`, [trip.id])).rejects.toMatchObject({ code: '23503' });
+
+    const sql = readFileSync(new URL('./migrations/0043_bank_city.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    await q(`DELETE FROM destinations WHERE id = $1`, [dest.id]);
+    expect(await q('SELECT name, destination_id FROM bank_places ORDER BY id')).toEqual([
+      { name: 'Old idea', destination_id: null },
+      { name: 'Gion', destination_id: null },
+    ]);
+  });
+});

@@ -405,7 +405,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     // The place bank (0039, docs/design/PLACE-BANK.md), like backend/src/routes/trips.ts: ideas of the trip without a day.
     // An idea is a `required` row (fixtures/preconditions.ts): DELETE and schedule check If-Match against its version; a
     // schedule removes the idea and adds a place to a day of the trip (appended, or at `index`). Both creates honour
-    // Idempotency-Key (the first answer is replayed); a trip holds at most 200 ideas (TRIP_QUOTAS.bank_places).
+    // Idempotency-Key (the first answer is replayed); a trip holds at most 200 ideas (TRIP_QUOTAS.bank_places). An idea may
+    // name a city of the trip (`destination_id`, 0043; another trip's city is 422 stop_not_in_trip); PATCH edits it like a
+    // place (If-Match required, version bumped, ETag).
+    const notACity = (id: unknown) => id !== undefined && id !== null && !trip.destinations.some((d) => d.id === id);
+    const cityRefused = () => route.fulfill(json(422, { success: false, error: 'Validation failed', code: 'validation_error', issues: [{ path: 'destination_id', code: 'stop_not_in_trip', message: 'destination_id must be a city of this trip' }] }));
     if (parts[2] === 'bank') {
       const bank = (trip.bank ??= []);
       const key = req.headers()['idempotency-key'];
@@ -421,16 +425,28 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         const name = body['name'];
         if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
         return once(() => {
+          if (notACity(body['destination_id'])) return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_error', issues: [{ path: 'destination_id', code: 'stop_not_in_trip', message: 'destination_id must be a city of this trip' }] } };
           if (bank.length >= 200) return { status: 422, body: { success: false, error: 'A trip can have at most 200 bank_places', code: 'trip_quota_exceeded', resource: 'bank_places', maximum: 200 } };
-          const idea = bankPlaceRow({ id: nextId++, trip_id: trip.id, name, lat: body['lat'] ?? null, lng: body['lng'] ?? null, notes: body['notes'] ?? null, maps_url: body['maps_url'] ?? null });
+          const idea = bankPlaceRow({ id: nextId++, trip_id: trip.id, name, lat: body['lat'] ?? null, lng: body['lng'] ?? null, notes: body['notes'] ?? null, maps_url: body['maps_url'] ?? null, destination_id: body['destination_id'] ?? null });
           bank.push(idea);
           return { status: 201, body: { success: true, data: idea } };
         });
       }
       const idea = bank.find((b) => b.id === Number(parts[3]));
       if (parts.length === 4) {
-        if (method !== 'DELETE') return unmodelled('only DELETE is modelled on /trips/:id/bank/:bankId');
+        if (method !== 'DELETE' && method !== 'PATCH') return unmodelled('only PATCH and DELETE are modelled on /trips/:id/bank/:bankId');
         if (!idea) return notFound('Idea not found');
+        if (method === 'PATCH') {
+          const fields = ['name', 'lat', 'lng', 'notes', 'maps_url', 'destination_id'].filter((k) => k in body);
+          if (fields.length === 0) return route.fulfill(validationFailure([{ path: 'body', message: 'at least one field is required' }]));
+          if ('name' in body && (typeof body['name'] !== 'string' || !body['name'].trim() || body['name'].length > 255)) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
+          const pre = versioned(idea);
+          if (pre) return refuse(pre);
+          if (notACity(body['destination_id'])) return cityRefused();
+          for (const k of fields) idea[k] = body[k];
+          bump(idea);
+          return saved(idea, bankPlaceRow({ trip_id: trip.id, ...idea }));
+        }
         const pre = versioned(idea);
         if (pre) return refuse(pre);
         bank.splice(bank.indexOf(idea), 1);
@@ -472,7 +488,13 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (!dest) return notFound('Destination not found');
       if (parts.length === 4) {
         if (method === 'PATCH') { const pre = versioned(dest); if (pre) return refuse(pre); Object.assign(dest, body); bump(dest); return saved(dest, destinationRow(bare(dest, 'days', 'hotel'))); }
-        if (method === 'DELETE') { const pre = versioned(dest); if (pre) return refuse(pre); trip.destinations.splice(trip.destinations.indexOf(dest), 1); return deleted('destination'); }
+        if (method === 'DELETE') {
+          const pre = versioned(dest); if (pre) return refuse(pre);
+          trip.destinations.splice(trip.destinations.indexOf(dest), 1);
+          // 0043: its ideas stay in the bank for the whole trip (ON DELETE SET NULL).
+          for (const b of trip.bank ?? []) if (b['destination_id'] === dest.id) b['destination_id'] = null;
+          return deleted('destination');
+        }
       }
       if (parts[4] === 'hotel') {
         // A hotel that does not exist yet has nothing to protect: no header creates it, a version for it is stale.
@@ -514,10 +536,28 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
             (day as { order_version?: unknown }).order_version = orderVersion + 1;
             return ok(sorted(day.activities.slice()).map((a) => activityRow({ ...a })), 200, etagHeader(orderVersion + 1));
           }
+          // A to-bank resent with its Idempotency-Key answers the first answer, even though the place is gone by then.
+          const toBankKey = parts[8] === 'to-bank' && method === 'POST' ? req.headers()['idempotency-key'] : undefined;
+          const toBankSeen = toBankKey ? replays.get(`${req.method()} ${path} ${toBankKey}`) : undefined;
+          if (toBankSeen) return route.fulfill(json(toBankSeen.status, toBankSeen.body));
           const act = day.activities.find((a) => a.id === Number(parts[7]));
           if (!act) return notFound('Activity not found');
           if (method === 'PATCH') { const pre = versioned(act); if (pre) return refuse(pre); Object.assign(act, body); bump(act); return saved(act, activityRow({ ...act })); }
           if (method === 'DELETE') { const pre = versioned(act); if (pre) return refuse(pre); day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
+          if (parts[8] === 'to-bank' && method === 'POST') {
+            // Like the backend (0043): the place leaves its day and becomes an idea of its city in one step; If-Match is the
+            // place's version and required like a delete; the bank quota counts; an Idempotency-Key replays the first answer.
+            const pre = versioned(act);
+            if (pre) return refuse(pre);
+            const bank = (trip.bank ??= []);
+            if (bank.length >= 200) return route.fulfill(json(422, { success: false, error: 'A trip can have at most 200 bank_places', code: 'trip_quota_exceeded', resource: 'bank_places', maximum: 200 }));
+            day.activities.splice(day.activities.indexOf(act), 1);
+            const idea = bankPlaceRow({ id: nextId++, trip_id: trip.id, name: act['name'], lat: act['lat'] ?? null, lng: act['lng'] ?? null, notes: act['notes'] ?? null, maps_url: act['maps_url'] ?? null, destination_id: dest.id });
+            bank.push(idea);
+            const out = { status: 200, body: { success: true, data: idea } };
+            if (toBankKey) replays.set(`${req.method()} ${path} ${toBankKey}`, out);
+            return route.fulfill(json(out.status, out.body));
+          }
           if (parts[8] === 'move' && method === 'POST') {
             // Like the backend: a malformed If-Match is refused first, a stale one only once the target day checks out;
             // a move does not bump the place's version.

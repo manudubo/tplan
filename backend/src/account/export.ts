@@ -43,10 +43,13 @@ import { getCoversForExport } from '../db/queries/covers';
  * no day yet, in the order they were added, with the same fields as a place (name, coordinates, notes, Maps link). A trip
  * without ideas has `bank: []`.
  *
+ * Version 7 adds, on each idea of `bank`, `stop`: the index of the city it is for in the same trip's `destinations` (0043),
+ * or null for an idea of the whole trip, the same convention as a leg's `from_stop`.
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 6;
+export const EXPORT_VERSION = 7;
 /**
  * Above this the export is refused (413): a safeguard against an unbounded response, not a limit anyone meets.
  * 32 MiB = the worst case of the cover pictures (20 MiB quota as base64, 26.7 MiB) plus about 5 MiB for the trip text.
@@ -72,6 +75,8 @@ export interface ExportedBankPlace {
   lng: number | null;
   notes: string | null;
   maps_url: string | null;
+  /** The index of its city in the trip's `destinations`, or null for the whole trip (version 7). */
+  stop: number | null;
 }
 export interface ExportedDay {
   date: string;
@@ -229,7 +234,10 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       is_public: t.is_public,
       created_at: iso(t.created_at) as string,
       updated_at: iso(t.updated_at) as string,
-      bank: t.bank.map((b) => ({ name: b.name, lat: num(b.lat), lng: num(b.lng), notes: b.notes, maps_url: b.maps_url })),
+      bank: t.bank.map((b) => {
+        const stop = b.destination_id === null ? -1 : t.destinations.findIndex((d) => d.id === b.destination_id);
+        return { name: b.name, lat: num(b.lat), lng: num(b.lng), notes: b.notes, maps_url: b.maps_url, stop: stop === -1 ? null : stop };
+      }),
       transits: t.transits.map((leg) => {
         const from = t.destinations.findIndex((d) => d.id === leg.from_destination_id);
         const to = t.destinations.findIndex((d) => d.id === leg.to_destination_id);

@@ -210,11 +210,13 @@ const ROWS: Row[] = [
   { method: 'POST', template: `${A}/move`, needs: 'edit_content', ok: 200, body: (w) => ({ target_day_id: w.day2Id }) },
   { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Renamed' }) },
   { method: 'DELETE', template: A, needs: 'edit_content', guarded: true, ok: 200 },
-  // Place bank (0039): every member reads it, the content writers add, remove and schedule
+  // Place bank (0039): every member reads it, the content writers add, edit, remove and schedule, and give a place back (0043)
   { method: 'GET', template: `${T}/bank`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/bank`, needs: 'edit_content', ok: 201, body: () => ({ name: 'Nanzen-ji' }) },
+  { method: 'PATCH', template: `${T}/bank/:bankId`, needs: 'edit_content', guarded: true, ok: 200, body: () => ({ name: 'Renamed' }) },
   { method: 'DELETE', template: `${T}/bank/:bankId`, needs: 'edit_content', guarded: true, ok: 200 },
   { method: 'POST', template: `${T}/bank/:bankId/schedule`, needs: 'edit_content', guarded: true, ok: 200, body: (w) => ({ day_id: w.day2Id }) },
+  { method: 'POST', template: `${A}/to-bank`, needs: 'edit_content', guarded: true, ok: 200 },
   // Hotel
   { method: 'GET', template: `${D}/hotel`, needs: 'read', ok: 200 },
   { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Ryokan' }) },
@@ -336,8 +338,8 @@ describe('guarded writes without If-Match (COLLAB-02)', () => {
   // editor AND the owner must say what they saw, a viewer still gets the role answer first, nothing is ever written.
   const guarded = ROWS.filter((r) => r.guarded);
 
-  it('names the thirteen guarded routes (five saves, since SV-02 the five deletes of the same rows, since SV-04 the reorder, since 0039 the removal and the scheduling of an idea)', () => {
-    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(13);
+  it('names the fifteen guarded routes (five saves, since SV-02 the five deletes of the same rows, since SV-04 the reorder, since 0039 the removal and the scheduling of an idea, since 0043 the edit of an idea and the way back to the bank)', () => {
+    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(15);
   });
 
   describe.each(guarded.map((r) => [name(r), r] as const))('%s', (_n, row) => {
