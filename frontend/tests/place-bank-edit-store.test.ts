@@ -119,3 +119,62 @@ describe('editing an idea (name, notes)', () => {
     expect(page.api.updateBankPlace).not.toHaveBeenCalled();
   });
 });
+
+describe('the city of an idea (0043)', () => {
+  const withCity = (): ApiTrip => serverTrip({ bank: [
+    { id: 30, version: 2, name: 'Nanzen-ji', lat: null, lng: null, notes: null, maps_url: null, destination_id: null },
+    { id: 31, version: 1, name: 'Fushimi Inari', lat: null, lng: null, notes: null, maps_url: null, destination_id: 5 },
+    { id: 32, version: 1, name: 'Dotonbori', lat: null, lng: null, notes: null, maps_url: null, destination_id: 6 },
+  ] });
+
+  it('a city shows its own ideas and those of the whole trip, in the order they were added', () => {
+    const { store } = open(createMemoryOutboxPort(), withCity(), true);
+    const [kyoto, osaka] = store.trip.destinations;
+    expect(store.ideasFor(kyoto!._key).map((i) => i.name)).toEqual(['Nanzen-ji', 'Fushimi Inari']);
+    expect(store.ideasFor(osaka!._key).map((i) => i.name)).toEqual(['Nanzen-ji', 'Dotonbori']);
+    expect(store.ideasFor('nope').map((i) => i.name)).toEqual(['Nanzen-ji']);
+  });
+
+  it('an idea of a city sends its server id; an idea of the whole trip sends the body it always did', async () => {
+    const { store, queue, api } = open(createMemoryOutboxPort(), withCity(), true);
+    const osaka = store.trip.destinations[1]!;
+    store.addBankPlace({ name: 'Kuromon', destKey: osaka._key });
+    store.addBankPlace({ name: 'Anywhere' });
+    await queue.idle();
+    expect(api.createBankPlace.mock.calls[0]![1]).toEqual({ name: 'Kuromon', lat: null, lng: null, notes: null, maps_url: null, destination_id: 6 });
+    expect(api.createBankPlace.mock.calls[1]![1]).toEqual({ name: 'Anywhere', lat: null, lng: null, notes: null, maps_url: null });
+    expect(store.ideasFor(store.trip.destinations[0]!._key).map((i) => i.name)).not.toContain('Kuromon');
+  });
+
+  it('moving an idea to another city, or back to the whole trip, is one PATCH with If-Match', async () => {
+    const { store, queue, api } = open(createMemoryOutboxPort(), withCity(), true);
+    const [kyoto, osaka] = store.trip.destinations;
+    const key = store.trip.bank[1]!._key;
+    expect(store.patchBankPlace(key, { dest: osaka!._key })).toBe(true);
+    expect(store.ideasFor(kyoto!._key).some((i) => i._key === key)).toBe(false);
+    await queue.idle();
+    expect(api.updateBankPlace).toHaveBeenLastCalledWith('1', '31', { destination_id: 6 }, 1);
+    expect(store.patchBankPlace(key, { dest: osaka!._key })).toBe(false);
+    expect(store.patchBankPlace(key, { dest: null })).toBe(true);
+    await queue.idle();
+    expect(api.updateBankPlace).toHaveBeenLastCalledWith('1', '31', { destination_id: null }, 2);
+    expect(store.ideasFor(kyoto!._key).some((i) => i._key === key)).toBe(true);
+  });
+
+  it('offline: the new city of an idea is kept on this device and sent after a reload, with the city found again', async () => {
+    const port = createMemoryOutboxPort();
+    const first = open(port, withCity(), false);
+    const osaka = first.store.trip.destinations[1]!;
+    first.store.patchBankPlace(first.store.trip.bank[0]!._key, { dest: osaka._key });
+    first.store.addBankPlace({ name: 'Kuromon', destKey: osaka._key });
+    await settle();
+    expect(entries(port).map((e) => e.intent.kind)).toEqual(['bank.patch', 'bank.create']);
+    const api = fakeApi();
+    const { store } = await reload(port, withCity(), api);
+    expect(api.updateBankPlace).toHaveBeenCalledWith('1', '30', { destination_id: 6 }, 2);
+    expect(api.createBankPlace.mock.calls[0]![1]).toMatchObject({ name: 'Kuromon', destination_id: 6 });
+    const osakaNow = store.trip.destinations[1]!._key;
+    expect(store.ideasFor(osakaNow).map((i) => i.name)).toEqual(['Nanzen-ji', 'Dotonbori', 'Kuromon']);
+    expect(store.ideasFor(store.trip.destinations[0]!._key).map((i) => i.name)).toEqual(['Fushimi Inari']);
+  });
+});

@@ -653,7 +653,10 @@ export const es: CatalogOf<typeof en> = {
   'editor.bank.editLabel': 'Editar {name}',
   'editor.bank.name': 'Nombre',
   'editor.bank.notes': 'Notas',
+  'editor.bank.city': 'Ciudad',
+  'editor.bank.cityAll': 'Todo el viaje (se ve en cada ciudad)',
   'editor.bank.save': 'Guardar',
   'editor.bank.saved': 'Se guardaron los cambios de {name}',
   'editor.bank.nameRequired': 'Escribí un nombre.',
+  'editor.bank.cityOf': 'Para {city}',
 };

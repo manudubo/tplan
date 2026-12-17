@@ -658,7 +658,10 @@ export const en = {
   'editor.bank.editLabel': 'Edit {name}',
   'editor.bank.name': 'Name',
   'editor.bank.notes': 'Notes',
+  'editor.bank.city': 'City',
+  'editor.bank.cityAll': 'The whole trip (shown in every city)',
   'editor.bank.save': 'Save',
   'editor.bank.saved': 'Changes to {name} saved',
   'editor.bank.nameRequired': 'Type a name.',
+  'editor.bank.cityOf': 'For {city}',
 } as const satisfies Record<string, CatalogValue>;

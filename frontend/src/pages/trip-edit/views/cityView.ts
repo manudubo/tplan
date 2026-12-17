@@ -266,7 +266,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   /** Save a place as an idea of the trip (the bank is shown): no day yet. */
   function addIdea(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }): void {
     const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
-    store.addBankPlace({ name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
+    // 0043: with two or more cities an idea added here is this city's; with one it stays an idea of the whole trip.
+    const city = store.trip.destinations.length >= 2 ? destKey : null;
+    store.addBankPlace({ name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url, destKey: city });
     announce(tr('editor.bank.added', { name: a.name }));
     addBox.focus();
   }
@@ -603,7 +605,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   let bankLoading = false;
   function renderBank(dayCount: number): void {
     if (!bankToggle || !bankSlot) return;
-    const n = store.trip.bank.length;
+    const n = store.ideasFor(destKey).length;
     bankToggle.textContent = tr('editor.bank.toggle', { n });
     bankToggle.setAttribute('aria-pressed', String(bankOn));
     bankToggle.classList.toggle('is-on', bankOn);

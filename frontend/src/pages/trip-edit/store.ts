@@ -1024,6 +1024,27 @@ export class EditorStore {
     return this.trip.bank.find((b) => b._key === key);
   }
 
+  /**
+   * The ideas shown in the city `destKey` (0043): those of that city and those of the whole trip (no city), in the order
+   * they were added. A city that is not in the trip shows only the ideas of the whole trip.
+   */
+  ideasFor(destKey: string): EBankPlace[] {
+    return this.trip.bank.filter((b) => !b._dest || b._dest === destKey);
+  }
+
+  /** The server id of an idea's city when the call is sent: null for the whole trip, or for a city not saved yet. */
+  private cityId(idea: EBankPlace): number | null {
+    const dest = idea._dest ? this.dest(idea._dest) : undefined;
+    return dest && !isTempId(dest.id) ? Number(dest.id) : null;
+  }
+
+  /** The ref of an idea's city for the outbox (null = the whole trip, undefined = unknown, the change then stays in the tab). */
+  private cityRef(destKey: string | null | undefined): RowRef | null | undefined {
+    if (!destKey) return null;
+    const dest = this.dest(destKey);
+    return dest ? this.refOf(dest, 'c') ?? undefined : null;
+  }
+
   /** The idea a ref names (`b#<id>`, or `n:<key>` for one saved on this device and not confirmed yet). */
   private findIdea(ref: RowRef): EBankPlace | undefined {
     if (ref.startsWith('n:')) {
@@ -1037,19 +1058,26 @@ export class EditorStore {
    * Save a place as an idea of the trip, without a day. It shows at once (optimistic) and its create goes through the queue
    * and the outbox with an Idempotency-Key, like a place added to a day.
    */
-  addBankPlace(data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null }): EBankPlace {
+  addBankPlace(data: { name: string; lat?: number | null; lng?: number | null; notes?: string | null; maps_url?: string | null; destKey?: string | null }): EBankPlace {
     const idea: EBankPlace = {
       _key: newKey('b'), id: newTempId(), name: data.name, lat: data.lat ?? null, lng: data.lng ?? null,
       notes: data.notes ?? null, maps_url: data.maps_url ?? null,
+      ...(data.destKey && this.dest(data.destKey) ? { _dest: data.destKey } : {}),
     };
     this.trip.bank.push(idea);
     this.emit('structure');
     const idem = newIdempotencyKey();
-    const body = { name: idea.name, lat: data.lat ?? null, lng: data.lng ?? null, notes: idea.notes, maps_url: idea.maps_url };
+    const plain = { name: idea.name, lat: data.lat ?? null, lng: data.lng ?? null, notes: idea.notes, maps_url: idea.maps_url };
+    // An idea of a city (0043) names it; an idea of the whole trip sends the body it always did.
+    const bodyOf = (): Parameters<EditorApi['createBankPlace']>[1] => (idea._dest ? { ...plain, destination_id: this.cityId(idea) } : plain);
+    const destRef = this.cityRef(idea._dest);
+    let body: Parameters<EditorApi['createBankPlace']>[1] | undefined;
     const createOp: QueueOp = {
       label: tr('editor.op.add', { name: idea.name }),
-      entry: this.entry({ kind: 'bank.create', ref: this.bornHere(idea, idem), idem, body }),
+      entry: this.entry(destRef === undefined ? null : { kind: 'bank.create', ref: this.bornHere(idea, idem), idem, body: bodyOf(), ...(destRef ? { destRef } : {}) }),
       run: async () => {
+        // The body is taken once (its city may have got its id since) and every retry sends it with the same key.
+        if (!body) { body = bodyOf(); await this.sameBody(createOp, body); }
         const created = await this.api.createBankPlace(this.tripId(), body, { idempotencyKey: idem });
         idea.id = String(created.id);
         keepVersion(idea, created);
@@ -1072,20 +1100,26 @@ export class EditorStore {
    * False when the idea is not in the bank or nothing changed. A refusal is shown like any refused save (the store does not
    * guess the server's value).
    */
-  patchBankPlace(key: string, fields: { name?: string; notes?: string | null }): boolean {
+  patchBankPlace(key: string, fields: { name?: string; notes?: string | null; dest?: string | null }): boolean {
     const idea = this.idea(key);
     if (!idea) return false;
-    const keys = (Object.keys(fields) as Array<keyof typeof fields>).filter((k) => fields[k] !== undefined && fields[k] !== idea[k]);
-    if (keys.length === 0) return false;
+    const keys = (['name', 'notes'] as const).filter((k) => fields[k] !== undefined && fields[k] !== idea[k]);
+    // 0043: the city, by its client key (null = the whole trip); an unknown city is the whole trip.
+    const dest = fields.dest === undefined ? undefined : fields.dest && this.dest(fields.dest) ? fields.dest : null;
+    const moved = dest !== undefined && dest !== (idea._dest ?? null);
+    if (keys.length === 0 && !moved) return false;
     Object.assign(idea, pick(fields, keys));
+    if (moved) idea._dest = dest;
     this.emit('structure');
-    const body = pick(idea, keys);
+    const plain = pick(idea, keys);
     const ref = this.refOf(idea, 'b');
+    const destRef = moved ? this.cityRef(dest) : null;
     this.op({
       label: tr('editor.op.save', { name: idea.name }),
-      entry: this.entry(ref ? { kind: 'bank.patch', ref, fields: body, version: idea.version } : null),
+      entry: this.entry(ref && destRef !== undefined ? { kind: 'bank.patch', ref, fields: plain, version: idea.version, ...(moved ? { destRef } : {}) } : null),
       run: async () => {
         if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
+        const body = moved ? { ...plain, destination_id: this.cityId(idea) } : plain;
         const saved = await this.api.updateBankPlace(this.tripId(), this.liveId(idea.id), body as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
         keepVersion(idea, saved);
         this.track(this.refOf(idea, 'b'), idea.version);
@@ -1560,12 +1594,20 @@ export class EditorStore {
         if (!idea) {
           const b = i.body as Partial<EBankPlace>;
           idea = { _key: newKey('b'), id: newTempId(), name: String(b.name ?? ''), lat: b.lat ?? null, lng: b.lng ?? null, notes: b.notes ?? null, maps_url: b.maps_url ?? null };
+          if (i.destRef) idea._dest = this.findRef(i.destRef)?.dest._key ?? null;
           this.trip.bank.push(idea);
           this.adopt(idea, i.ref);
         }
         const idea2 = idea;
+        // A city that had no server id when the idea was kept is named now that it has one (the stored body is updated
+        // first, so a resend after another reload sends the same body with the same key).
+        const needsCity = Boolean(i.destRef) && (i.body as { destination_id?: unknown }).destination_id == null;
         return {
           run: async () => {
+            if (needsCity && this.cityId(idea2) !== null) {
+              i.body = { ...i.body, destination_id: this.cityId(idea2) };
+              await this.outbox?.add(e.id, e.label, i);
+            }
             const created = await api.createBankPlace(this.tripId(), i.body as Parameters<EditorApi['createBankPlace']>[1], { idempotencyKey: i.idem });
             idea2.id = String(created.id);
             keepVersion(idea2, created);
@@ -1585,11 +1627,14 @@ export class EditorStore {
         const idea = this.findIdea(i.ref);
         if (!idea) return 'gone';
         Object.assign(idea, i.fields);
+        const moved = i.destRef !== undefined;
+        if (moved) idea._dest = i.destRef ? this.findRef(i.destRef)?.dest._key ?? null : null;
         base(row, i.version, (v) => { idea.version = v; });
         return {
           run: async () => {
             if (!this.trip.bank.includes(idea)) throw new SkipOp('deleted');
-            const saved = await api.updateBankPlace(this.tripId(), this.liveId(idea.id), i.fields as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
+            const body = moved ? { ...i.fields, destination_id: this.cityId(idea) } : i.fields;
+            const saved = await api.updateBankPlace(this.tripId(), this.liveId(idea.id), body as Parameters<EditorApi['updateBankPlace']>[2], idea.version);
             keepVersion(idea, saved);
             this.track(this.refOf(idea, 'b'), idea.version);
           },

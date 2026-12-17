@@ -11,20 +11,21 @@ import { lockControls } from '@/pages/trip-edit/ui/readOnly';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import type { ApiTrip } from '@/types';
 
-const trip = (bank: unknown[] = []): ApiTrip => ({
+const trip = (bank: unknown[] = [], osaka = false): ApiTrip => ({
   id: '1', user_id: '1', name: 'Kyoto', description: null, start_date: '2026-03-01', end_date: '2026-03-05',
   cover_image_url: null, is_public: false, public_slug: null,
   destinations: [
     { id: '5', trip_id: '1', city_name: 'Kyoto', country: 'Japan', start_date: '2026-03-01', end_date: '2026-03-05', lat: 35.01, lng: 135.77, zoom_level: 12, order_index: 0, days: [] },
+    ...(osaka ? [{ id: '6', trip_id: '1', city_name: 'Osaka', country: 'Japan', start_date: '2026-03-06', end_date: '2026-03-07', lat: 34.69, lng: 135.5, zoom_level: 12, order_index: 1, days: [] }] : []),
   ],
   bank,
 } as unknown as ApiTrip);
 
-function setup(bank: unknown[] = []) {
+function setup(bank: unknown[] = [], osaka = false) {
   let n = 100;
   const api = new Proxy({}, { get: () => vi.fn(async () => ({ id: n++, version: 1 })) }) as unknown as EditorApi;
   const queue = new SaveQueue({ retryDelaysMs: [], isOnline: () => false });
-  const store = new EditorStore(trip(bank), api, queue, { debounceMs: 10, undoMs: 50 });
+  const store = new EditorStore(trip(bank, osaka), api, queue, { debounceMs: 10, undoMs: 50 });
   const ctx: ViewCtx = {
     store, go: vi.fn(),
     createSearch: () => new PlaceSearch({ search: async () => [{ lat: '35.0394', lon: '135.7292', display_name: 'Kinkaku-ji, Kyoto, Japan' }], mode: 'direct' }),
@@ -105,5 +106,42 @@ describe('editing an idea', () => {
     await vi.waitFor(() => expect(names()).toEqual(['Nanzen-ji']));
     lockControls(view.el);
     expect($('[data-role="bank-edit"]')!.hidden).toBe(true);
+  });
+});
+
+describe('the city of an idea (0043)', () => {
+  const withCity = (id: number, name: string, dest: number | null) => ({ ...idea(id, name, 35, 135), destination_id: dest });
+
+  it('a city lists its own ideas and those of the whole trip; the toggle counts those', async () => {
+    const { ctx } = setup([withCity(30, 'Nanzen-ji', null), withCity(31, 'Fushimi Inari', 5), withCity(32, 'Dotonbori', 6)], true);
+    await mount(ctx);
+    await vi.waitFor(() => expect(names()).toEqual(['Nanzen-ji', 'Fushimi Inari']));
+    expect($('#place-bank-toggle')!.textContent).toContain('2');
+    expect(Array.from(document.querySelectorAll('.te-bank-note')).map((e) => e.textContent)).toEqual(['For Kyoto']);
+  });
+
+  it('the edit form offers the city when the trip has two or more; moving an idea away takes it off this list and keeps the focus in it', async () => {
+    const { store, ctx } = setup([withCity(31, 'Fushimi Inari', 5), withCity(33, 'Kiyomizu-dera', 5)], true);
+    await mount(ctx);
+    await vi.waitFor(() => expect(names()).toEqual(['Fushimi Inari', 'Kiyomizu-dera']));
+    $<HTMLButtonElement>('[data-role="bank-edit"]')!.click();
+    const city = $<HTMLSelectElement>('[data-role="bank-city"]')!;
+    expect(Array.from(city.options).map((o) => o.textContent)).toEqual(['The whole trip (shown in every city)', 'Kyoto', 'Osaka']);
+    expect(city.value).toBe(store.trip.destinations[0]!._key);
+    city.value = store.trip.destinations[1]!._key;
+    city.dispatchEvent(new Event('change', { bubbles: true }));
+    $<HTMLButtonElement>('[data-role="bank-save"]')!.click();
+    expect(names()).toEqual(['Kiyomizu-dera']);
+    expect(store.trip.bank[0]!._dest).toBe(store.trip.destinations[1]!._key);
+    expect(document.activeElement).toBe($('[data-role="bank-move"]'));
+  });
+
+  it('with one city there is no city field, and an idea added there is of the whole trip', async () => {
+    const { store, ctx } = setup([idea(30, 'Nanzen-ji', 35.011, 135.794)]);
+    await mount(ctx);
+    await vi.waitFor(() => expect(names()).toEqual(['Nanzen-ji']));
+    $<HTMLButtonElement>('[data-role="bank-edit"]')!.click();
+    expect($('[data-role="bank-city"]')).toBeNull();
+    expect(store.trip.bank[0]!._dest ?? null).toBeNull();
   });
 });

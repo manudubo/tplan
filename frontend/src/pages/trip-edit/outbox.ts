@@ -46,8 +46,9 @@ export type Intent =
   | { kind: 'day.reorder'; dayRef: RowRef; order: RowRef[]; version?: number }
   // The place bank (0039, docs/design/PLACE-BANK.md): ideas are `b#<id>`. A schedule turns the idea into a place of the
   // day; that place is named `n:<idem>` until the server answers, like a place added on this device.
-  | { kind: 'bank.create'; ref: RowRef; idem: string; body: Fields }
-  | { kind: 'bank.patch'; ref: RowRef; fields: Fields; version?: number }
+  // `destRef` (0043): the city of the idea, sent as its `destination_id` once that city has a server id; null = the whole trip.
+  | { kind: 'bank.create'; ref: RowRef; idem: string; body: Fields; destRef?: RowRef | null }
+  | { kind: 'bank.patch'; ref: RowRef; fields: Fields; version?: number; destRef?: RowRef | null }
   | { kind: 'bank.delete'; ref: RowRef; version?: number }
   | { kind: 'bank.schedule'; ref: RowRef; dayRef: RowRef; idem: string; version?: number };
 

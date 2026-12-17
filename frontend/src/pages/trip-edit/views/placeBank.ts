@@ -48,9 +48,12 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
   let shown = '';
   let open: string | null = null;
   /** The idea whose edit form is open, and what is typed in it (kept when the list is drawn again). */
-  let editing: { key: string; name: string; notes: string } | null = null;
+  let editing: { key: string; name: string; notes: string; dest: string } | null = null;
 
-  const ideas = (): EBankPlace[] => store.trip.bank;
+  // 0043: the ideas of this city and those of the whole trip.
+  const ideas = (): EBankPlace[] => store.ideasFor(deps.destKey());
+  /** The trip's cities, for the city of an idea: only offered when there are two or more. */
+  const cities = (): Array<{ key: string; name: string }> => store.trip.destinations.map((d) => ({ key: d._key, name: d.city_name }));
   const pickerId = (key: string): string => `place-bank-days-${key}`;
 
   function closePicker(focus: boolean): void {
@@ -103,18 +106,20 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     return rowOf(key)?.querySelector<HTMLFormElement>('[data-role="bank-form"]') ?? null;
   }
 
-  function openEdit(key: string, draft?: { name: string; notes: string }): void {
+  function openEdit(key: string, draft?: { name: string; notes: string; dest: string }): void {
     const idea = store.idea(key);
     const row = rowOf(key);
     const form = formOf(key);
     if (!idea || !row || !form) return;
     if (editing && editing.key !== key) closeEdit(false);
     closePicker(false);
-    editing = draft ? { key, ...draft } : { key, name: idea.name, notes: idea.notes ?? '' };
+    editing = draft ? { key, ...draft } : { key, name: idea.name, notes: idea.notes ?? '', dest: idea._dest ?? '' };
     const name = form.querySelector<HTMLInputElement>('[data-role="bank-name"]')!;
     const notes = form.querySelector<HTMLTextAreaElement>('[data-role="bank-notes"]')!;
     name.value = editing.name;
     notes.value = editing.notes;
+    const city = form.querySelector<HTMLSelectElement>('[data-role="bank-city"]');
+    if (city) city.value = editing.dest;
     form.hidden = false;
     row.querySelector<HTMLElement>('[data-role="bank-edit"]')?.setAttribute('aria-expanded', 'true');
     if (!draft) name.focus();
@@ -149,11 +154,17 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     error.hidden = true;
     nameInput.removeAttribute('aria-invalid');
     const notes = cleanText(form.querySelector<HTMLTextAreaElement>('[data-role="bank-notes"]')!.value).trim() || null;
-    store.patchBankPlace(key, { name, notes });
+    const city = form.querySelector<HTMLSelectElement>('[data-role="bank-city"]');
+    const at = ideas().findIndex((i) => i._key === key);
+    store.patchBankPlace(key, { name, notes, ...(city ? { dest: city.value || null } : {}) });
     announce(tr('editor.bank.saved', { name }));
     closeEdit(false);
     update();
-    rowOf(key)?.querySelector<HTMLElement>('[data-role="bank-edit"]')?.focus();
+    // An idea moved to another city leaves this list: the focus goes to the next one, as after a removal.
+    if (rowOf(key)) { rowOf(key)?.querySelector<HTMLElement>('[data-role="bank-edit"]')?.focus(); return; }
+    const next = ideas()[Math.min(at, ideas().length - 1)];
+    if (next) rowOf(next._key)?.querySelector<HTMLElement>('[data-role="bank-move"]')?.focus();
+    else deps.afterLast();
   }
 
   list.addEventListener('input', (e) => {
@@ -161,6 +172,10 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     if (!editing) return;
     if (target.dataset['role'] === 'bank-name') editing.name = (target as HTMLInputElement).value;
     if (target.dataset['role'] === 'bank-notes') editing.notes = (target as HTMLTextAreaElement).value;
+  });
+  list.addEventListener('change', (e) => {
+    const target = e.target as HTMLElement;
+    if (editing && target.dataset['role'] === 'bank-city') editing.dest = (target as HTMLSelectElement).value;
   });
   list.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -219,7 +234,7 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     hint.hidden = all.length > 0;
     list.hidden = all.length === 0;
     spread.hidden = all.length === 0 || days.length === 0;
-    const sig = JSON.stringify([all.map((i) => [i._key, i.name, i.notes]), days.map((c) => c.label), document.documentElement.lang]);
+    const sig = JSON.stringify([all.map((i) => [i._key, i.name, i.notes, i._dest ?? null]), days.map((c) => c.label), cities(), document.documentElement.lang]);
     if (sig === shown) return;
     shown = sig;
     open = null; // a new list has every picker closed
@@ -229,6 +244,7 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
       h('div', { class: 'te-bank-text' },
         h('span', { class: 'te-bank-name', text: idea.name }),
         idea.notes ? h('span', { class: 'te-bank-note', text: idea.notes }) : null,
+        cityName(idea) ? h('span', { class: 'te-bank-note', text: tr('editor.bank.cityOf', { city: cityName(idea)! }) }) : null,
       ),
       h('div', { class: 'te-bank-actions' },
         h('button', {
@@ -253,7 +269,13 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     if (draft && store.idea(draft.key)) openEdit(draft.key, draft);
   }
 
-  /** The edit form of one idea, closed: name (required) and notes, Save and Cancel. */
+  /** The city an idea belongs to, shown under it when the trip has two or more cities (null = the whole trip). */
+  function cityName(idea: EBankPlace): string | null {
+    if (!idea._dest || cities().length < 2) return null;
+    return cities().find((c) => c.key === idea._dest)?.name ?? null;
+  }
+
+  /** The edit form of one idea, closed: name (required), notes, the city (two or more cities), Save and Cancel. */
   function editForm(key: string): HTMLFormElement {
     const name = h('input', { type: 'text', maxLength: LIMITS.activityName, id: `place-bank-name-${key}`, attrs: { 'data-role': 'bank-name', autocomplete: 'off', required: '' } });
     const notes = h('textarea', { rows: 3, maxLength: TEXT_LIMITS.notes, id: `place-bank-notes-${key}`, attrs: { 'data-role': 'bank-notes' } });
@@ -262,6 +284,10 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     return h('form', { class: 'te-bank-form', id: `place-bank-form-${key}`, hidden: true, attrs: { 'data-role': 'bank-form', novalidate: '' } },
       nameField.el,
       field(tr('editor.bank.notes'), notes).el,
+      cities().length >= 2 ? field(tr('editor.bank.city'), h('select', { id: `place-bank-city-${key}`, attrs: { 'data-role': 'bank-city' } },
+        h('option', { value: '', text: tr('editor.bank.cityAll') }),
+        ...cities().map((c) => h('option', { value: c.key, text: c.name })),
+      )).el : null,
       h('div', { class: 'te-bank-form-actions' },
         h('button', { type: 'submit', class: 'btn btn-primary btn-small', attrs: { 'data-role': 'bank-save' } }, tr('editor.bank.save')),
         h('button', { type: 'button', class: 'btn btn-secondary btn-small', attrs: { 'data-role': 'bank-cancel' } }, tr('common.cancel')),
