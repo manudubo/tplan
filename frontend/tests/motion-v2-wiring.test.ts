@@ -42,7 +42,7 @@ vi.mock('@/modules/motion', async (importOriginal) => {
 const src = (rel: string): string => readFileSync(join(__dirname, '..', 'src', rel), 'utf8');
 
 beforeEach(() => { rec.day.length = 0; rec.motion.length = 0; document.body.innerHTML = ''; });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe('day tab on the demo city pages', () => {
   it('goes through dayTabTransition with the tab order and both days; a scripted click is marked as not the person', () => {
@@ -163,10 +163,15 @@ describe('a stop moved in the editor route', () => {
 });
 
 describe('a sheet or dialog the person closes', () => {
-  it("the close button goes through runMotionTransition('sheet'); close() from code does not", () => {
+  it("with the switch on, the close button goes through runMotionTransition('sheet'); close() from code does not", async () => {
+    const off = openSheet({ title: 'Off', body: document.createElement('div') });
+    off.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click();
+    expect(off.element.isConnected).toBe(false); // switch off: closed at once, nothing recorded
+    expect(rec.motion).toEqual([]);
+    vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
     const a = openSheet({ title: 'A', body: document.createElement('div') });
     a.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click();
-    expect(rec.motion).toEqual([{ kind: 'sheet', named: 0 }]);
+    await vi.waitFor(() => expect(rec.motion).toEqual([{ kind: 'sheet', named: 0 }]));
     expect(a.element.isConnected).toBe(false);
     const b = openSheet({ title: 'B', body: document.createElement('div') });
     b.close();

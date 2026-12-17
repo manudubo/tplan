@@ -222,7 +222,7 @@ describe('closing a sheet (openSheet) with motion v2', () => {
   });
   afterEach(() => { proto.showModal = saved.showModal; proto.close = saved.close; });
 
-  it('the close button slides it out a frame later, then the focus is back on the opener and onClose ran once', async () => {
+  it('the close button slides it out (a frame later), then the focus is back on the opener and onClose ran once', async () => {
     vi.stubEnv('VITE_FEATURE_MOTION_V2', 'true');
     const vt = stubVt();
     const { openSheet } = await import('@/modules/sheet');
@@ -231,9 +231,9 @@ describe('closing a sheet (openSheet) with motion v2', () => {
     const onClose = vi.fn();
     const sheet = openSheet({ title: 'Sheet', body: document.createElement('div'), onClose });
     sheet.element.querySelector<HTMLButtonElement>('.jp-sheet__close')!.click();
-    expect(vt.calls).toHaveLength(1);
-    expect(document.documentElement.dataset['motionVt']).toBe('sheet');
     expect(sheet.element.isConnected).toBe(true); // still there for the old snapshot
+    await vi.waitFor(() => expect(vt.calls).toHaveLength(1)); // the motion code is fetched on the first close
+    expect(document.documentElement.dataset['motionVt']).toBe('sheet');
     await vi.waitFor(() => expect(sheet.element.isConnected).toBe(false));
     expect(document.activeElement).toBe(opener);
     expect(onClose).toHaveBeenCalledTimes(1);
