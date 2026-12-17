@@ -78,3 +78,15 @@ describe('D-04 / UX-20: the hotel button of every demo city page has a name, not
     expect(button).toMatch(/data-i18n-attr="[^"]*aria-label:city\.centerHotel/);
   });
 });
+
+describe('B-01 / UX-19: no link in the browser default blue', () => {
+  it('core.css gives every link the accent ink at zero specificity', () => {
+    expect(rule(src('src/styles/core.css'), ':where(a)')).toMatch(/^\s*color: var\(--jp-accent-text\);\s*$/);
+  });
+
+  it('the dashboard recovery link has no colour of its own that would bypass it', () => {
+    const html = src('dashboard.html');
+    expect(html).toContain('<p class="login-prompt-help" data-signup><a id="auth-recover-link" href="recover.html"');
+    expect(html).not.toMatch(/#auth-recover-link\s*\{[^}]*color/);
+  });
+});

@@ -362,6 +362,12 @@ body {
   transition: background-color var(--jp-dur-context) var(--jp-ease), color var(--jp-dur-context) var(--jp-ease);
 }
 
+/* B-01 / UX-19: a link with no rule of its own takes the accent ink of the palette (both themes), never the browser's
+   #0000ee. :where() keeps it at zero specificity, so every component's own link colour still wins. */
+:where(a) {
+  color: var(--jp-accent-text);
+}
+
 [hidden] {
   display: none !important;
 }
