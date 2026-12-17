@@ -15,11 +15,13 @@ enlaza y no se repite. Todo lo implementado está detrás de un flag apagado por
 | 7 | PostGIS para lugares | [07-postgis-lugares.md](07-postgis-lugares.md) | solo ficha | - |
 | 8 | OpenAPI: fase C y cuerpos de éxito | [08-openapi-fases.md](08-openapi-fases.md) | inventario con test | - |
 | 9 | MCP con OAuth 2.1 | [09-mcp-oauth21.md](09-mcp-oauth21.md) | solo ficha | - |
+| 10 | UX/UI: producción 2026-12-17 y cómo profundizar | [10-ux-ui-profundizacion.md](10-ux-ui-profundizacion.md) | observaciones y programa | - |
 
 ## Decisiones del dueño
 - Postgres destino y cuándo (ficha 1), junto con PostGIS (ficha 7): un solo cambio de imagen.
 - Plazo de `API_STATUS_V2` prendido antes de la fase C (ficha 8).
 - Política para cuentas sólo con contraseña antes de prender el step-up (ficha 3, decisión 1 del diseño).
+- Cuenta de prueba en producción, mapa vectorial e idioma del demo público (ficha 10).
 
 ## Acciones manuales del dueño
 - Rol de la app sin DDL (`docs/security/db-app-role.md`), requisito de la ficha 6.
