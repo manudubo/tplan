@@ -241,8 +241,13 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     dayTabTransition(animate, apply, curChips().map((c) => c.date), was, next);
   }
 
-  function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place'): EActivity | null {
-    if (bankOn) { addIdea(a); return null; }
+  /**
+   * `from`: where the add came from. After the search box the focus goes back to it (the next search); after a suggestion
+   * card it goes to the next card's add button, never to a text field, so a phone does not open its keyboard over the
+   * suggestions that are left (E-02 of docs/design/ux-ronda-4/heuristica-wcag22.md).
+   */
+  function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place', from: 'box' | { suggestion: number } = 'box'): EActivity | null {
+    if (bankOn) { addIdea(a, from); return null; }
     if (!date) return null;
     // maps_url: what the owner pasted, else a Google Maps search for "name, city" so "View on Maps" opens the
     // PLACE (free, no Places API; modules/mapsLink.ts). Null only when the name says nothing a search could find.
@@ -258,17 +263,27 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       row?.scrollIntoView?.({ block: 'nearest' });
       row?.classList.add('is-new');
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
+      if (from !== 'box') focusAfterSuggestion(from.suggestion, row);
     });
-    addBox.focus();
+    if (from === 'box') addBox.focus();
     return act;
   }
 
+  /** The add button of the card now at `index` (the one that took the added card's place), else the last card's, else the added row's Details. */
+  function focusAfterSuggestion(index: number, row: Element | null): void {
+    if (destroyed) return;
+    const adds = suggestionsSection.hidden ? [] : Array.from(suggestionsSection.querySelectorAll<HTMLButtonElement>('.te-suggestion-add'));
+    const next = adds[Math.min(index, adds.length - 1)] ?? row?.querySelector<HTMLElement>('[data-role="toggle"]') ?? null;
+    next?.focus();
+  }
+
   /** Save a place as an idea of the trip (the bank is shown): no day yet. */
-  function addIdea(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }): void {
+  function addIdea(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, from: 'box' | { suggestion: number } = 'box'): void {
     const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
     store.addBankPlace({ name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
     announce(tr('editor.bank.added', { name: a.name }));
-    addBox.focus();
+    if (from === 'box') addBox.focus();
+    else requestAnimationFrame(() => focusAfterSuggestion(from.suggestion, null));
   }
 
   function setBank(on: boolean): void {
@@ -312,9 +327,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (key === shownKey && !suggestionsSection.hidden) return; // unchanged: keep the cards (and their pictures) as they are
     shownKey = key;
     const listEl = h('div', { class: 'te-suggestions-list' });
-    for (const item of shown) {
+    for (const [index, item] of shown.entries()) {
       const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: tr('editor.city.suggestAdd'), attrs: { 'aria-label': tr('editor.city.suggestAddLabel', { name: item.name }) } });
-      addBtn.addEventListener('click', () => addPlace({ name: item.name, lat: item.lat, lng: item.lng }));
+      addBtn.addEventListener('click', () => addPlace({ name: item.name, lat: item.lat, lng: item.lng }, 'place', { suggestion: index }));
       // No picture: no <img> (an empty one shows its alt text in a grey box); a broken one is dropped.
       let img: HTMLImageElement | null = null;
       if (item.imageUrl) {
