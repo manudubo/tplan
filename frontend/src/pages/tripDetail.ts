@@ -91,6 +91,7 @@ import { isChangeQueueEnabled } from '@/modules/changeQueueFlag';
 import { isTripDocsEnabled } from '@/modules/tripDocsFlag';
 import type { DocsHandle } from '@/modules/tripDocs/mount';
 import type { TodayExtras } from '@/modules/todayExtras';
+import type { TripMoreSources } from '@/modules/tripMore';
 import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
@@ -1667,15 +1668,18 @@ function wireMoreMenu(): void {
   const btn = byId<HTMLButtonElement>('trip-more-btn');
   const bar = btn?.parentElement;
   if (!btn || !bar) return;
-  const sources = (): { edit: HTMLAnchorElement | null; copy: HTMLButtonElement | null; calendar: HTMLElement | null; cover: HTMLAnchorElement | null } => ({
+  const sources = (): TripMoreSources => ({
     edit: byId<HTMLAnchorElement>('trip-edit-link'),
     copy: byId<HTMLButtonElement>('copy-link-btn'),
     calendar: byId<HTMLElement>('calendar-panel'),
     cover: byId<HTMLAnchorElement>('trip-cover-edit'),
+    // V-02 and V-05 (docs/design/ux-ronda-4/heuristica-wcag22.md): a way to the offline section and to the print document.
+    save: byId<HTMLElement>('offline-trip'),
+    print: trip ? () => window.print() : null,
   });
   const sync = (): void => {
     const s = sources();
-    const available = [s.edit, s.copy, s.calendar, s.cover].some((el) => el && !el.hidden && el.closest('.trip-actions'));
+    const available = !!s.print || [s.edit, s.copy, s.calendar, s.cover].some((el) => el && !el.hidden && el.closest('.trip-actions'));
     // The calendar panel can be away in the open sheet: then the sheet is open and the button is in use.
     btn.hidden = !available && !document.querySelector('.trip-more-sheet');
   };
