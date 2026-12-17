@@ -119,7 +119,9 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
   line-height: 1.2; /* 15 x 1.2 + 12 + 2 stays under the 36 px of min-height: the box is 36 px, not 37 */
 }
 @media (hover: hover) { .te-act-name:hover { border-color: var(--jp-border-strong); } }
-.te-act-name:focus { border-color: var(--jp-accent); outline: none; background: var(--jp-surface); }
+.te-act-name:focus { border-color: var(--jp-accent); background: var(--jp-surface); }
+/* E-08: the app's focus ring, not only a 1px border tone; drawn inside the box so the row never clips it. */
+.te-act-name:focus-visible { outline: var(--jp-focus-ring); outline-offset: -2px; }
 .te-act-time {
   width: 112px;
   min-height: 36px;

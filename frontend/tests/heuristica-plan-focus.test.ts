@@ -51,3 +51,12 @@ describe('trip page: the bottom bar (C-02)', () => {
     expect(html).toContain('<travel-nav'); // the top bar adds the one <bottom-nav> (components/Navbar.ts)
   });
 });
+
+describe('editor: the focus of a place name (E-08)', () => {
+  const css = read('styles/trip-edit-activity.css');
+  it('does not remove the outline and draws the app focus ring', () => {
+    const focus = css.slice(css.indexOf('.te-act-name:focus {'), css.indexOf('}', css.indexOf('.te-act-name:focus {')));
+    expect(focus).not.toContain('outline: none');
+    expect(css).toMatch(/\.te-act-name:focus-visible \{ outline: var\(--jp-focus-ring\);/);
+  });
+});
