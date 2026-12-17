@@ -519,7 +519,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 
 /* ---- Phone, portrait (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): ONE pinned header band ------------------------------
    Under 640px, where the bottom bar shows (not a short landscape, handled below): the title (one line, the full name is in Trip
-   details) with the save state under it on the left, Share and Budget as 44px icon buttons on the right. Nothing here repeats the
+   details) with the save state under it on the left, Share and Budget as 44px buttons (icon over word, E-04) on the right. Nothing here repeats the
    bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is words only (V4-04). Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
   .te { --te-bar-h: 52px; } /* a fallback: app.ts measures the pinned bar and overwrites it */
@@ -545,10 +545,11 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te-tools { grid-area: tools; }
   .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); line-height: 16px; min-height: 16px; align-items: baseline; }
   .save-text { overflow-wrap: anywhere; }
-  /* Icon buttons: 44px squares; the name is read from the (visually hidden) text and the title. */
-  .te-tool { width: 44px; min-width: 44px; padding: 0; }
-  .te-tool-ic { width: 24px; height: 24px; }
-  .te-tool-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* E-04 (docs/design/ux-ronda-4/heuristica-wcag22.md): the word under the icon, as in the bottom bar, so nobody has to guess
+     what an icon-only button does. 44px high and at least 44px wide; the title keeps one line and ellipsis beside them. */
+  .te-tool { width: auto; min-width: 44px; flex-direction: column; gap: 2px; padding: 2px 4px; font-size: var(--jp-text-xs); line-height: 1.2; }
+  .te-tool-ic { width: 20px; height: 20px; }
+  .te-tool-text { white-space: nowrap; }
   /* The open one: filled tone, thick underline bar and aria-current; never colour alone. */
   .te-tool.is-current { text-decoration: none; background: var(--jp-accent-subtle); box-shadow: inset 0 -3px 0 var(--jp-accent); }
   .te-banners { top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }

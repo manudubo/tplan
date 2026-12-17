@@ -31,6 +31,11 @@ test.describe('structure', () => {
     await expect(page.locator('#te-steps, .te-step, .te-step-n')).toHaveCount(0);
     await expect(page.locator('#te-tool-share')).toBeVisible();
     await expect(page.locator('#te-tool-budget')).toBeVisible();
+    // E-04: the word under the icon is shown on a phone, not only read out.
+    for (const id of ['#te-tool-share', '#te-tool-budget']) {
+      const word = (await page.locator(`${id} .te-tool-text`).boundingBox())!;
+      expect(word.width, id).toBeGreaterThan(8);
+    }
     await expect(page.locator('#dest-search')).toBeVisible();
     // 44 px targets and inside the pinned header
     for (const id of ['#te-tool-share', '#te-tool-budget', '#trip-details-toggle', '#te-tab-plan', '#te-tab-preview']) {
