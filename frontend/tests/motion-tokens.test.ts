@@ -224,4 +224,12 @@ describe('motion tokens: the scale and the reduced-motion override', () => {
     // The blanket rule that catches anything without a token stays.
     expect(core.slice(start)).toMatch(/transition-duration:\s*0\.01ms !important/);
   });
+
+  it('the design note names every token, the switch, how to measure on a phone and what is still to be seen', () => {
+    const note = readFileSync(join(FRONTEND, '..', 'docs/design/MOTION-SYSTEM.md'), 'utf8');
+    for (const name of Object.keys(tokens)) expect(note, name).toContain(`\`${name}\``);
+    expect(note).toContain('VITE_FEATURE_MOTION_V2');
+    expect(note).toMatch(/## Cómo medir INP y jank en un teléfono real/);
+    expect(note).toMatch(/## Pendiente[\s\S]*390, 768, 1280 y 1920/);
+  });
 });

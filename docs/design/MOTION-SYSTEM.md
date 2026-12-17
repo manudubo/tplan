@@ -1,7 +1,9 @@
 # Sistema de motion
 
-Estado: tokens, reglas y migración hechos. Origen: anexo 01 (UX-05) y anexo 02 de la auditoría 2026-12-12, ficha 10 del
-roadmap ("Sistema de motion"), `docs/practices/fluidity.md` regla 4. Tests: `frontend/tests/motion-tokens.test.ts`.
+Estado: tokens, reglas y migración hechos; motion v2 escrito detrás de `VITE_FEATURE_MOTION_V2` (apagado), sin medir en un
+teléfono. Origen: anexo 01 (UX-05) y anexo 02 de la auditoría 2026-12-12, ficha 10 del
+roadmap ("Sistema de motion"), `docs/practices/fluidity.md` regla 4. Tests: `frontend/tests/motion-tokens.test.ts`,
+`motion-v2.test.ts` y `motion-v2-wiring.test.ts`.
 
 ## Tokens
 
@@ -48,9 +50,57 @@ Propiedades de layout que se animan a propósito. El test falla si aparece otra 
 | `trip-edit-sheet.css` | `height` | El sheet anclado del editor (prototipo, `?layout=sheet`) salta entre alturas y su contenido se reacomoda; con `transform` se estiraría. |
 | `trip-edit-sheet.css` | `bottom` | La atribución del mapa acompaña a ese sheet para que nunca quede tapada; Leaflet la ubica con `bottom`. |
 
+`--jp-dur-press` (80 ms) es la única duración por debajo del rango de respuesta: la escala al apretar tiene que verse antes de
+que se levante el dedo.
+
 Fuera del CSS: `ui/slideRows.ts` usa la Web Animations API con `SLIDE_MS = 160` (igual a `--jp-dur-feedback`), porque
 `animate()` pide un número. Leaflet anima el mapa con su propia duración (`flyTo` de 0,8 s), ya apagada con movimiento
 reducido (`animate: !reduced`).
+
+## Qué habilita el flag
+
+`VITE_FEATURE_MOTION_V2` (opt-in, `modules/motionFlag.ts`; en el servidor propio `FEATURE_MOTION_V2=true` en
+`deploy/selfhost/.env` y `./scripts/update.sh`; en local `VITE_FEATURE_MOTION_V2=true npm run dev`). Todo pasa por
+`runMotionTransition` (`modules/motion.ts`) y los estilos de `styles/motion-v2.css`, inertes sin el atributo
+`data-motion-vt` en `<html>`.
+
+| Dónde | Qué se ve | Tiempo | Lo que no cambia |
+|---|---|---|---|
+| Pestaña de día: páginas de ciudad del demo, vista de ciudad de `trip.html`, editor | La lista del día sale con un fundido corto y la nueva entra 8 px desde el lado de su pestaña. El resto de la página queda quieto. | sale en `feedback`, entra en `context` | Estado del botón, foco, anuncio para lector de pantalla y mapa: sincrónicos como antes. Un click por script (enlace profundo, reset del mapa) es instantáneo. |
+| Parada soltada en otro lugar (ruta del editor) | Cada fila viaja a su nuevo lugar. | `context` | Subir/Bajar y las flechas siguen instantáneos (llegan en ráfaga; `slideRows.ts` explica por qué). Mismo anuncio y foco. |
+| Sheet o diálogo que cierra la persona (botón, Escape, fondo) | El panel baja 24 px mientras se desvanece; el fondo atenuado vuelve con un fundido. | `enter` | La apertura ya animaba con CSS. `close()` desde código sigue instantáneo. El foco vuelve a quien lo abrió. |
+
+Nunca corre con `prefers-reduced-motion: reduce`, sin `document.startViewTransition` (cae a un cambio instantáneo), con la
+pestaña oculta o con el flag apagado: en esos casos el código hace exactamente lo de antes. Durante la transición
+`::view-transition` lleva `pointer-events: none`, para que un segundo toque llegue a la página y no al snapshot; está
+escrito, falta verlo en un teléfono (abajo).
+
+## Cómo medir INP y jank en un teléfono real
+
+Lo mismo con el flag apagado y encendido, cinco veces cada interacción, en un Android de gama media y en un iPhone:
+cambiar de día en una ciudad, cambiar de día en el editor, soltar una parada y cerrar un sheet.
+
+1. **INP.** Android: Chrome del teléfono conectado por USB, `chrome://inspect` en la computadora, panel Performance con
+   "Live metrics": la fila Interactions da la duración de cada toque. En la consola, para cualquier navegador:
+   `new PerformanceObserver((l) => l.getEntries().forEach((e) => console.log(e.name, Math.round(e.duration)))).observe({ type: 'event', durationThreshold: 16, buffered: true })`.
+   Bueno: por debajo de 200 ms. La transición aplica el cambio un frame más tarde, así que la diferencia esperable entre
+   apagado y encendido es de uno o dos frames; más que eso es una regresión.
+2. **Jank.** Grabar en Performance mientras dura la transición: en la pista Frames no tiene que haber frames rojos ni
+   amarillos, y en Main no tiene que aparecer Layout dentro de los 320 ms (sólo Paint y Composite). En iPhone, Safari de la
+   Mac > Desarrollo > el teléfono > Timelines, "Rendering Frames" y "Layout & Rendering", con el mismo criterio.
+3. **Movimiento reducido.** Activarlo en el sistema y repetir: ningún desplazamiento, cambios instantáneos.
+4. Anotar mediana y máximo por interacción, modelo de teléfono y navegador. Con eso el dueño decide si encender el flag.
+
+## Pendiente
+
+- Capturas (sin navegador acá, escrito y sin correr): el skip link con foco en `index.html` y en una ciudad; la página de
+  ciudad, `trip.html` en una ciudad, el editor en una ciudad y en la ruta, y un sheet abierto, a 390, 768, 1280 y 1920 px,
+  claro y oscuro. Los cambios de duración (120 a 160 ms en el fundido entre páginas, 600 a 320 ms en la aparición de los
+  widgets) no se ven en una captura.
+- Videos con el flag encendido, en un teléfono: cambio de día (adelante y atrás), parada soltada, sheet cerrado con el
+  botón y con Escape, y los mismos con movimiento reducido.
+- Confirmar que un segundo toque durante la transición no se pierde (Chrome Android y Safari iOS).
+- Medición de INP y jank de arriba, y la decisión del dueño de encender `FEATURE_MOTION_V2`.
 
 ## Inventario (antes de la migración, 2026-12-17)
 
