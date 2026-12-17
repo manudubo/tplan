@@ -1192,8 +1192,10 @@ function init(): void {
   // "Plan with AI" (AI-BYOK-01): the planner and its provider code load only when asked for.
   document.getElementById('plan-with-ai-btn')?.addEventListener('click', () => {
     if (creatingTrip) return;
+    // WCAG 3.3.7 (N-01): what is already in the sheet goes to the planner instead of being asked again.
+    const prefill = createFormPrefill();
     closeCreateForm();
-    void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
+    void import('@/pages/aiPlanner').then((m) => m.openAiPlanner(prefill));
   });
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.
@@ -1299,4 +1301,16 @@ if (!isEntryStartDeferred()) {
   } else {
     init();
   }
+}
+
+/** The place and the dates already in the create-trip sheet: the search text when the "Where to?" step shows, else the name. */
+export function createFormPrefill(): { place?: string; start?: string; end?: string } {
+  const value = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+  const destGroup = document.getElementById('trip-dest-group');
+  const place = (destGroup && !destGroup.hidden ? value('trip-dest') : '') || value('trip-name');
+  const out: { place?: string; start?: string; end?: string } = {};
+  if (place) out.place = place;
+  if (value('trip-start')) out.start = value('trip-start');
+  if (value('trip-end')) out.end = value('trip-end');
+  return out;
 }
