@@ -538,6 +538,31 @@ function mountDestinationStep(holder: HTMLElement, mod: DestinationModule | null
   if (label) { label.dataset['i18n'] = 'createDest.name'; label.textContent = t('createDest.name'); }
 }
 
+/**
+ * N-03 (docs/design/ux-ronda-4/heuristica-wcag22.md): the description is optional and not used to create the trip, so while it is
+ * empty it folds behind a text link; one tap opens it with the focus in it. `open` unfolds it (a description error must be seen).
+ */
+function foldDescription(holder: ParentNode, open = false): void {
+  const group = holder.querySelector<HTMLElement>('#trip-description-group');
+  const add = holder.querySelector<HTMLButtonElement>('#trip-description-add');
+  const area = holder.querySelector<HTMLTextAreaElement>('#trip-description');
+  if (!group || !add || !area) return;
+  const fold = !open && area.value.trim() === '';
+  group.hidden = fold;
+  add.hidden = !fold;
+  add.setAttribute('aria-expanded', String(!fold));
+  if (add.dataset['wired'] === undefined) {
+    add.dataset['wired'] = '';
+    // The fields move into the sheet while it is open: act on these elements, not on a lookup in `holder`.
+    add.addEventListener('click', () => {
+      group.hidden = false;
+      add.hidden = true;
+      add.setAttribute('aria-expanded', 'true');
+      area.focus();
+    });
+  }
+}
+
 function openCreateForm(): void {
   const holder = document.getElementById('create-trip-content');
   if (!holder || createSheet || createOpening) return;
@@ -559,6 +584,7 @@ function openCreateForm(): void {
       // Without the shortcuts chunk the native fields are the only way in: show them.
       else if (panel) panel.hidden = false;
       mountDestinationStep(holder, dest);
+      foldDescription(holder);
       const content = document.createElement('div');
       content.append(...Array.from(holder.childNodes));
       createSheet = openSheet({
@@ -623,6 +649,7 @@ function showFieldErrors(errors: FieldErrors<TripFormField>, focus = true): bool
     setFieldError(f.input, f.error, message);
     if (message && !first) first = document.getElementById(f.input);
   }
+  if (first?.id === 'trip-description') { const form = first.closest('form'); if (form) foldDescription(form, true); }
   // A date error sits in the folded date fields: open them before the focus goes there.
   if (first?.id === 'trip-start' || first?.id === 'trip-end') document.querySelector('.qd')?.dispatchEvent(new Event('qd-open'));
   if (focus) first?.focus();

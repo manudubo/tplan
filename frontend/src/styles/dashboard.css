@@ -276,3 +276,8 @@
 }
 
 .today-widget-actions .today-widget-cta { margin-top: 0; }
+
+/* N-03: "Add a description", a text link where the folded description sits (pages/dashboard.ts foldDescription). */
+.create-desc-add { margin: 0 0 12px; }
+.create-desc-add .btn-link { min-height: 44px; padding: 0; text-align: left; font-size: var(--jp-text-sm); }
+.create-desc-add:has(> [hidden]) { display: none; }

@@ -32,6 +32,7 @@ export const es: CatalogOf<typeof en> = {
   'create.namePlaceholder': 'p. ej., Verano en Portugal',
   'create.description': 'Descripción',
   'create.descriptionPlaceholder': 'Descripción opcional',
+  'create.descriptionAdd': 'Agregar una descripción',
   'create.start': 'Fecha de inicio',
   'create.end': 'Fecha de fin',
   'create.submit': 'Crear viaje',

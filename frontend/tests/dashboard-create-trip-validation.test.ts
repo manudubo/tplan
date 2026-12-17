@@ -295,3 +295,33 @@ describe('create-trip modal: server failures', () => {
     expect(document.querySelector('.toast')).toBeNull();
   });
 });
+
+// N-03 (docs/design/ux-ronda-4/heuristica-wcag22.md): the optional description folds behind "Add a description" while it is empty.
+describe('create-trip sheet: the description is folded (N-03)', () => {
+  async function openSheet(): Promise<void> {
+    $<HTMLButtonElement>('new-trip-btn').click();
+    await vi.waitFor(() => expect(document.getElementById('create-trip-overlay')).not.toBeNull(), { timeout: 5000 });
+  }
+
+  it('starts folded; one tap opens it with the focus in it', async () => {
+    await openSheet();
+    const add = $<HTMLButtonElement>('trip-description-add');
+    expect($('trip-description-group').hidden).toBe(true);
+    expect(add.hidden).toBe(false);
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    add.click();
+    expect($('trip-description-group').hidden).toBe(false);
+    expect(add.hidden).toBe(true);
+    expect(document.activeElement).toBe($('trip-description'));
+  });
+
+  it('a description error unfolds it', async () => {
+    await openSheet();
+    type('trip-name', 'Kyoto');
+    expect($('trip-description-group').hidden).toBe(true);
+    api.createTrip.mockRejectedValueOnce(new api.ApiError(422, 'validation_error', 'Validation failed', [{ path: 'description', message: 'Too long' }]));
+    await submit();
+    expect($('trip-description-error').hasAttribute('hidden')).toBe(false);
+    expect($('trip-description-group').hidden).toBe(false);
+  });
+});
