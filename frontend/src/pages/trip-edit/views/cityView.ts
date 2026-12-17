@@ -633,6 +633,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
         days: curChips,
         centre: () => { const c = dest ? toCoords(dest.lat, dest.lng) : undefined; return c ? { lat: c[0], lng: c[1] } : null; },
         afterLast: () => addBox.focus(),
+        readOnly: () => ctx.access.readOnly,
       });
       bankSlot.replaceChildren(bank.el);
     }, () => announce(tr('editor.bank.loadFailed'))).finally(() => { bankLoading = false; });

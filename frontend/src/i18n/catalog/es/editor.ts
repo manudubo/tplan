@@ -662,6 +662,8 @@ export const es: CatalogOf<typeof en> = {
   'editor.bank.toBank': 'Volver a ideas',
   'editor.bank.toBankLabel': 'Volver {name} a ideas',
   'editor.bank.toBanked': '{name} volvió a ideas',
+  'editor.bank.dragLabel': 'Arrastrar {name} a un día',
+  'editor.bank.dragHint': 'Arrastrá una idea hasta la pestaña de un día, o usá "Pasar a un día...".',
   'editor.op.toBank': 'Volver {name} a ideas',
   'editor.undo.spread': 'Se repartieron {label}',
   'editor.undo.toBank': '“{label}” volvió a ideas',

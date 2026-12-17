@@ -13,7 +13,8 @@
 import { plural, t as tr } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import { planDistribution } from '@/modules/placeBank';
-import { h, announce } from '../ui/h';
+import { h, icon, announce } from '../ui/h';
+import { makeDragToTarget } from '../ui/dragToTarget';
 import { field } from '../ui/fields';
 import { cleanText, LIMITS, TEXT_LIMITS } from '../model';
 import type { EditorStore } from '../store';
@@ -30,6 +31,8 @@ export interface PlaceBankDeps {
   centre: () => { lat: number; lng: number } | null;
   /** Where the focus goes once the last idea has left the bank (the place search). */
   afterLast: () => void;
+  /** Round 5: true for a Viewer (no handle to drag, no hint about it). Left out, the bank is editable. */
+  readOnly?: () => boolean;
 }
 
 export interface PlaceBankView {
@@ -43,8 +46,10 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
   const title = h('h3', { class: 'te-h3 te-bank-title', id: 'place-bank-title', text: tr('editor.bank.title') });
   const hint = h('p', { class: 'form-hint te-bank-empty', id: 'place-bank-empty', text: tr('editor.bank.empty') });
   const list = h('ul', { class: 'te-bank-list', id: 'place-bank-list', attrs: { 'aria-labelledby': 'place-bank-title' } });
+  // Round 5: an idea can be dragged onto a day; the hint says so and names the way without a drag (WCAG 2.5.7).
+  const dragHint = h('p', { class: 'form-hint te-bank-drag-hint', id: 'place-bank-drag-hint', hidden: true, text: tr('editor.bank.dragHint') });
   const spread = h('button', { type: 'button', class: 'btn btn-primary te-bank-spread', id: 'place-bank-spread' }, tr('editor.bank.spread'));
-  const el = h('section', { class: 'te-bank', id: 'place-bank', attrs: { 'aria-labelledby': 'place-bank-title' } }, title, hint, list, spread);
+  const el = h('section', { class: 'te-bank', id: 'place-bank', attrs: { 'aria-labelledby': 'place-bank-title' } }, title, hint, dragHint, list, spread);
   let shown = '';
   let open: string | null = null;
   /** The idea whose edit form is open, and what is typed in it (kept when the list is drawn again). */
@@ -191,6 +196,7 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     const day = target.closest<HTMLElement>('[data-date]');
     if (day?.dataset['date']) { schedule(key, day.dataset['date']); return; }
     const role = target.closest<HTMLElement>('[data-role]')?.dataset['role'];
+    if (role === 'bank-grip') { if (open !== key) { closeEdit(false); openPicker(key); } return; }
     if (role === 'bank-move') { if (open === key) closePicker(true); else { closeEdit(false); openPicker(key); } return; }
     if (role === 'bank-edit') { if (editing?.key === key) closeEdit(true); else openEdit(key); return; }
     if (role === 'bank-cancel') { closeEdit(true); return; }
@@ -226,19 +232,40 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
     deps.afterLast();
   });
 
+  // Drag an idea by its handle onto a day chip, or onto a day of an open "Move to a day..." list.
+  const stopDrag = makeDragToTarget(list, {
+    handle: '[data-role="bank-grip"]',
+    item: '[data-key]',
+    dropTarget: '#day-chips [data-date], [data-role="bank-days"] [data-date]',
+    label: (item) => store.idea(item.dataset['key'] ?? '')?.name ?? '',
+    onDrop: (item, target) => {
+      const key = item.dataset['key'];
+      const date = target.dataset['date'];
+      if (key && date) schedule(key, date);
+    },
+  });
+
   function update(): void {
     const all = ideas();
     const days = deps.days().filter((c) => c.date);
+    const canDrag = days.length > 0 && !deps.readOnly?.();
+    dragHint.hidden = all.length === 0 || !canDrag;
     hint.hidden = all.length > 0;
     list.hidden = all.length === 0;
     spread.hidden = all.length === 0 || days.length === 0;
-    const sig = JSON.stringify([all.map((i) => [i._key, i.name, i.notes, i._dest ?? null]), days.map((c) => c.label), cities(), document.documentElement.lang]);
+    const sig = JSON.stringify([all.map((i) => [i._key, i.name, i.notes, i._dest ?? null]), days.map((c) => c.label), cities(), canDrag, document.documentElement.lang]);
     if (sig === shown) return;
     shown = sig;
     open = null; // a new list has every picker closed
     const draft = editing;
     editing = null;
     list.replaceChildren(...all.map((idea) => h('li', { class: 'te-bank-item', attrs: { 'data-key': idea._key } },
+      // Not a tab stop: "Move to a day..." is the keyboard and screen reader way; a tap on it opens that list too.
+      canDrag ? h('button', {
+        type: 'button', class: 'te-grip te-bank-grip', attrs: {
+          'data-role': 'bank-grip', tabindex: '-1', 'aria-label': tr('editor.bank.dragLabel', { name: idea.name }), 'aria-describedby': 'place-bank-drag-hint',
+        },
+      }, icon('grip', 18)) : null,
       h('div', { class: 'te-bank-text' },
         h('span', { class: 'te-bank-name', text: idea.name }),
         idea.notes ? h('span', { class: 'te-bank-note', text: idea.notes }) : null,
@@ -294,5 +321,5 @@ export function mountPlaceBank(deps: PlaceBankDeps): PlaceBankView {
   }
 
   update();
-  return { el, update, destroy() { list.replaceChildren(); } };
+  return { el, update, destroy() { stopDrag(); list.replaceChildren(); } };
 }

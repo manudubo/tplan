@@ -667,6 +667,8 @@ export const en = {
   'editor.bank.toBank': 'Back to ideas',
   'editor.bank.toBankLabel': 'Move {name} back to ideas',
   'editor.bank.toBanked': '{name} is back in ideas',
+  'editor.bank.dragLabel': 'Drag {name} to a day',
+  'editor.bank.dragHint': 'Drag an idea onto a day tab, or use "Move to a day...".',
   'editor.op.toBank': 'Move {name} back to ideas',
   'editor.undo.spread': 'Spread {label}',
   'editor.undo.toBank': '“{label}” is back in ideas',
