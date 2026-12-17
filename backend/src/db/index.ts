@@ -85,6 +85,11 @@ export function configurePgPool(options: PgPoolOptions): void {
   pgPoolOptions = { ...options };
 }
 
+/** The shared pool of a connection string (created on first use). The RLS request scope takes connections from it. */
+export function pgPoolFor(databaseUrl: string): pg.Pool {
+  return pgPool(databaseUrl);
+}
+
 function pgPool(databaseUrl: string): pg.Pool {
   let pool = pgPools.get(databaseUrl);
   if (!pool) {
