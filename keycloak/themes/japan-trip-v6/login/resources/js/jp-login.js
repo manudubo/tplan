@@ -57,6 +57,31 @@
     if (target && !document.activeElement.matches('input, textarea, select') && target.offsetParent !== null) target.focus();
   }
 
+  // K-04 (round 4, WCAG 3.3.7): the e-mail typed on the sign-in step goes with the person to "Create account",
+  // instead of being asked again. Kept in this tab only (sessionStorage), only when it looks like an e-mail, and
+  // removed as soon as the registration page reads it. Never overwrites what the registration form already holds.
+  var CARRY_KEY = 'jp-register-email';
+  function looksLikeEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
+  try {
+    var registerLink = document.querySelector('#kc-registration a');
+    var typed = document.getElementById('username');
+    if (registerLink && typed) {
+      registerLink.addEventListener('click', function () {
+        var value = (typed.value || '').trim();
+        if (looksLikeEmail(value)) window.sessionStorage.setItem(CARRY_KEY, value);
+        else window.sessionStorage.removeItem(CARRY_KEY);
+      });
+    }
+    var carried = window.sessionStorage.getItem(CARRY_KEY);
+    var registerEmail = document.querySelector('#kc-register-form input[name="email"]');
+    if (carried !== null && registerEmail) {
+      window.sessionStorage.removeItem(CARRY_KEY);
+      if (!registerEmail.value && looksLikeEmail(carried)) registerEmail.value = carried;
+    }
+  } catch (e) {
+    // Storage blocked (private mode, policy): the person types the e-mail, as before.
+  }
+
   // REG-07: without WebAuthn at all, the e-mail recovery link is the way in, not a footnote
   // (footer.ftl renders it on the passkey steps).
   if (typeof window.PublicKeyCredential === 'undefined') {
