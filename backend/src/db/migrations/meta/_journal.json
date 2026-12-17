@@ -281,6 +281,13 @@
       "when": 1792515604000,
       "tag": "0039_place_bank",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1792515605000,
+      "tag": "0040_invitations",
+      "breakpoints": true
     }
   ]
 }

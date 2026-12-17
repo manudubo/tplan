@@ -247,9 +247,13 @@ export const pendingEmailInvitations = pgTable(
     role: text('role').$type<'viewer' | 'editor'>().notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // 0040: when the invitation e-mail to this address was last claimed (INVITE_EMAIL_ENABLED, docs/design/INVITATIONS.md).
+    // NULL = never e-mailed. The per-owner and per-address caps and the 24-hour resend gap are counted from it.
+    notified_at: timestamp('notified_at', { withTimezone: true }),
   },
   (table) => ({
     tripEmailUnique: unique('pending_email_invitations_trip_email_unique').on(table.trip_id, table.email),
+    notifiedOwnerIdx: index('pending_email_invitations_notified_owner_idx').on(table.invited_by, table.notified_at),
     emailIdx: index('pending_email_invitations_email_idx').on(table.email),
     ownerIdx: index('pending_email_invitations_owner_idx').on(table.invited_by, table.expires_at),
     tripIdFk: foreignKey({ name: 'pending_email_invitations_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
@@ -493,6 +497,42 @@ export const bankPlaces = pgTable(
     mapsUrlLength: textLength('bank_places_maps_url_length_check', table.maps_url, 2048),
     tripIdFk: foreignKey({ name: 'bank_places_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
     tripIdx: index('bank_places_trip_id_idx').on(table.trip_id),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// trip_invite_links (0040): a shareable invitation link of a trip (docs/design/INVITATIONS.md)
+// ---------------------------------------------------------------------------
+// The link carries 256 random bits; only their SHA-256 is stored (token_hash), so a database read cannot rebuild a link.
+// Opening it signed in joins the trip with `role`. Live while not revoked, not expired and under max_uses (NULL = no
+// limit). Goes with the trip (cascade) and with the person who made it (account deletion erases it explicitly too).
+export const tripInviteLinks = pgTable(
+  'trip_invite_links',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id').notNull(),
+    created_by: integer('created_by').notNull(),
+    token_hash: text('token_hash').notNull(),
+    role: text('role').$type<'viewer' | 'editor'>().notNull(),
+    max_uses: integer('max_uses'),
+    uses: integer('uses').notNull().default(0),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revoked_at: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => ({
+    tokenHashUnique: unique('trip_invite_links_token_hash_unique').on(table.token_hash),
+    tokenHashCheck: check('trip_invite_links_token_hash_check', sql`${table.token_hash} ~ '^[0-9a-f]{64}$'`),
+    roleCheck: check('trip_invite_links_role_check', sql`${table.role} IN ('viewer', 'editor')`),
+    maxUsesCheck: check('trip_invite_links_max_uses_check', sql`${table.max_uses} IS NULL OR ${table.max_uses} BETWEEN 1 AND 50`),
+    usesCheck: check(
+      'trip_invite_links_uses_check',
+      sql`${table.uses} >= 0 AND (${table.max_uses} IS NULL OR ${table.uses} <= ${table.max_uses})`,
+    ),
+    expiryCheck: check('trip_invite_links_expiry_check', sql`${table.expires_at} > ${table.created_at}`),
+    tripIdFk: foreignKey({ name: 'trip_invite_links_trip_id_fkey', columns: [table.trip_id], foreignColumns: [trips.id] }).onDelete('cascade'),
+    createdByFk: foreignKey({ name: 'trip_invite_links_created_by_fkey', columns: [table.created_by], foreignColumns: [users.id] }).onDelete('cascade'),
+    tripIdx: index('trip_invite_links_trip_id_idx').on(table.trip_id, table.created_at),
   }),
 );
 

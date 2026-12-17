@@ -1238,3 +1238,50 @@ describe('0039 place bank', () => {
     expect(await q('SELECT count(*)::int AS n FROM bank_places')).toEqual([{ n: 0 }]);
   });
 });
+
+describe('0040 invitations (e-mail stamp and invite links)', () => {
+  it('applies on a populated database, enforces its CHECKs, goes with the trip and the maker; running it again is a no-op', async () => {
+    db = await scratchDbAt('0039_place_bank');
+    const u = await seedUser('links@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Lisboa') RETURNING id`, [u]);
+    await q(
+      `INSERT INTO pending_email_invitations (trip_id, invited_by, email, role, expires_at) VALUES ($1, $2, 'friend@example.com', 'viewer', now() + interval '14 days')`,
+      [trip.id, u],
+    );
+
+    await db.migrateToLatest();
+
+    expect(await q('SELECT notified_at FROM pending_email_invitations')).toEqual([{ notified_at: null }]);
+    const hash = 'a'.repeat(64);
+    const insert = (over: string, params: unknown[]) =>
+      q(`INSERT INTO trip_invite_links (trip_id, created_by, token_hash, role, max_uses, uses, expires_at) VALUES ${over}`, params);
+    await insert(`($1, $2, $3, 'editor', 1, 0, now() + interval '14 days')`, [trip.id, u, hash]);
+    // The same hash twice, a token that is not a hex SHA-256, a role, uses over the limit, a limit over 50, an expiry in the past.
+    await expect(insert(`($1, $2, $3, 'editor', 1, 0, now() + interval '1 day')`, [trip.id, u, hash])).rejects.toMatchObject({ code: '23505' });
+    await expect(insert(`($1, $2, 'plain-token', 'viewer', null, 0, now() + interval '1 day')`, [trip.id, u])).rejects.toMatchObject({
+      constraint: 'trip_invite_links_token_hash_check',
+    });
+    await expect(insert(`($1, $2, $3, 'owner', null, 0, now() + interval '1 day')`, [trip.id, u, 'b'.repeat(64)])).rejects.toMatchObject({
+      constraint: 'trip_invite_links_role_check',
+    });
+    await expect(insert(`($1, $2, $3, 'viewer', 1, 2, now() + interval '1 day')`, [trip.id, u, 'c'.repeat(64)])).rejects.toMatchObject({
+      constraint: 'trip_invite_links_uses_check',
+    });
+    await expect(insert(`($1, $2, $3, 'viewer', 51, 0, now() + interval '1 day')`, [trip.id, u, 'd'.repeat(64)])).rejects.toMatchObject({
+      constraint: 'trip_invite_links_max_uses_check',
+    });
+    await expect(insert(`($1, $2, $3, 'viewer', null, 0, now() - interval '1 day')`, [trip.id, u, 'e'.repeat(64)])).rejects.toMatchObject({
+      constraint: 'trip_invite_links_expiry_check',
+    });
+
+    const sql = readFileSync(new URL('./migrations/0040_invitations.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    expect(await q('SELECT count(*)::int AS n FROM trip_invite_links')).toEqual([{ n: 1 }]);
+    await q(`DELETE FROM trips WHERE id = $1`, [trip.id]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_invite_links')).toEqual([{ n: 0 }]);
+    const [other] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Porto') RETURNING id`, [u]);
+    await insert(`($1, $2, $3, 'viewer', null, 0, now() + interval '1 day')`, [other.id, u, 'f'.repeat(64)]);
+    await q(`DELETE FROM users WHERE id = $1`, [u]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_invite_links')).toEqual([{ n: 0 }]);
+  });
+});
