@@ -23,10 +23,10 @@ import {
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
 import { confirmSignOut } from '@/auth/signOutGuard';
-import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
+import { deleteMyPasskey, getMe, listMyPasskeyIds, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
-import { readAccountPasskeys } from '@/modules/passkeySource';
+import { passkeyListFromBackend, readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
@@ -131,12 +131,28 @@ function showLastingStatus(id: string, message: string): void {
   el.removeAttribute('hidden');
 }
 
-/** Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (never awaited, never shown). */
+/**
+ * Roadmap 02, behind VITE_PASSKEY_SIGNAL: the passkey manager learns the current names (sent again only when they
+ * changed) and, when the list on screen is the backend's (PASSKEYS_FROM_BACKEND), the complete list of accepted ids.
+ * Never awaited, never shown: any failure (no Signal API, 404, network) leaves the page as it was.
+ */
 function signalPasskeyDetails(count: number): void {
   const info = getUserInfo();
   if (!info) return;
+  const fromBackend = passkeyListFromBackend() === true;
   void import('@/modules/passkeySignal')
-    .then((m) => m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL))
+    .then(async (m) => {
+      m.signalCurrentUserDetails({ id: info.id, username: info.preferredUsername || info.email, displayName: info.name }, count, KEYCLOAK_URL);
+      if (fromBackend) m.signalAllAcceptedCredentials(await listMyPasskeyIds(), count, info.id, KEYCLOAK_URL);
+    })
+    .catch(() => {});
+}
+
+/** Roadmap 02: the backend deleted a passkey; its WebAuthn id goes to the manager as unknown (never awaited). */
+function signalDeletedPasskey(credentialId: string | undefined): void {
+  if (!isPasskeySignalEnabled() || !credentialId) return;
+  void import('@/modules/passkeySignal')
+    .then((m) => m.signalUnknownCredential(credentialId, KEYCLOAK_URL))
     .catch(() => {});
 }
 
@@ -325,7 +341,8 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
   ui.confirm.disabled = true;
   ui.confirm.textContent = t('common.deleting');
   try {
-    await deleteMyPasskey(credentialId);
+    const deleted = await deleteMyPasskey(credentialId);
+    signalDeletedPasskey(deleted?.credentialId);
   } catch (err) {
     const failure = classifyPasskeyDeleteFailure(err);
     if (failure === 'reauth' && !afterReauth) {

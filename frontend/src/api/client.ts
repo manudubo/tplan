@@ -432,13 +432,37 @@ export async function listMyPasskeys(): Promise<ApiPasskey[] | null> {
   }
 }
 
+/** GET /users/me/passkeys/ids (roadmap 02): what the Signal API's accepted list needs. */
+export interface ApiPasskeyIds {
+  userId: string;
+  credentialIds: string[];
+  complete: boolean;
+}
+
+/**
+ * The account's WebAuthn user handle and credential ids for `signalAllAcceptedCredentials` (roadmap 02), or null when
+ * this backend does not serve them (404: PASSKEYS_FROM_BACKEND off) or the answer is not the expected shape. Any other
+ * failure throws; the caller (passkeySignal, never awaited by the page) swallows it.
+ */
+export async function listMyPasskeyIds(): Promise<ApiPasskeyIds | null> {
+  try {
+    const body = await request<ApiPasskeyIds>('/users/me/passkeys/ids', { auth: true });
+    const ok = body && typeof body.userId === 'string' && Array.isArray(body.credentialIds)
+      && body.credentialIds.every((id) => typeof id === 'string') && typeof body.complete === 'boolean';
+    return ok ? body : null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 /**
  * Delete one of the caller's passkeys (DELETE /users/me/passkeys/:id, ID-D05). Needs a sign-in no older than 5
  * minutes (403 `reauth_required`); 409 `last_passkey` when it is the only one of an account without a password;
  * 409 `passkey_busy`; 404 `passkey_not_found`; 503 when the server cannot reach the sign-in service.
  */
-export async function deleteMyPasskey(credentialId: string): Promise<{ remaining: number }> {
-  return request<{ remaining: number }>(`/users/me/passkeys/${encodeURIComponent(credentialId)}`, { method: 'DELETE', auth: true });
+export async function deleteMyPasskey(credentialId: string): Promise<{ remaining: number; credentialId?: string }> {
+  return request<{ remaining: number; credentialId?: string }>(`/users/me/passkeys/${encodeURIComponent(credentialId)}`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------
