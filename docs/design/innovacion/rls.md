@@ -1,6 +1,8 @@
 # Row-Level Security en Postgres
 
-Estado: **prueba local** sobre una tabla. No es una migración ni está desplegado.
+Estado: **implementado, apagado** (ronda 5, migración 0041; ver [../roadmap/06-rls-por-tabla.md](../roadmap/06-rls-por-tabla.md)
+y el runbook `docs/security/rls-runbook.md`). Lo que sigue es la prueba local original sobre una tabla; los puntos 2 y 5
+de la lista se resolvieron distinto: ajustes de sesión en una conexión por request (no `SET LOCAL`) y sin `FORCE`.
 Origen: anexo 08 (DB, "Idea principal: Row-Level Security atada a la identidad del request"), anexo 13 (X-DB-1,
 aislar por `user_id`). Rol de la app: `docs/security/db-app-role.md`.
 
