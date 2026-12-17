@@ -48,7 +48,7 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
     await expect(page.locator('#te-workspace')).toBeVisible();
   });
 
-  test('trip.html?tripId=N (owner view): Sign in comes back to the trip, not to "No trip specified"', async ({ page }) => {
+  test('trip.html?tripId=N (owner view): Sign in comes back to the trip, not to "This link does not open a trip"', async ({ page }) => {
     const trip = { ...mockTrip, id: 42 };
     await mockApi(page, { trip, trips: [trip] });
     await mockKeycloakLoggedOut(page);
@@ -63,7 +63,7 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
 
     await completeMockLogin(page, authorizeUrl);
     await expect(page).toHaveURL(new RegExp(BASE + 'trip\\.html\\?tripId=42'));
-    await expect(page.locator('#main-content')).not.toContainText('No trip specified');
+    await expect(page.locator('#main-content')).not.toContainText('This link does not open a trip');
     await expect(page.locator('#trip-card, #trip-title, h1').first()).toBeVisible();
   });
 

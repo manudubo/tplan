@@ -85,8 +85,8 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.dayFallback': 'día',
   'tripPage.noDays': 'Todavía no se planificó ningún día para {name}.',
   'tripPage.nothingPlanned': 'Todavía no hay nada planificado para este día.',
-  'tripPage.noTrip.title': 'No se indicó ningún viaje',
-  'tripPage.noTrip.message': 'No se indicó ningún viaje. Revisá la dirección.',
+  'tripPage.noTrip.title': 'Este enlace no lleva a ningún viaje',
+  'tripPage.noTrip.message': 'Abrí el viaje desde Mis viajes o pedí el enlace de nuevo.',
   'tripPage.signInToSee': 'Iniciá sesión para ver este viaje',
 
   // Today card
