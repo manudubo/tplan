@@ -64,6 +64,21 @@ export interface ViewCtx {
   confirmDeleteTrip(opener: HTMLElement): void;
   /** Mark which place the preview should highlight. */
   highlight(itemKey: string | null): void;
+  /**
+   * VITE_FEATURE_MAP_CANVAS: the add box's search results, drawn on the map so a tap on one adds it (null: none). Absent
+   * when the switch is off.
+   */
+  showResults?(places: ReadonlyArray<{ name: string; label: string; lat: number; lng: number }> | null): void;
+}
+
+/** VITE_FEATURE_MAP_CANVAS: what the map canvas asks of the city view (pages/trip-edit/ui/mapCanvas.ts). */
+export interface CityCanvasPort {
+  /** The day a place added from the map goes to: the city view's day, or null when the city has none. */
+  day(): { date: string; label: string } | null;
+  /** Add a point of the map (or a search result drawn on it) to that day, or to the trip's ideas. */
+  add(place: { name: string; lat: number; lng: number }, to: 'day' | 'idea', from: 'press' | 'result'): boolean;
+  /** Give an idea that day (the bank store's own call). */
+  schedule(ideaKey: string): boolean;
 }
 
 export interface MountedView {
@@ -74,5 +89,7 @@ export interface MountedView {
   setDate?(date: string | null): void;
   /** Route view only: open the trip details card (a `#trip` link, or the checklist asking for the name or dates). */
   openDetails?(): void;
+  /** City view only, with VITE_FEATURE_MAP_CANVAS on: the map canvas's way in. */
+  canvas?: CityCanvasPort;
   destroy(): void;
 }

@@ -23,6 +23,7 @@ import type { en as hints } from './en/hints';
 import type { en as mapsheet } from './en/mapsheet';
 import type { en as tripDocs } from './en/tripDocs';
 import type { en as palette } from './en/palette';
+import type { en as mapcanvas } from './en/mapcanvas';
 
 export type English = typeof core &
   typeof trips &
@@ -47,4 +48,5 @@ export type English = typeof core &
   typeof hints &
   typeof mapsheet &
   typeof tripDocs &
-  typeof palette;
+  typeof palette &
+  typeof mapcanvas;

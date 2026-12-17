@@ -149,6 +149,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "trip-edit-canvas.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-edit-cover.css": {
     "fontSizes": 0,
     "zIndexes": 0,
