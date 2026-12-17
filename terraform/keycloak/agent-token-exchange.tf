@@ -14,9 +14,11 @@
 # a theme or a flow: the runtime client is new, and the SPA gets one more additive mapper, the same pattern as
 # api-audience.tf. Rollback is agent_token_exchange = false (the backend's AGENT_TOKEN_EXCHANGE=off first).
 #
-# UNVERIFIED against a live Keycloak (no apply has been run): the attribute key `standard.token.exchange.enabled` in
-# extra_config (the admin console's "Standard Token Exchange" switch), and that the client's access_token_lifespan is
-# the lifespan of the exchanged token. The backend's checks do not depend on either being right: a wider or longer
+# The admin console's "Standard Token Exchange" switch is the provider's own attribute standard_token_exchange_enabled
+# (keycloak/keycloak >= 5.x; it writes the client attribute standard.token.exchange.enabled). The provider refuses that
+# key inside extra_config, and the error stops the whole plan even with agent_token_exchange = false.
+# UNVERIFIED against a live Keycloak (no apply has been run): that the client's access_token_lifespan is the lifespan
+# of the exchanged token. The backend's checks do not depend on either being right: a wider or longer
 # token is refused, never used.
 
 locals {
@@ -42,9 +44,7 @@ resource "keycloak_openid_client" "agent_runtime" {
   # The ficha's 5 minutes; the backend refuses anything over 10.
   access_token_lifespan = "300"
 
-  extra_config = {
-    "standard.token.exchange.enabled" = "true"
-  }
+  standard_token_exchange_enabled = true
 
   lifecycle {
     precondition {

@@ -57,8 +57,9 @@ Nunca dos pasos en un mismo apply.
    mapper de audiencia `japan-trip-api` en ese cliente y el mapper `audience-agent-runtime` en el token de la SPA. No
    debe destruir ni recrear nada.
    - Verificá en la consola (Clients > `tplan-agent-runtime` > Settings > Capability config) que "Standard Token
-     Exchange" esté prendido. El atributo `standard.token.exchange.enabled` de `extra_config` **no se verificó** contra
-     un Keycloak real; si el switch quedó apagado, prendelo a mano y avisá para corregir el nombre del atributo.
+     Exchange" esté prendido. Lo prende el atributo propio del provider, `standard_token_exchange_enabled` (el
+     provider 5.10.0 rechaza `standard.token.exchange.enabled` dentro de `extra_config`). No se probó contra un Keycloak
+     real; si el switch quedó apagado, prendelo a mano y avisá.
 3. **Probá el grant a mano** (desde el host, red interna; reemplazá los valores; no pegues tokens en ningún lado):
    ```bash
    SECRET=$(terraform -chdir=deploy/selfhost/state/terraform/keycloak output -raw agent_runtime_client_secret)

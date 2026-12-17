@@ -72,7 +72,8 @@ exactamente esos recursos).
 Realm `japan-trip`:
 
 1. **Clients → `https://api.<DOMINIO>/mcp` → Advanced** (o Settings): figura "Standard token exchange" encendido.
-   Si no, el nombre del atributo `standard.token.exchange.enabled` está mal: encendelo a mano, anotá el nombre real
+   Lo prende el atributo propio del provider `standard_token_exchange_enabled` (el provider 5.10.0 rechaza la clave
+   `standard.token.exchange.enabled` dentro de `extra_config` y frena todo el plan). Si figura apagado, encendelo a mano
    y avisá para corregir `mcp.tf`.
 2. **Clients → `tplan-mcp-client` → Client scopes → Evaluate**, con tu usuario: el access token de ejemplo trae
    `"aud"` con `https://api.<DOMINIO>/mcp`, `"azp": "tplan-mcp-client"`, `"scope"` con `tplan-mcp:read` y **no**
@@ -249,7 +250,8 @@ Si Keycloak rechaza el redirect con puerto de `localhost`, sumá `http://127.0.0
 
 ## Sin verificar (contra Keycloak real o clientes reales)
 
-- Nombres de atributo `standard.token.exchange.enabled` y `resource_url` en el provider (paso 1b).
+- Nombre del atributo `resource_url` en `extra_config` (paso 1b). Standard Token Exchange ya usa el atributo propio
+  del provider, `standard_token_exchange_enabled`, verificado contra el código del provider 5.10.0.
 - Que Standard Token Exchange acepte `audience=japan-trip-api` desde el mapper de audiencia del cliente y conceda
   `tplan:read` (paso 2).
 - Redirect loopback de `localhost` con puerto en Keycloak 26.8.1 (paso 5) y si Claude Code acepta un client id fijo.

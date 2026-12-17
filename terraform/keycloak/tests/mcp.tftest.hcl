@@ -68,7 +68,7 @@ run "on" {
   assert {
     condition = (keycloak_openid_client.tplan_mcp_resource[0].access_type == "CONFIDENTIAL" && !keycloak_openid_client.tplan_mcp_resource[0].standard_flow_enabled
       && !keycloak_openid_client.tplan_mcp_resource[0].direct_access_grants_enabled && !keycloak_openid_client.tplan_mcp_resource[0].service_accounts_enabled
-    && keycloak_openid_client.tplan_mcp_resource[0].extra_config["standard.token.exchange.enabled"] == "true")
+    && keycloak_openid_client.tplan_mcp_resource[0].standard_token_exchange_enabled)
     error_message = "the MCP server's client can only exchange tokens"
   }
   assert {

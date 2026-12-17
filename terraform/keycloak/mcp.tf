@@ -25,7 +25,8 @@
 #     an API token is useless against the MCP server.
 #
 # UNVERIFIED against a real Keycloak 26.8.1 (no Keycloak and no terraform binary where this was written):
-#   - the client attribute names standard.token.exchange.enabled and resource_url (extra_config);
+#   - the client attribute name resource_url (extra_config). Standard Token Exchange is the provider's own attribute
+#     standard_token_exchange_enabled: the provider refuses its key inside extra_config;
 #   - that Standard Token Exchange accepts the audience japan-trip-api from the client-level audience mapper and grants
 #     the optional scope tplan:read on the exchanged token;
 #   - that a client_id with "https://" in it round-trips through the provider unchanged.
@@ -66,9 +67,10 @@ resource "keycloak_openid_client" "tplan_mcp_resource" {
   full_scope_allowed           = false
   access_token_lifespan        = "300"
 
+  # Standard Token Exchange (V2, Keycloak 26.2+): this client may exchange tokens whose aud names it.
+  standard_token_exchange_enabled = true
+
   extra_config = {
-    # Standard Token Exchange (V2, Keycloak 26.2+): this client may exchange tokens whose aud names it. (unverified name)
-    "standard.token.exchange.enabled" = "true"
     # Only read by the experimental `resource-indicators` feature; ignored without it. (unverified name)
     "resource_url" = local.mcp_resource_url
   }

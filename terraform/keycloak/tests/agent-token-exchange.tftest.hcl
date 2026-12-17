@@ -52,7 +52,7 @@ run "runtime_client_is_exchange_only" {
     error_message = "the runtime client has no flow of its own: it only exchanges"
   }
   assert {
-    condition     = keycloak_openid_client.agent_runtime[0].extra_config["standard.token.exchange.enabled"] == "true"
+    condition     = keycloak_openid_client.agent_runtime[0].standard_token_exchange_enabled
     error_message = "standard token exchange must be on for the runtime client"
   }
   assert {
