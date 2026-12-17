@@ -186,6 +186,14 @@ export const ROUTES: readonly RouteDoc[] = [
     problems: { 404: ['not_found'], 503: ['try_again_later'] },
   },
   {
+    method: 'get',
+    path: '/api/users/me/passkeys/ids',
+    summary: 'The WebAuthn user handle and credential ids of the account, for the Signal API. 404 while PASSKEYS_FROM_BACKEND is off.',
+    tag: ACCOUNT,
+    anyEmail: true,
+    problems: { 404: ['not_found'], 503: ['try_again_later'] },
+  },
+  {
     method: 'delete',
     path: '/api/users/me/passkeys/{credentialId}',
     summary: 'Remove one passkey; never the last one of an account without a password.',

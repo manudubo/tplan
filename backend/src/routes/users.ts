@@ -20,6 +20,7 @@ import {
   KeycloakAdminError,
   listKeycloakCredentials,
   listKeycloakPasskeys,
+  listKeycloakWebAuthnIds,
   type KeycloakPasskey,
   PASSKEY_CREDENTIAL_TYPE,
   recoveryClientConfig,
@@ -54,8 +55,8 @@ usersRoute.use('*', authMiddleware, dbMiddleware);
 usersRoute.use('/me/trips', requireVerifiedEmail);
 // Removing a passkey is a security action on a verified address (an unverified, possibly squatted, account has recovery).
 // Only the removal: `/me/passkeys/*` would also match the list, GET /me/passkeys, which stays open like the Account REST
-// read it replaces (IDP-03 v2).
-usersRoute.use('/me/passkeys/:credentialId', requireVerifiedEmail);
+// read it replaces (IDP-03 v2), and GET /me/passkeys/ids (roadmap 02), which is only the list's ids.
+usersRoute.on('DELETE', '/me/passkeys/:credentialId', requireVerifiedEmail);
 
 /**
  * An account is "new" for its first week. The app user row is provisioned on
@@ -276,6 +277,50 @@ usersRoute.get('/me/passkeys', rateLimit(POLICIES.passkeyListPerIp, POLICIES.pas
   }
 });
 
+/**
+ * GET /api/users/me/passkeys/ids  (roadmap 02, docs/design/PASSKEY-SIGNAL.md section B option (b))
+ *
+ * What the profile page passes to `PublicKeyCredential.signalAllAcceptedCredentials`: the WebAuthn user handle Keycloak
+ * registers for this account (base64url of the UTF-8 `sub`) and the WebAuthn ids of every WebAuthn credential the
+ * account holds, read by the service account like the list above. Served only with PASSKEYS_FROM_BACKEND, like the list:
+ * the Account REST API does not give these ids in a form this code trusts.
+ *
+ *   404 not_found         PASSKEYS_FROM_BACKEND is off: the page sends no list at all
+ *   503 try_again_later   Keycloak cannot be reached: the page sends nothing
+ *   200 { userId, credentialIds, complete }
+ *                         `complete` false: at least one credential had no id this server could read. The page then sends
+ *                         nothing, because a list with a hole makes the device hide a valid passkey.
+ *
+ * The ids are not secret (every sign-in sends one) but they are the account's: no-store, never logged.
+ */
+usersRoute.get('/me/passkeys/ids', rateLimit(POLICIES.passkeyListPerIp, POLICIES.passkeyListPerUser), async (c) => {
+  if (!passkeysFromBackend(c.env)) return problem(c, 404, 'not_found', { error: 'Not found' });
+  c.header('Cache-Control', 'no-store');
+  if (!recoveryClientConfig(c.env)) {
+    log.error('passkey_ids.not_configured', { request_id: c.get('requestId') });
+    return problem(c, 503, 'try_again_later');
+  }
+  const token = c.get('user');
+  const { user } = await provisionUser(c);
+  if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+  if (user.deletion_state) return accountDeletingResponse(c);
+  try {
+    const { credentialIds, complete } = await listKeycloakWebAuthnIds(c.env, token.sub);
+    const userId = Buffer.from(token.sub, 'utf8').toString('base64url');
+    const response: ApiResponse<{ userId: string; credentialIds: string[]; complete: boolean }> = {
+      success: true,
+      data: { userId, credentialIds, complete },
+    };
+    return c.json(response);
+  } catch (err) {
+    if (err instanceof KeycloakAdminError) {
+      log.warn('passkey_ids.failed', { request_id: c.get('requestId'), kind: err.kind });
+      return problem(c, 503, 'try_again_later');
+    }
+    throw err;
+  }
+});
+
 const CREDENTIAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -290,7 +335,9 @@ const CREDENTIAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
  *                         that also has a password may delete its last passkey (it can still sign in)
  *   409 passkey_busy      another credential change of this user is running; retry
  *   503 try_again_later   this server cannot reach Keycloak (not configured, down): nothing was deleted
- *   200 { remaining }     the number of passkeys left
+ *   200 { remaining, credentialId? }  the number of passkeys left, and the WebAuthn id of the removed passkey
+ *                         (base64url) when Keycloak's data holds one: the page passes it to
+ *                         `PublicKeyCredential.signalUnknownCredential` (roadmap 02) so the device can drop its copy
  *
  * The list, the rule and the delete run under a per-user lease (migration 0022), so two requests for the last two
  * passkeys cannot both pass the check. Nothing is logged about the credential: no id, no label.
@@ -340,7 +387,9 @@ usersRoute.delete(
       log.info('passkey_delete.completed', { request_id: c.get('requestId'), user_id: user.id, had_password: hasPassword });
       // A removal is a security event: the owner is told by e-mail, after the fact, without ever failing this answer.
       notifyPasskeyRemoved(c, { userId: user.id, email: user.email, remaining: passkeys - 1 });
-      const response: ApiResponse<{ remaining: number }> = { success: true, data: { remaining: passkeys - 1 } };
+      const data: { remaining: number; credentialId?: string } = { remaining: passkeys - 1 };
+      if (wanted.webauthnId) data.credentialId = wanted.webauthnId;
+      const response: ApiResponse<{ remaining: number; credentialId?: string }> = { success: true, data };
       return c.json(response);
     } catch (err) {
       if (err instanceof KeycloakAdminError) {

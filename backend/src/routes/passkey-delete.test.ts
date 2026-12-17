@@ -76,6 +76,16 @@ describe('DELETE /api/users/me/passkeys/:id: the rule', () => {
     expect(types(u.sub)).toEqual([PASSKEY]);
   });
 
+  it('roadmap 02: the answer carries the WebAuthn id of the removed passkey (base64url) for signalUnknownCredential', async () => {
+    const u = await signUp();
+    const id = Buffer.from(Array.from({ length: 16 }, (_, i) => 200 + i));
+    const a = kc.addCredential(u.sub, PASSKEY, { credentialData: JSON.stringify({ credentialId: id.toString('base64') }) });
+    kc.addCredential(u.sub, PASSKEY);
+    const res = await del(u.sub, a);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { remaining: 1, credentialId: id.toString('base64url') } });
+  });
+
   it('409 last_passkey for the last passkey of a passkey-only account: nothing is deleted', async () => {
     const u = await signUp();
     const a = kc.addCredential(u.sub, PASSKEY);
