@@ -1951,6 +1951,23 @@ input.sr-only { font-size: var(--jp-text-md); }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* C-04 / UX-22: a frozen loading bar says nothing is happening. Here it stops travelling and pulses its opacity, which
+     is not motion (WCAG 2.3.3); --jp-loading-pulse is not a motion duration token (docs/design/MOTION-SYSTEM.md). */
+  :root { --jp-loading-pulse: 1500ms; }
+  .loader::before, .loading-bar::before {
+    width: 100%;
+    transform: none;
+    animation-name: jp-loading-pulse !important;
+    animation-duration: var(--jp-loading-pulse) !important;
+    animation-iteration-count: infinite !important;
+    animation-direction: alternate !important;
+    animation-timing-function: ease-in-out !important;
+  }
+}
+
+@keyframes jp-loading-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }
 
 @media (pointer: coarse) {

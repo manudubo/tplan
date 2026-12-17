@@ -27,3 +27,23 @@ describe('C-03 / UX-16: no keyboard shortcuts on a touch screen', () => {
     expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) \{\s*\.keyboard-hint \{ display: none; \}\s*\}/);
   });
 });
+
+describe('C-04 / UX-22: with reduced motion the loading indicators still say something is happening', () => {
+  const css = src('src/styles/core.css');
+  const reduce = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {'));
+
+  it('the bars pulse their opacity forever instead of freezing after one 0.01 ms run', () => {
+    const body = rule(reduce, '  .loader::before, .loading-bar::before');
+    expect(body).toContain('animation-name: jp-loading-pulse !important;');
+    expect(body).toContain('animation-iteration-count: infinite !important;');
+    expect(body).toMatch(/animation-duration: var\(--jp-loading-pulse\) !important;/);
+    expect(body).toContain('transform: none;'); // no travel
+    expect(reduce).toMatch(/:root \{ --jp-loading-pulse: 1500ms; \}/);
+  });
+
+  it('the pulse animates only opacity', () => {
+    const kf = /@keyframes jp-loading-pulse \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(kf).toMatch(/opacity: 0\.35/);
+    expect(kf.replace(/opacity/g, '')).not.toMatch(/[a-z-]+\s*:/);
+  });
+});
