@@ -433,6 +433,20 @@ textarea.jp-input { min-height: 96px; resize: vertical; }
 
 .jp-form__aside { margin: -8px 0 16px; text-align: right; }
 .jp-form__aside a { display: inline-flex; align-items: center; min-height: 44px; }
+/* K-01: "Add your name (optional)" on the sign-up form, a text link that unfolds the optional name fields (jp-login.js). */
+.jp-add-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--jp-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.jp-add-name:hover { text-decoration: underline; }
 
 /* Stock forms put "Back to sign in" before the submit button: show it after */
 .jp-field > .jp-form__options:has(a) { order: 2; margin-top: 4px; text-align: center; }

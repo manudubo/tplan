@@ -378,6 +378,9 @@ resource "keycloak_realm_user_profile" "japan_trip" {
     name               = "email"
     display_name       = "$${email}"
     required_for_roles = ["user"]
+    # K-01 / UX-10 (round 4): the sign-up form renders <input type="email"> (the phone keyboard with "@"), not
+    # type="text". Only how the field is drawn; the value and its validators do not change.
+    annotations = { inputType = "html5-email" }
     permissions {
       view = ["admin", "user"]
       edit = ["admin", "user"]

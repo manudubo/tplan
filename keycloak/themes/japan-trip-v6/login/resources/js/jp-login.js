@@ -82,6 +82,46 @@
     // Storage blocked (private mode, policy): the person types the e-mail, as before.
   }
 
+  // K-01 (round 4): the sign-up form (Keycloak's base register.ftl, fields from the realm user profile) asks for
+  // the e-mail only. First and last name are optional: they fold behind one text link instead of being two more
+  // fields before the passkey. A name field that is required, already filled or carries an error stays in view.
+  // The e-mail field gets the phone's e-mail keyboard and autofill even before the realm's html5-email annotation
+  // (terraform/keycloak/main.tf) is applied.
+  var registerForm = document.getElementById('kc-register-form');
+  if (registerForm) {
+    var registerEmailField = registerForm.querySelector('input[name="email"]');
+    if (registerEmailField) {
+      registerEmailField.setAttribute('inputmode', 'email');
+      if (!registerEmailField.getAttribute('autocomplete')) registerEmailField.setAttribute('autocomplete', 'email');
+      registerEmailField.setAttribute('autocapitalize', 'none');
+      registerEmailField.setAttribute('spellcheck', 'false');
+    }
+    var addNameLabel = document.body.getAttribute('data-jp-add-name');
+    var nameInputs = ['firstName', 'lastName'].map(function (n) { return registerForm.querySelector('input[name="' + n + '"]'); })
+      .filter(function (input) { return input !== null; });
+    var nameGroups = nameInputs.map(function (input) { return input.closest('.jp-field'); });
+    var foldable = addNameLabel && nameInputs.length > 0 && nameGroups.every(function (g) { return g !== null; }) &&
+      nameInputs.every(function (input) {
+        return !input.required && input.getAttribute('aria-required') !== 'true' && !input.value &&
+          input.getAttribute('aria-invalid') !== 'true';
+      });
+    if (foldable) {
+      var addName = document.createElement('button');
+      addName.type = 'button';
+      addName.id = 'jp-add-name';
+      addName.className = 'jp-add-name';
+      addName.textContent = addNameLabel;
+      addName.setAttribute('aria-expanded', 'false');
+      nameGroups[0].parentNode.insertBefore(addName, nameGroups[0]);
+      nameGroups.forEach(function (g) { g.hidden = true; });
+      addName.addEventListener('click', function () {
+        nameGroups.forEach(function (g) { g.hidden = false; });
+        addName.remove();
+        nameInputs[0].focus();
+      });
+    }
+  }
+
   // REG-07: without WebAuthn at all, the e-mail recovery link is the way in, not a footnote
   // (footer.ftl renders it on the passkey steps).
   if (typeof window.PublicKeyCredential === 'undefined') {
