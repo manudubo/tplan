@@ -97,13 +97,15 @@ resource "keycloak_openid_audience_protocol_mapper" "tplan_mcp_resource_api_audi
   add_to_access_token      = true
 }
 
-# What the MCP server may ask for in an exchange: tplan:read and nothing else (authoritative lists).
+# What the MCP server may ask for in an exchange: tplan:read and nothing else (authoritative lists). The default
+# scopes give the exchanged token the same identity claims the SPA's token has (sub, email, name), because the API
+# provisions and refreshes the user row from them (backend/src/middleware/user.ts); they reach only the API.
 resource "keycloak_openid_client_default_scopes" "tplan_mcp_resource" {
   count = local.mcp_on ? 1 : 0
 
   realm_id       = keycloak_realm.japan_trip.id
   client_id      = keycloak_openid_client.tplan_mcp_resource[0].id
-  default_scopes = ["basic"]
+  default_scopes = ["basic", "email", "profile"]
 }
 
 resource "keycloak_openid_client_optional_scopes" "tplan_mcp_resource" {

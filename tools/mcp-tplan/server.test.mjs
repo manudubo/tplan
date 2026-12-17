@@ -815,6 +815,11 @@ describe('terraform/keycloak/mcp.tf (static; terraform test in tests/mcp.tftest.
     assert.equal(DEFAULT_API_AUDIENCE, 'japan-trip-api');
   });
 
+  test('the exchanged token carries the identity claims the API provisions the user from (email, name)', () => {
+    const block = tf.slice(tf.indexOf('resource "keycloak_openid_client_default_scopes" "tplan_mcp_resource"'));
+    assert.match(block.slice(0, block.indexOf('\n}')), /default_scopes = \["basic", "email", "profile"\]/);
+  });
+
   test('public client with PKCE S256 and consent, no dynamic registration, no wildcard redirect', () => {
     assert.match(tf, /pkce_code_challenge_method\s+= "S256"/);
     assert.match(tf, /consent_required\s+= true/);

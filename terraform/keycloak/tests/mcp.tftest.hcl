@@ -76,6 +76,10 @@ run "on" {
     error_message = "an exchanged token is for the API with tplan:read at most"
   }
   assert {
+    condition     = keycloak_openid_client_default_scopes.tplan_mcp_resource[0].default_scopes == tolist(["basic", "email", "profile"])
+    error_message = "the exchanged token carries sub, email and name, which the API provisions the user row from"
+  }
+  assert {
     condition     = length(keycloak_openid_client_optional_scopes.japan_trip_frontend.optional_scopes) == 0
     error_message = "the SPA still cannot request any extra scope, tplan-mcp:read included"
   }
