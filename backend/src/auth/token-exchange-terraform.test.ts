@@ -43,7 +43,9 @@ describe('terraform/keycloak/agent-token-exchange.tf', () => {
     for (const flow of ['standard_flow_enabled', 'implicit_flow_enabled', 'direct_access_grants_enabled', 'service_accounts_enabled', 'full_scope_allowed']) {
       expect(client).toMatch(new RegExp(`${flow}\\s+= false`));
     }
-    expect(client).toContain('"standard.token.exchange.enabled" = "true"');
+    // Provider 5.10 rejects the attribute inside extra_config; it is a top-level argument.
+    expect(client).toMatch(/standard_token_exchange_enabled\s+= true/);
+    expect(client).not.toContain('"standard.token.exchange.enabled"');
     const lifespan = Number(/access_token_lifespan = "(\d+)"/.exec(client)?.[1]);
     expect(lifespan).toBeGreaterThan(0);
     expect(lifespan).toBeLessThanOrEqual(MAX_DELEGATED_TTL_S);
