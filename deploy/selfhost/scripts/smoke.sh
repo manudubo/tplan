@@ -11,6 +11,8 @@
 #   and refuses unregistered ones            6 optional: real login with SMOKE_USERNAME /
 # 3 realm sanity (issuer, language, sign-up,   SMOKE_PASSWORD, API calls, refresh, logout
 #   admin/master not public)                 (step 6 is skipped, not failed, when unset)
+#                                            with AGENT_TOKEN_EXCHANGE=shadow|on step 6 also exchanges the
+#                                            smoke user's token as the planner agent and checks the result
 #
 # The admin gate (KC_ADMIN_VIA_TAILSCALE, on by default, OWNER-ADMIN-02) changes the admin/master check of step 3: on the
 # server it probes the LOCAL proxy (no header = 404, owner header = served); with --public-only
@@ -151,6 +153,37 @@ elif cmd == "forge":    # a well-formed RS256 JWT with a garbage signature
     h = b64(b'{"alg":"RS256","typ":"JWT","kid":"smoke"}')
     p = b64(json.dumps({"sub": "smoke-forged", "iss": args[0], "exp": 4102444800}).encode())
     print("%s.%s.%s" % (h, p, b64(b"not-a-signature" * 20)))
+elif cmd == "delegated":  # <subject body> <answer body> <issuer> <client> <audience> <scopes asked> <max ttl>: the
+    # agent's exchanged token checked the way backend/src/auth/token-exchange.ts does. Prints ok/fail, never a token.
+    def at(path):
+        try: v = json.loads(read(path)).get("access_token", "")
+        except ValueError: v = ""
+        return v if isinstance(v, str) else ""
+    def claims(tok):
+        p = tok.split(".")
+        if len(p) != 3: return None
+        try: c = json.loads(base64.urlsafe_b64decode(p[1] + "=" * (-len(p[1]) % 4)))
+        except Exception: return None
+        return c if isinstance(c, dict) else None
+    subj, got = claims(at(args[0])), claims(at(args[1]))
+    iss, client, aud, want, maxttl = args[2], args[3], args[4], args[5].split(), int(args[6])
+    def verdict():
+        if got is None: return "fail\tthe answer carries no JWT access token"
+        if got.get("iss") != iss: return "fail\tiss is not %s" % iss
+        if subj is None or got.get("sub") != subj.get("sub"): return "fail\tsub is not the smoke user's"
+        if got.get("azp") != client: return "fail\tazp is not %s" % client
+        a = got.get("aud"); a = a if isinstance(a, list) else [a]
+        if aud not in a: return "fail\taud does not name %s" % aud
+        exp, iat = got.get("exp"), got.get("iat")
+        if not isinstance(exp, (int, float)) or not isinstance(iat, (int, float)): return "fail\tno exp/iat"
+        ttl = int(exp - iat)
+        if ttl > maxttl: return "fail\tit lives %ds, the backend accepts at most %ds" % (ttl, maxttl)
+        sc = [x for x in str(got.get("scope", "")).split() if x.startswith("tplan:")]
+        extra = [x for x in sc if x not in want]
+        if extra: return "fail\tit carries %s, which was not asked for" % " ".join(extra)
+        if want[0] not in sc: return "fail\tit lacks %s" % want[0]
+        return "ok\t%d\t%s" % (ttl, " ".join(sc))
+    print(verdict())
 elif cmd == "pkce":     # verifier, challenge, state
     v = b64(secrets.token_bytes(32))
     print(v, b64(hashlib.sha256(v.encode()).digest()), secrets.token_hex(8))
@@ -516,6 +549,43 @@ else bad "CORS preflight from https://evil.example got Access-Control-Allow-Orig
 
 # ---- 6. Optional authenticated check -------------------------------------------------
 step "6. Sign-in with the smoke user (optional)"
+# 6b. Agent token exchange (roadmap ficha 05), only with AGENT_TOKEN_EXCHANGE=shadow|on: trade the smoke user's access
+# token the way the backend does (its confidential client, secret only through the config on stdin) and check what
+# Keycloak hands back. This is the runbook's hand test (docs/security/agent-token-exchange-runbook.md, step 3).
+agent_xchg() { # scope: one exchange of the token in $T/user_tok
+  fetch_cfg < <(
+    printf 'url = "%s/token"\n' "$OIDC"
+    printf 'user = "%s:%s"\n' "$(cfg_q "$AGENT_CLIENT")" "$(cfg_q "$AGENT_TOKEN_EXCHANGE_CLIENT_SECRET")"
+    printf 'data-urlencode = "grant_type=urn:ietf:params:oauth:grant-type:token-exchange"\n'
+    printf 'data-urlencode = "subject_token=%s"\n' "$(cfg_q "$(h json "$T/user_tok" access_token)")"
+    printf 'data-urlencode = "subject_token_type=urn:ietf:params:oauth:token-type:access_token"\n'
+    printf 'data-urlencode = "requested_token_type=urn:ietf:params:oauth:token-type:access_token"\n'
+    printf 'data-urlencode = "audience=%s"\ndata-urlencode = "scope=%s"\n' "$(cfg_q "$AGENT_AUD")" "$(cfg_q "$1")"
+  )
+}
+agent_exchange_check() {
+  local mode="${AGENT_TOKEN_EXCHANGE:-off}" v why ttl scopes
+  case "$mode" in shadow|on) ;; *) return 0 ;; esac
+  AGENT_CLIENT="${AGENT_TOKEN_EXCHANGE_CLIENT_ID:-tplan-agent-runtime}"
+  AGENT_AUD="${AGENT_TOKEN_EXCHANGE_AUDIENCE:-japan-trip-api}"
+  local scope="${AGENT_TOKEN_EXCHANGE_SCOPE:-tplan:read}" fix="see docs/security/agent-token-exchange-runbook.md (step 2 and Rollback)"
+  if [ -z "${AGENT_TOKEN_EXCHANGE_CLIENT_SECRET:-}" ]; then
+    bad "agent token exchange: AGENT_TOKEN_EXCHANGE=$mode but AGENT_TOKEN_EXCHANGE_CLIENT_SECRET is empty" "$fix"; return
+  fi
+  agent_xchg "$scope"
+  if [ "$R_CODE" != 200 ]; then
+    bad "agent token exchange refused (HTTP $R_CODE, $(h json "$T/b" error))" "$fix: 401 = wrong secret, 400/403 = Standard Token Exchange off on $AGENT_CLIENT or the user's token lacks its audience (sign in again)"
+    return
+  fi
+  IFS=$'\t' read -r v why scopes < <(h delegated "$T/user_tok" "$T/b" "$REALM_URL" "$AGENT_CLIENT" "$AGENT_AUD" "$scope" 600)
+  if [ "$v" = ok ]; then ttl="$why"; good "agent token exchange ($mode): $AGENT_CLIENT got a ${ttl}s token for $AGENT_AUD with $scopes"
+  else bad "agent token exchange: the token is wrong: $why" "$fix"; return; fi
+  agent_xchg "$scope tplan:write"
+  if [ "$R_CODE" != 200 ]; then good "agent token exchange: asking for tplan:write too is refused (HTTP $R_CODE)"; return; fi
+  IFS=$'\t' read -r v why scopes < <(h delegated "$T/user_tok" "$T/b" "$REALM_URL" "$AGENT_CLIENT" "$AGENT_AUD" "$scope" 600)
+  if [ "$v" = ok ]; then good "agent token exchange: asking for tplan:write too comes back narrowed to $scopes"
+  else bad "agent token exchange widens: asking for tplan:write too returned a token where $why" "the backend still refuses it, but the realm policy is loose: add a client policy with downscope before AGENT_TOKEN_EXCHANGE=on ($fix)"; fi
+}
 smoke_login() {
   local ru="$PAGES_BASE/${PAGES[0]}" verifier challenge state action hu hp loc code AT RT n at2 rt2
   for v in "$SMOKE_USERNAME" "$SMOKE_PASSWORD"; do
@@ -558,6 +628,7 @@ smoke_login() {
     )
   }
   tok authorization_code "code=$code" "redirect_uri=$ru" "code_verifier=$verifier"
+  cp "$T/b" "$T/user_tok"   # the login answer, kept in the private temp dir: the subject token of the agent check
   AT="$(h json "$T/b" access_token)"; RT="$(h json "$T/b" refresh_token)"
   if [ -z "$AT" ] || [ -z "$RT" ]; then bad "step 6: token exchange failed (HTTP $R_CODE)" "./scripts/compose.sh logs --tail=50 keycloak"; return; fi
   if [ "$(hdr access-control-allow-origin)" = "$FRONTEND_ORIGIN" ]; then good "token endpoint answers CORS for $FRONTEND_ORIGIN"
@@ -571,6 +642,7 @@ smoke_login() {
   api_get "$AT" /trips
   if [ "$R_CODE" = 200 ]; then good "GET /trips with the access token: 200"
   else bad "GET /trips with a valid token: $R_CODE (expected 200)" "403 email_not_verified: the smoke user's e-mail is not verified (use scripts/add-user.sh); else ./scripts/compose.sh logs backend"; fi
+  agent_exchange_check
   tok refresh_token "refresh_token=$RT"
   at2="$(h json "$T/b" access_token)"; rt2="$(h json "$T/b" refresh_token)"
   if [ -n "$at2" ]; then

@@ -69,6 +69,19 @@ expect_eq "load_env_file keeps spaces/<> and strips quotes, never evaluates" \
 out="$(EMAIL_FROM=override bash -c '. "$1/lib/common.sh"; load_env_file "$2"; printf %s "$EMAIL_FROM"' _ "$SCRIPTS" "$WORK/.env")"
 expect_eq "environment wins over .env (like docker compose)" override "$out"
 
+# env_put: how keycloak-apply.sh writes the Keycloak client secrets and the agent's default mode into .env.
+EP="$WORK/envput"; printf 'A=1\n# AGENT_TOKEN_EXCHANGE=off\nS=old\nB=2\n' > "$EP"; chmod 600 "$EP"
+ep() { bash -c '. "$1/lib/common.sh"; env_put "$2" "$3" "$4" ${5:+"$5"}' _ "$SCRIPTS" "$EP" "$@"; }
+expect_eq "env_put replaces a value" written "$(ep S new)"
+expect_eq "  keeps the other lines and moves the key to the end" "A=1|# AGENT_TOKEN_EXCHANGE=off|B=2|S=new" "$(paste -sd'|' "$EP")"
+expect_eq "  keeps the file mode 600" 600 "$(stat -c %a "$EP")"
+expect_eq "env_put with the same value changes nothing" same "$(ep S new)"
+expect_eq "env_put --if-absent ignores a commented-out line and adds the key" written "$(ep AGENT_TOKEN_EXCHANGE shadow --if-absent)"
+expect_eq "env_put --if-absent never overrides the owner's line" kept "$(ep AGENT_TOKEN_EXCHANGE on --if-absent)"
+expect_eq "  which stays as it was" shadow "$(sed -n 's/^AGENT_TOKEN_EXCHANGE=//p' "$EP")"
+expect_eq "keycloak-apply.sh stores the agent secret only from the Terraform output, and the mode only if absent" 2 \
+  "$(grep -cE 'tf output -raw agent_runtime_client_secret|env_put "\$ENV_FILE" AGENT_TOKEN_EXCHANGE shadow --if-absent' "$SCRIPTS/keycloak-apply.sh")"
+
 # --- mode derivation ------------------------------------------------------------
 expect_eq "single-host defaults" \
   "https://legion-server.tailad4a36.ts.net/auth|https://legion-server.tailad4a36.ts.net/api|local-proxy|single-host|2|legion-server.tailad4a36.ts.net|https://manudubo.github.io" \
@@ -1850,6 +1863,29 @@ for secret in Sup3r-S3cret-PW FAKE-ACCESS FAKE-REFRESH FAKECODE; do
 done
 expect_eq "smoke: every curl call has --max-time" 0 "$(grep -vc -- '--max-time' "$SM/curl.log")"
 expect_eq "smoke: no curl call skips TLS verification" 0 "$(grep -cE -- '(^| )(-k|--insecure)( |$)' "$SM/curl.log")"
+
+# Agent token exchange (roadmap ficha 05): smoke.sh does the runbook's hand test once AGENT_TOKEN_EXCHANGE is shadow/on.
+AX=(AGENT_TOKEN_EXCHANGE=shadow AGENT_TOKEN_EXCHANGE_CLIENT_SECRET=FAKE-AGENT-SECRET)
+smoke -- "${AX[@]}"
+expect_eq "smoke: agent exchange on a healthy realm passes (exit 0)" 0 "$rc"
+expect_has "  the exchanged token is checked" "agent token exchange (shadow): tplan-agent-runtime got a 300s token for japan-trip-api with tplan:read" "$out"
+expect_has "  asking for more is refused" "asking for tplan:write too is refused (HTTP 400)" "$out"
+expect_has "  two more checks than the default run" "Smoke test passed: 24 checks, 0 warning(s)." "$out"
+for secret in FAKE-AGENT-SECRET FAKE-DELEGATED FAKE-ACCESS; do
+  case "$out" in *"$secret"*) t_fail "smoke: output never shows $secret" ;; *) t_ok "smoke: output never shows $secret" ;; esac
+  if grep -q "$secret" "$SM/curl.log"; then t_fail "smoke: $secret never on a curl command line"; else t_ok "smoke: $secret never on a curl command line"; fi
+done
+smoke --
+expect_has "smoke: with the exchange off it is not tried" "Smoke test passed: 22 checks" "$out"
+expect_not_has "  and says nothing about it" "agent token exchange" "$out"
+smoke xchg_narrow -- "${AX[@]}"
+expect_has "smoke: a realm that drops tplan:write passes" "asking for tplan:write too comes back narrowed to tplan:read" "$out"
+smoke_fails "the exchange on without its secret" none "AGENT_TOKEN_EXCHANGE=on but AGENT_TOKEN_EXCHANGE_CLIENT_SECRET is empty" AGENT_TOKEN_EXCHANGE=on
+smoke_fails "a wrong agent secret" none "agent token exchange refused (HTTP 401, unauthorized_client)" AGENT_TOKEN_EXCHANGE=shadow AGENT_TOKEN_EXCHANGE_CLIENT_SECRET=wrong
+smoke_fails "Standard Token Exchange off on the client" xchg_off "agent token exchange refused (HTTP 403, access_denied)" "${AX[@]}"
+smoke_fails "a realm that grants tplan:write" xchg_widen "agent token exchange widens: asking for tplan:write too returned a token where it carries tplan:write" "${AX[@]}"
+smoke_fails "an hour-long delegated token" xchg_long "the token is wrong: it lives 3600s, the backend accepts at most 600s" "${AX[@]}"
+smoke_fails "a delegated token for someone else" xchg_other_sub "the token is wrong: sub is not the smoke user's" "${AX[@]}"
 
 smoke_fails "a redirect page missing in Keycloak" missing_page=trip-edit.html "login from trip-edit.html would fail: Keycloak says 'Invalid parameter: redirect_uri'"
 expect_has "  the hint says keycloak-apply" "./scripts/keycloak-apply.sh" "$out"

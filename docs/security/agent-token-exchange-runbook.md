@@ -60,25 +60,20 @@ Nunca dos pasos en un mismo apply.
      Exchange" esté prendido. Lo prende el atributo propio del provider, `standard_token_exchange_enabled` (el
      provider 5.10.0 rechaza `standard.token.exchange.enabled` dentro de `extra_config`). No se probó contra un Keycloak
      real; si el switch quedó apagado, prendelo a mano y avisá.
-3. **Probá el grant a mano** (desde el host, red interna; reemplazá los valores; no pegues tokens en ningún lado):
-   ```bash
-   SECRET=$(terraform -chdir=deploy/selfhost/state/terraform/keycloak output -raw agent_runtime_client_secret)
-   # USER_TOKEN: un access token tuyo de la SPA, emitido DESPUÉS del paso 2 (cerrá y abrí sesión).
-   curl -s -u "tplan-agent-runtime:$SECRET" \
-     -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-     -d subject_token="$USER_TOKEN" \
-     -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \
-     -d requested_token_type=urn:ietf:params:oauth:token-type:access_token \
-     -d audience=japan-trip-api -d scope=tplan:read \
-     http://keycloak:8080/auth/realms/japan-trip/protocol/openid-connect/token \
-     | jq -r .access_token | cut -d. -f2 | base64 -d 2>/dev/null | jq '{sub, azp, aud, scope, exp, iat}'
-   ```
-   Esperado: tu `sub`, `azp` `tplan-agent-runtime`, `aud` con `japan-trip-api`, `scope` con `tplan:read` y **sin**
-   `tplan:write` ni `tplan:account`, `exp - iat` = 300. Probá también `-d scope="tplan:read tplan:write"`: debe
-   fallar (400 `invalid_scope`) o volver sin `tplan:write`; si vuelve con `tplan:write`, **pará**: el backend igual lo
-   rechazaría, pero la política del realm está floja (agregá un perfil de client policy con `downscope` antes de seguir).
-4. **Shadow una semana.** En `deploy/selfhost/.env`: `AGENT_TOKEN_EXCHANGE=shadow` y
-   `AGENT_TOKEN_EXCHANGE_CLIENT_SECRET=<el secreto>` (modo 600 como el resto). `./scripts/deploy.sh --no-build`. Cada run
+3. **La prueba del grant la hace el smoke test.** No hace falta copiar ningún token: con `AGENT_TOKEN_EXCHANGE=shadow`
+   (paso 4), `./scripts/smoke.sh` entra con el usuario de smoke (`SMOKE_USERNAME`/`SMOKE_PASSWORD` en `.env`), canjea
+   su access token con `tplan-agent-runtime` igual que el backend y verifica `iss`, `sub` (el del usuario), `azp`
+   `tplan-agent-runtime`, `aud` con `japan-trip-api`, vida de a lo sumo 600 s (el cliente da 300) y `scope` con
+   `tplan:read` y sin nada más de `tplan:`. Después pide `tplan:read tplan:write`: pasa si Keycloak lo rechaza o lo
+   devuelve sin `tplan:write`; si vuelve con `tplan:write`, falla con la indicación de agregar un perfil de client
+   policy con `downscope` antes de pasar a `on`. El secreto va por la config de curl en stdin, nunca en la línea de
+   comandos, y no se imprime ningún token. Shadow no le cambia nada a la persona si el canje falla, así que es seguro
+   probar así. Con `AGENT_TOKEN_EXCHANGE=off` el smoke no prueba el canje.
+4. **Shadow una semana.** `./scripts/keycloak-apply.sh --yes` lee el secreto de `tplan-agent-runtime` del estado de
+   Terraform y lo escribe en `.env` como `AGENT_TOKEN_EXCHANGE_CLIENT_SECRET` (sin mostrarlo, modo 600), y la primera
+   vez agrega `AGENT_TOKEN_EXCHANGE=shadow`; si `.env` ya tiene una línea `AGENT_TOKEN_EXCHANGE`, no la toca. Después
+   `./scripts/deploy.sh --no-build`, que reinicia el backend y corre el smoke: tiene que pasar con las dos líneas
+   `agent token exchange`. Cada run
    del agente hace el exchange y lo registra; si falla, el run sigue como antes.
    ```bash
    docker compose logs backend --since 168h | grep -c '"agent.delegation".*"outcome":"granted"'
@@ -90,7 +85,7 @@ Nunca dos pasos en un mismo apply.
 
 ## Rollback
 
-`AGENT_TOKEN_EXCHANGE=off` y deploy: el agente vuelve a leer con el acceso de la persona. Recién después, si querés
+`AGENT_TOKEN_EXCHANGE=off` en `.env` y deploy (keycloak-apply no vuelve a cambiarlo): el agente vuelve a leer con el acceso de la persona. Recién después, si querés
 sacar el cliente, `"agent_token_exchange": false` y apply (borra el cliente y el mapper de la SPA; los tokens ya
 emitidos con la audiencia extra siguen siendo válidos para la API, que acepta cualquier `aud` de `VALID_AUDIENCES`).
 

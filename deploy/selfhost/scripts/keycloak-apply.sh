@@ -436,24 +436,37 @@ fi
 # .env (mode 600), never to the terminal. The backend reads it at start: if it
 # changed, ./scripts/deploy.sh (or compose up -d backend) restarts it.
 store_recovery_secret() {
-  local secret current tmp
+  local secret
   secret="$(tf output -raw recovery_client_secret 2>/dev/null)" || secret=""
   if [ -z "$secret" ]; then
     warn "No travelmap-recovery secret in the Terraform outputs; e-mail recovery stays off."
-    return 0
+  else
+    [[ "$secret" =~ ^[A-Za-z0-9_-]+$ ]] || die "Unexpected travelmap-recovery secret format; not written to .env."
+    case "$(env_put "$ENV_FILE" KEYCLOAK_RECOVERY_CLIENT_SECRET "$secret")" in
+      same) ok "travelmap-recovery secret already in $ENV_FILE" ;;
+      *) ok "travelmap-recovery secret written to $ENV_FILE (not shown). Restart the backend: ./scripts/deploy.sh" ;;
+    esac
   fi
-  [[ "$secret" =~ ^[A-Za-z0-9_-]+$ ]] || die "Unexpected travelmap-recovery secret format; not written to .env."
-  current="$(sed -n 's/^KEYCLOAK_RECOVERY_CLIENT_SECRET=//p' "$ENV_FILE" | tail -n 1)"
-  if [ "$current" = "$secret" ]; then
-    ok "travelmap-recovery secret already in $ENV_FILE"
-    return 0
+  store_agent_secret
+}
+
+# The planner agent's tplan-agent-runtime secret (Terraform agent_token_exchange = true, roadmap ficha 05) goes the same
+# way into AGENT_TOKEN_EXCHANGE_CLIENT_SECRET, and the first time AGENT_TOKEN_EXCHANGE=shadow is added: the agent
+# exchanges and logs, a failure changes nothing for the person, and smoke.sh checks the exchange from then on.
+# An AGENT_TOKEN_EXCHANGE line already in .env (off, shadow or on) is the owner's and is never touched.
+# docs/security/agent-token-exchange-runbook.md
+store_agent_secret() {
+  local secret
+  secret="$(tf output -raw agent_runtime_client_secret 2>/dev/null)" || secret=""
+  [ -n "$secret" ] && [ "$secret" != null ] || return 0
+  [[ "$secret" =~ ^[A-Za-z0-9_-]+$ ]] || die "Unexpected tplan-agent-runtime secret format; not written to .env."
+  case "$(env_put "$ENV_FILE" AGENT_TOKEN_EXCHANGE_CLIENT_SECRET "$secret")" in
+    same) ok "tplan-agent-runtime secret already in $ENV_FILE" ;;
+    *) ok "tplan-agent-runtime secret written to $ENV_FILE (not shown)" ;;
+  esac
+  if [ "$(env_put "$ENV_FILE" AGENT_TOKEN_EXCHANGE shadow --if-absent)" = written ]; then
+    ok "AGENT_TOKEN_EXCHANGE=shadow added to $ENV_FILE. Restart the backend and check the exchange: ./scripts/deploy.sh --no-build"
   fi
-  tmp="$(mktemp "$ENV_FILE.XXXXXX")"
-  chmod 600 "$tmp"
-  grep -v '^KEYCLOAK_RECOVERY_CLIENT_SECRET=' "$ENV_FILE" > "$tmp" || true
-  printf 'KEYCLOAK_RECOVERY_CLIENT_SECRET=%s\n' "$secret" >> "$tmp"
-  mv "$tmp" "$ENV_FILE"
-  ok "travelmap-recovery secret written to $ENV_FILE (not shown). Restart the backend: ./scripts/deploy.sh"
 }
 
 # --- Plan / apply ---------------------------------------------------------------------

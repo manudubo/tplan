@@ -8,6 +8,8 @@ Healthy by default. FLAGS_FILE (read on every request) holds one flag per line t
 break one thing at a time: missing_page=<page>, wildcard, issuer_mismatch,
 admin_open, protected_open, no_csp, csp_inline, no_api_hsts, no_pages_hsts, cors_wildcard,
 ready_503, no_spanish, reg_open, no_token_cors, logout_noop, no_nosniff.
+Agent token exchange (client tplan-agent-runtime, secret FAKE-AGENT-SECRET): xchg_off, xchg_widen, xchg_narrow
+(tplan:write asked is dropped instead of refused), xchg_long, xchg_other_sub.
 Transient network failure: transient=N drops (closes without answering) the first N requests to
 /api/health/ready, then answers normally; N=99 never answers. GET /__reset clears the counters and
 GET /__hits?p=<path> answers how many requests that path got (to prove which ones were retried).
@@ -41,6 +43,10 @@ EXTRA_URLS = os.environ.get("FAKE_EXTRA_URLS", "").split()
 BASE_PATH = "" if SELFHOST else "/tplan"
 STATE = {"hits": {}, "dropped": 0, "challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
 LOCK = threading.Lock()
+
+
+def jwt(claims, sig):
+    return "%s.%s.%s" % (b64(b'{"alg":"RS256","typ":"JWT"}'), b64(json.dumps(claims).encode()), sig)
 
 
 def flags():
@@ -259,15 +265,43 @@ class H(BaseHTTPRequestHandler):
                     b64(hashlib.sha256(b.get("code_verifier", "").encode()).digest()) == chal
             elif b.get("grant_type") == "refresh_token":
                 good = b.get("refresh_token") in STATE["refresh"] and b["refresh_token"] not in STATE["revoked"]
+            elif b.get("grant_type") == "urn:ietf:params:oauth:grant-type:token-exchange":
+                return self.exchange(b, f)
             else:
                 good = False
             if not good:
                 return self.send(400, '{"error":"invalid_grant"}', headers=h)
             STATE["n"] += 1
-            at, rt = f"FAKE-ACCESS-TOKEN-{STATE['n']}", f"FAKE-REFRESH-TOKEN-{STATE['n']}"
+            # JWT-shaped (the agent check reads sub); the signature segment keeps the literal marker the leak tests grep.
+            at, rt = jwt({"sub": "smoke-sub", "azp": "japan-trip-frontend"}, f"FAKE-ACCESS-TOKEN-{STATE['n']}"), f"FAKE-REFRESH-TOKEN-{STATE['n']}"
             STATE["access"].add(at)
             STATE["refresh"][rt] = True
         self.send(200, json.dumps({"access_token": at, "refresh_token": rt, "token_type": "Bearer"}), headers=h)
+
+    def exchange(self, b, f):
+        """Keycloak's standard token exchange for the agent's client (called with LOCK held). Faults: xchg_off (the
+        client's switch is off), xchg_widen (tplan:write granted when asked), xchg_long (an hour-long token),
+        xchg_other_sub (a token for someone else)."""
+        auth = self.headers.get("Authorization", "")
+        if auth != "Basic " + base64.b64encode(b"tplan-agent-runtime:FAKE-AGENT-SECRET").decode():
+            return self.send(401, '{"error":"unauthorized_client"}')
+        if "xchg_off" in f:
+            return self.send(403, '{"error":"access_denied"}')
+        if b.get("subject_token") not in STATE["access"] or b.get("audience") != "japan-trip-api":
+            return self.send(400, '{"error":"invalid_request"}')
+        asked = b.get("scope", "").split()
+        if any(x not in ("tplan:read", "tplan:write") for x in asked):
+            return self.send(400, '{"error":"invalid_scope"}')
+        granted = [x for x in asked if x == "tplan:read" or "xchg_widen" in f]
+        if "tplan:write" in asked and "xchg_widen" not in f and "xchg_narrow" not in f:
+            return self.send(400, '{"error":"invalid_scope"}')
+        STATE["n"] += 1
+        iat = 1800000000
+        tok = jwt({"iss": f"{self.origin()}/auth/realms/{REALM}", "sub": "someone-else" if "xchg_other_sub" in f else "smoke-sub",
+                   "azp": "tplan-agent-runtime", "aud": ["japan-trip-api"], "scope": " ".join(["profile"] + granted),
+                   "iat": iat, "exp": iat + (3600 if "xchg_long" in f else 300)}, f"FAKE-DELEGATED-{STATE['n']}")
+        self.send(200, json.dumps({"access_token": tok, "token_type": "Bearer",
+                                   "issued_token_type": "urn:ietf:params:oauth:token-type:access_token"}))
 
     def pages(self, page, f):
         h = {}

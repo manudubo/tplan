@@ -60,6 +60,21 @@ load_env_file() {
 
 # Load .env and compute the derived settings both modes need. Exports them so
 # docker compose interpolates them (shell env beats .env in compose).
+# env_put FILE KEY VALUE [--if-absent]: set KEY=VALUE in the .env file (mode 600 kept), replacing an earlier KEY line;
+# with --if-absent, leave the file alone when it already has a KEY line (commented-out lines do not count). The value
+# never reaches the terminal or a command line of another program. Prints "same", "kept" or "written".
+env_put() {
+  local file="$1" key="$2" value="$3" tmp
+  if [ "${4:-}" = --if-absent ] && grep -q "^${key}=" "$file"; then printf kept; return 0; fi
+  if [ "$(sed -n "s/^${key}=//p" "$file" | tail -n 1)" = "$value" ] && grep -q "^${key}=" "$file"; then printf same; return 0; fi
+  tmp="$(mktemp "$file.XXXXXX")"
+  chmod 600 "$tmp"
+  grep -v "^${key}=" "$file" > "$tmp" || true
+  printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  mv "$tmp" "$file"
+  printf written
+}
+
 load_config() {
   if [ ! -f "$ENV_FILE" ]; then
     die "$ENV_FILE not found. Run: cp $SELFHOST_DIR/.env.example $ENV_FILE && chmod 600 $ENV_FILE && $SELFHOST_DIR/scripts/gen-secrets.sh"
