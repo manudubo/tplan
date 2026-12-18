@@ -61,3 +61,11 @@ f138dfe8c0d4db96e4e24656d33ae3662b02310b:backend/src/routes/idempotency.test.ts:
 076f4e31cec8f17f0fc475456a5bf9745d8c1d44:frontend/tests/first-stop-notice.test.ts:generic-api-key:21
 b5d7d9ceac502bb408b41ef0e88960d34c798bbe:frontend/tests/ai-planner-resume-stages.test.ts:gcp-api-key:13
 c808785e6a178e77c826c79782ca620096615098:backend/src/routes/location.test.ts:generic-api-key:21
+# Dec 17 2026 roadmap merges: none is a credential. A made-up invite token and a fake unsigned JWT in frontend tests,
+# a JWT-shaped fixture whose signature reads SUBJECT-SIGNATURE-must-never-be-logged, a literal Idempotency-Key in a
+# bank test, and a runbook curl that reads the secret from a file on the server at run time.
+e8e689947f031b19d9d6bf8f7dd4b05837480113:frontend/tests/invite-links.test.ts:generic-api-key:15
+a75a784385fe45d9ee9240183e1df6df2eef190d:frontend/tests/dpop.test.ts:generic-api-key:58
+33f242147a1280ed50e88c0006e74d59f62792ce:docs/security/mcp-remoto-runbook.md:curl-auth-user:103
+478df98376d53f8ea46f39007ff3e0613760e29b:backend/src/auth/token-exchange.test.ts:jwt:19
+a97bc0524388442cd1ba864f6678bc62d4218873:backend/src/routes/bank.test.ts:generic-api-key:200
