@@ -13,7 +13,10 @@ import { checkBudget, measureDist, summarize, upFrontAssets, type BundleBudget }
 
 const DIST = path.resolve(__dirname, '../dist');
 const REQUIRE = process.env['BUNDLE_BUDGET_REQUIRE'] === '1';
-const budget = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../build/bundle-budget.json'), 'utf8')) as BundleBudget;
+// The default budget is for the build CI tests with (switches off). BUNDLE_BUDGET_FILE points at another one, relative to
+// frontend/: the production-flags run (ci.yml e2e-prodflags) checks its build against build/bundle-budget.prod-flags.json.
+const BUDGET_FILE = process.env['BUNDLE_BUDGET_FILE'] ?? 'build/bundle-budget.json';
+const budget = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', BUDGET_FILE), 'utf8')) as BundleBudget;
 
 const tmp: string[] = [];
 afterEach(() => {
@@ -71,7 +74,7 @@ describe('built dist is within the bundle budget', () => {
   it.skipIf(!built)('stays at or under every ceiling', () => {
     const m = measureDist(DIST);
     const table = summarize(m, budget);
-    if (process.env['GITHUB_STEP_SUMMARY']) fs.appendFileSync(process.env['GITHUB_STEP_SUMMARY'], `### Bundle budget\n\n${table}\n`);
+    if (process.env['GITHUB_STEP_SUMMARY']) fs.appendFileSync(process.env['GITHUB_STEP_SUMMARY'], `### Bundle budget (${BUDGET_FILE})\n\n${table}\n`);
     expect(checkBudget(m, budget), table).toEqual([]);
   });
 });

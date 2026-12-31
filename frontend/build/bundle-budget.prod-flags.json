@@ -1,0 +1,37 @@
+{
+  "note": "Ceilings for the build made with the production switches (scripts/ci/prod-flags.mjs reads them from the self-hosting compose files; CI job e2e-prodflags, BUNDLE_BUDGET_FILE=build/bundle-budget.prod-flags.json). Created 2026-12-31 (second round, item 2): every up-front page ceiling is ceil(measured*1.02) with the CI build env plus those switches; the totals and the largest chunk are the ones of build/bundle-budget.json, which this build is inside of. Measured: total JS 550955, total CSS 58476, largest chunk 55602, up-front JS dashboard 88028, index 63782, profile 67383, recover 61789, tokyo 63468, trip-edit 207614, trip 116676; up-front CSS as in the default build (the switches are read at run time, so a switch that is on adds little up front: its code ships either way, and the lazy parts only load when used). Raising a number is a decision: say why in the commit.",
+  "totalJs": 555973,
+  "totalCss": 59646,
+  "largestJs": 56625,
+  "pageJs": 135000,
+  "pageCss": 20000,
+  "pageOverrides": {
+    "index.html": {
+      "js": 65058,
+      "css": 10815
+    },
+    "tokyo.html": {
+      "js": 64738,
+      "css": 11310
+    },
+    "dashboard.html": {
+      "js": 89789,
+      "css": 16794
+    },
+    "trip.html": {
+      "js": 135000
+    },
+    "trip-edit.html": {
+      "css": 28053,
+      "js": 211767
+    },
+    "profile.html": {
+      "js": 68731,
+      "css": 12734
+    },
+    "recover.html": {
+      "js": 62151,
+      "css": 11775
+    }
+  }
+}
