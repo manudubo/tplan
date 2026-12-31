@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { credentialsAllowedOn } from './targets.mjs';
 
 const require = createRequire(import.meta.url);
@@ -259,6 +260,41 @@ async function auditPage({ context, viewport, route, screenshotsToKeep, tagPrefi
   }
 }
 
+/**
+ * The realm's browser flow asks for the address first and the password on the next page (terraform/keycloak/flows.tf:
+ * auth-username-form, then auth-password-form; issue #208). A passkey-first account gets a choice page in between,
+ * left with "Try another way". Same steps as signInWithPassword in tests/e2e/fixtures/realStackApp.ts. The password is
+ * typed only on the expected IdP host (AI-02), checked again on the password page.
+ */
+export async function signInIdentityFirst(page, username, password, { idpOrigin = QA_IDP_ORIGIN, timeout = 15000 } = {}) {
+  const refuseOffIdp = (what) => {
+    if (!credentialsAllowedOn(page.url(), idpOrigin)) {
+      throw new Error(`${what} form on unexpected host ${new URL(page.url()).host}; refusing to type the QA ${what.toLowerCase()}`);
+    }
+  };
+  const userField = page.locator('#username, input[name="username"]').first();
+  await userField.waitFor({ timeout });
+  refuseOffIdp('Username');
+  await userField.fill(username);
+  await Promise.all([
+    page.waitForLoadState('domcontentloaded'),
+    page.locator('#kc-login, button[type="submit"], input[type="submit"]').first().click(),
+  ]);
+  const passwordField = page.locator('#password, input[name="password"]').first();
+  const tryAnother = page.locator('#try-another-way').first();
+  await passwordField.or(tryAnother).first().waitFor({ timeout });
+  if (await tryAnother.isVisible()) {
+    await tryAnother.click();
+    const option = page.locator('#kc-select-credential-form button', { hasText: /password|contraseña/i }).filter({ hasNotText: /passkey|clave de acceso/i });
+    await option.first().click();
+    await passwordField.waitFor({ timeout });
+  }
+  // The second step is another page: check its host again before the password.
+  refuseOffIdp('Password');
+  await passwordField.fill(password);
+  await page.locator('#kc-login, button[type="submit"], input[type="submit"]').first().click();
+}
+
 async function runAuthenticatedAudit(browser, screenshotsToKeep) {
   if (!QA_USERNAME || !QA_PASSWORD) {
     return { enabled: false, reason: 'QA_USERNAME / QA_PASSWORD not configured' };
@@ -290,11 +326,21 @@ async function runAuthenticatedAudit(browser, screenshotsToKeep) {
     if (!credentialsAllowedOn(page.url(), QA_IDP_ORIGIN)) {
       return { enabled: true, success: false, reason: `Login form on unexpected host ${new URL(page.url()).host}; refusing to type credentials` };
     }
-    await page.fill('#username, input[name="username"]', QA_USERNAME);
-    await page.fill('#password, input[name="password"]', QA_PASSWORD);
-    await page.click('#kc-login, button[type="submit"], input[type="submit"]');
+    await signInIdentityFirst(page, QA_USERNAME, QA_PASSWORD);
 
-    await page.waitForURL((url) => url.toString().startsWith(BASE_URL), { timeout: 20000 });
+    // Back in the app, or stopped at a step of the realm the audit does not take for the account: a new account is asked
+    // to create a passkey (Keycloak's webauthn-register required action, checked against the local stack). The audit
+    // never creates a credential, so it says so instead of waiting for a return that never comes.
+    const landed = await Promise.race([
+      page.waitForURL((url) => url.toString().startsWith(BASE_URL), { timeout: 20000 }).then(() => 'app'),
+      page.locator('#registerWebAuthn, #kc-webauthn-settings-form').first().waitFor({ timeout: 20000 }).then(() => 'passkey-setup'),
+    ]).catch(() => 'timeout');
+    if (landed === 'passkey-setup') {
+      return { enabled: true, success: false, reason: 'The QA account is asked to create a passkey (required action): set the account up once by hand; the audit creates no credential' };
+    }
+    if (landed !== 'app') {
+      return { enabled: true, success: false, reason: `No return to ${new URL(BASE_URL).host} after the password step` };
+    }
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
     await page.waitForTimeout(1000);
 
@@ -385,7 +431,10 @@ async function main() {
   console.log(`Screenshots (${capturedScreenshots.length}): ${capturedScreenshots.join(', ')}`);
 }
 
-main().catch((err) => {
-  console.error('Fatal error in e2e-audit.mjs:', err);
-  process.exit(1);
-});
+// Run as a script (the workflow); imported (a test, a local check of signInIdentityFirst) it only exports.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error('Fatal error in e2e-audit.mjs:', err);
+    process.exit(1);
+  });
+}

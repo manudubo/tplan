@@ -124,9 +124,20 @@ describe('QA audit workflow: no free target, credentials only on the IdP host (A
     const meta = analyze.steps.find((s) => (s as { id?: string }).id === 'meta')!;
     expect(meta.run).toContain('node scripts/qa/targets.mjs "$TARGET"');
     const audit = readFileSync(resolve(__dirname, '../../scripts/qa/e2e-audit.mjs'), 'utf8');
-    const check = audit.indexOf('credentialsAllowedOn(page.url(), QA_IDP_ORIGIN)');
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(audit.indexOf("page.fill('#username"));
+    // The realm asks in two steps (#208: username, then password): each field is typed only after its page's host was
+    // checked against the IdP origin, inside signInIdentityFirst, and the audit signs in only through it.
+    const fn = audit.slice(audit.indexOf('export async function signInIdentityFirst'));
+    const body = fn.slice(0, fn.indexOf('\n}\n'));
+    expect(body).toContain('credentialsAllowedOn(page.url(), idpOrigin)');
+    const userFill = body.indexOf('userField.fill(username)');
+    const passFill = body.indexOf('passwordField.fill(password)');
+    expect(userFill).toBeGreaterThan(-1);
+    expect(passFill).toBeGreaterThan(userFill);
+    expect(body.lastIndexOf("refuseOffIdp('Username')", userFill)).toBeGreaterThan(-1);
+    const passCheck = body.lastIndexOf("refuseOffIdp('Password')", passFill);
+    expect(passCheck).toBeGreaterThan(userFill);
+    expect(audit).toContain('signInIdentityFirst(page, QA_USERNAME, QA_PASSWORD');
+    expect(audit, 'no other place types into the sign-in form').not.toMatch(/page\.fill\('#(username|password)/);
   });
 });
 
