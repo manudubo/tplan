@@ -33,6 +33,16 @@ export const MARKER_SPACING_FLOOR = 28;
 /** Half of the largest icon box (the 32 px hotel marker): how far a marker box reaches from its centre. */
 export const MARKER_REACH = 16;
 
+/** Half of a numbered marker's icon box (28 px). */
+export const STOP_REACH = 14;
+
+/**
+ * Lowest centre-to-centre distance at which no two icon boxes touch, even a stop next to the hotel: 14 + 16 = 30.
+ * The boxes are what a tap or a click lands on; with 29 (34 x 0.86) the hotel's box and its nearest stop's box
+ * overlapped by 1 px at the city zoom (audit 2026-12-31).
+ */
+export const BOX_SPACING_MIN = STOP_REACH + MARKER_REACH;
+
 /** A screen rectangle (layer-point px) that marker boxes must stay out of, e.g. a map control. */
 export interface KeepOut {
   left: number;

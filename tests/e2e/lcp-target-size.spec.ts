@@ -41,7 +41,7 @@ test.describe('@qa-noauth LCP and target size', () => {
       const rects = await markers.evaluateAll((els) => els.map((e) => {
         const box = e.getBoundingClientRect();
         const mark = (e.querySelector('.numbered-marker, .hotel-marker') as HTMLElement).getBoundingClientRect();
-        return { w: box.width, h: box.height, x: mark.x, y: mark.y, markW: mark.width, markH: mark.height };
+        return { w: box.width, h: box.height, bx: box.x, by: box.y, x: mark.x, y: mark.y, markW: mark.width, markH: mark.height };
       }));
       for (const r of rects) {
         expect(r.w).toBeGreaterThanOrEqual(24);
@@ -55,6 +55,17 @@ test.describe('@qa-noauth LCP and target size', () => {
           const b = rects[j];
           const overlap = a.x < b.x + b.markW && b.x < a.x + a.markW && a.y < b.y + b.markH && b.y < a.y + a.markH;
           expect(overlap, `markers ${i} and ${j} overlap`).toBe(false);
+        }
+      }
+      // The boxes take the tap and the click, so no two may overlap either: the hotel's and its nearest stop's used to,
+      // by 1 px at the city zoom (declutter spacing 29 < 14 + 16). Edges may touch.
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i];
+          const b = rects[j];
+          const overlapW = Math.min(a.bx + a.w, b.bx + b.w) - Math.max(a.bx, b.bx);
+          const overlapH = Math.min(a.by + a.h, b.by + b.h) - Math.max(a.by, b.by);
+          expect(overlapW > 0 && overlapH > 0, `marker boxes ${i} and ${j} overlap by ${overlapW.toFixed(1)} x ${overlapH.toFixed(1)} px`).toBe(false);
         }
       }
       // keyboard: markers stay focusable and show a focus ring

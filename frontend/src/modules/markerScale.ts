@@ -1,5 +1,5 @@
 import type * as L from 'leaflet';
-import { MARKER_SPACING } from './declutter';
+import { BOX_SPACING_MIN, MARKER_SPACING } from './declutter';
 
 /**
  * Marker size by zoom (docs/design/ux-redesign-v2/04-map.md). A dense city (Tokyo: about 40 squares in one
@@ -19,9 +19,12 @@ export function markerScaleForZoom(zoom: number): number {
   return MARKER_SCALE_MIN;
 }
 
-/** Minimum centre-to-centre distance for the declutter pass at this zoom (smaller squares need less room). */
+/**
+ * Minimum centre-to-centre distance for the declutter pass at this zoom (smaller squares need less room), never below
+ * BOX_SPACING_MIN: the painted square shrinks, the icon box that takes the tap does not.
+ */
 export function markerSpacingForZoom(zoom: number): number {
-  return Math.round(MARKER_SPACING * markerScaleForZoom(zoom));
+  return Math.max(BOX_SPACING_MIN, Math.round(MARKER_SPACING * markerScaleForZoom(zoom)));
 }
 
 /** Keep `--jp-marker-scale` on the map container in step with the zoom. Returns the stop function. */
