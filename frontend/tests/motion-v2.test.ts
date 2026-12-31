@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dayTabTransition, motionDirection, runMotionTransition, supportsViewTransitions } from '@/modules/motion';
+import { __setMotionStylesReadyForTests, dayTabTransition, motionDirection, runMotionTransition, supportsViewTransitions } from '@/modules/motion';
 import { isMotionV2Enabled } from '@/modules/motionFlag';
 
 type Doc = { startViewTransition?: unknown };
@@ -34,7 +34,7 @@ function reduceMotion(on: boolean): void {
   vi.spyOn(window, 'matchMedia').mockImplementation(((q: string) => ({ matches: on && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia);
 }
 
-beforeEach(() => reduceMotion(false));
+beforeEach(() => { reduceMotion(false); __setMotionStylesReadyForTests(true); });
 afterEach(() => {
   delete (document as unknown as Doc).startViewTransition;
   delete document.documentElement.dataset['motionVt'];
@@ -83,6 +83,18 @@ describe('runMotionTransition', () => {
     expect(vt.calls).toHaveLength(0);
     expect(document.documentElement.dataset['motionVt']).toBeUndefined();
     expect(row.style.getPropertyValue('view-transition-name')).toBe('');
+  });
+
+  it('starts none before styles/motion-v2.css is in the page: its pointer-events rule is what lets the next tap through', async () => {
+    const vt = stubVt();
+    __setMotionStylesReadyForTests(false);
+    const update = vi.fn();
+    expect(runMotionTransition('sheet', update, { enabled: true })).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(vt.calls).toHaveLength(0);
+    expect(document.documentElement.dataset['motionVt']).toBeUndefined();
+    // The call asked for the sheet; once it is there, the next change moves.
+    await vi.waitFor(() => expect(runMotionTransition('sheet', vi.fn(), { enabled: true })).toBe(true));
   });
 
   it('detects the API: without startViewTransition it falls back to an instant update', () => {
@@ -181,7 +193,8 @@ describe('runMotionTransition', () => {
     // gzip on the up-front CSS of every page that loads modules/motion.ts, flag on or off (bundle budget, 2026-12-31).
     const src = read('frontend/src/modules/motion.ts');
     expect(src).not.toMatch(/^import\s+['"]@\/styles\/motion-v2\.css['"]/m);
-    expect(src).toMatch(/if \(isMotionV2Enabled\(\)\) void import\('@\/styles\/motion-v2\.css'\)/);
+    expect(src).toMatch(/if \(isMotionV2Enabled\(\)\) loadStyles\(\);/);
+    expect(src).toMatch(/void import\('@\/styles\/motion-v2\.css'\)/);
   });
 });
 
