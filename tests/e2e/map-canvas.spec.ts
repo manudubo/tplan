@@ -65,16 +65,18 @@ async function emptyMapPoint(page: Page): Promise<{ x: number; y: number }> {
   const candidates = [0.6, 0.8, 0.4, 0.9].flatMap((fy) => [0.5, 0.25, 0.75].map((fx) => ({ x: b.x + b.width * fx, y: b.y + b.height * fy })));
   const onMap = (p: { x: number; y: number }) => page.evaluate(({ x, y }) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40], [28, 28], [-28, 28], [28, -28], [-28, -28]]
     .every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.classList.contains('leaflet-container') === true), p);
+  // A point counts once two polls in a row find it clear: a marker or popup that is still settling moves off a point
+  // between two looks, a free point stays free.
   let found: { x: number; y: number } | null = null;
+  let clearBefore = new Set<number>();
   await expect.poll(async () => {
-    for (const p of candidates) {
-      if (await onMap(p)) {
-        await page.waitForTimeout(300);
-        if (await onMap(p)) { found = p; return true; }
-      }
-    }
-    return false;
-  }).toBe(true);
+    const clearNow = new Set<number>();
+    for (const [i, p] of candidates.entries()) if (await onMap(p)) clearNow.add(i);
+    const both = [...clearNow].find((i) => clearBefore.has(i));
+    clearBefore = clearNow;
+    if (both !== undefined) found = candidates[both]!;
+    return found !== null;
+  }, { intervals: [300] }).toBe(true);
   return found!;
 }
 

@@ -38,8 +38,13 @@ for (const width of [375, 1280]) {
     // the declutter pass keeps is the lowest, and the overlap was. The squares shrink, the boxes keep their size.
     const scale = () => page.locator('#map').evaluate((m) => getComputedStyle(m).getPropertyValue('--jp-marker-scale').trim());
     for (let i = 0; i < 4 && (await scale()) !== '0.86'; i++) {
+      // Where the markers sit: a zoom step moves every marker but one exactly at the centre.
+      const placed = () => page.locator('#map').evaluate((m) => [...m.querySelectorAll<HTMLElement>('.leaflet-marker-icon')].map((e) => e.style.transform).join('|'));
+      const before = await placed();
       await page.locator('#map .leaflet-control-zoom-out').click();
-      await page.waitForTimeout(400); // the zoom animation, then the declutter pass on zoomend
+      // The zoom animation, then the declutter pass on zoomend: wait for the markers to move and the animation class to go.
+      await expect.poll(placed).not.toBe(before);
+      await expect(page.locator('#map .leaflet-map-pane')).not.toHaveClass(/leaflet-zoom-anim/);
     }
     expect(await scale()).toBe('0.86');
     await expect.poll(async () => (await boxes(page)).filter((b) => b.hotel).length).toBe(1);
