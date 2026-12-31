@@ -91,9 +91,20 @@ test.describe('deep link to an activity', () => {
   });
 
   test('the legend row is announced to assistive tech and the map keeps its name', async ({ page }) => {
+    // The announcement node lives one second (announceToScreenReader removes it), so on a slow runner it is gone
+    // before the assertions below get to it: record every node that appears instead of looking for it afterwards.
+    await page.addInitScript(() => {
+      const heard: string[] = [];
+      (window as unknown as { __heard: string[] }).__heard = heard;
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) {
+          if (n instanceof HTMLElement && n.getAttribute('role') === 'status' && n.classList.contains('sr-only')) heard.push(n.textContent ?? '');
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
     await open(page, qs({ tripId: '31', destIndex: '0', day: D2, activity: 'Museum' }));
     await expect(popupTitle(page)).toHaveText('Museum');
-    await expect(page.locator('div[role="status"].sr-only', { hasText: 'Museum, Day 2. Opened on the map.' })).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard.filter((m) => m.includes('Museum, Day 2. Opened on the map.')).length)).toBe(1);
     await expect(page.locator('#map')).toHaveAttribute('aria-label', 'Map of Tokyo');
   });
 
