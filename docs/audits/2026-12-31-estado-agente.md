@@ -10,10 +10,10 @@ correr** (no se pudo ejecutar acá), **descartado** (con motivo).
 
 ## 1. Resumen
 
-- Fase 1: todas las fallas de CI de `main` tienen causa y arreglo en la rama. En las corridas de la rama quedaron en
-  verde CI completo (E2E de chromium, webkit y mobile incluidos), Security & Accessibility y Upgrade compatibility. Keycloak flow falló en
-  la primera corrida por dos specs real-stack viejos, que se arreglaron y pasan 21 de 21 en el stack local; la
-  segunda corrida está en la sección 3.
+- Fase 1: todas las fallas de CI de `main` tienen causa y arreglo en la rama, y los cuatro workflows (CI, Keycloak
+  flow, Security & Accessibility y Upgrade compatibility) terminaron en verde en la punta (3.1). Keycloak flow necesitó
+  una re-corrida por un hallazgo abierto: con dos pestañas, una clave de la cuenta puede quedar en el navegador después
+  de cerrar sesión (sección 3, corrida 3). Queda un flaky preexistente de `main` en `dashboard-auth-pending.test.ts`.
 - Un solo bug de producto en los E2E: renombrar un lugar dejaba el link de Maps con el nombre viejo (`e0723901`).
 - Fase 2: un hallazgo arreglado (500 en tres rutas de OTP con un correo que el mailer rechaza, `4651ddd3`); el resto,
   sin hallazgos o informativos. JWT manipulados y fuzz corridos contra el stack local; ZAP no se pudo correr.
@@ -104,9 +104,43 @@ Números de la corrida 1:
   archivo (las importaciones dinámicas del dashboard resuelven en tiempo real mientras el test usa timers falsos), no de
   esta rama. No encontré la causa exacta y no lo toqué. Está en la sección 9.
 
-### Corrida 3, sobre `200dfeb5`
+### Corrida 3, sobre `200dfeb5` (Security sobre `bf8b3b17`)
 
-Ver 3.1.
+| Workflow | Resultado |
+| --- | --- |
+| [CI 53007127531](https://github.com/manudubo/tplan/actions/runs/53007127531) | **success**, todos los jobs (números en 3.1) |
+| [Keycloak flow 53007130206](https://github.com/manudubo/tplan/actions/runs/53007130206) | idp-flow: terraform test 175/0; real-stack 154 + 7 pasan, después 40 pasan y 1 falla: `real-stack-journeys.spec.ts:682` (abajo). Re-corrida del job (la única permitida): **success** |
+| [Security & Accessibility 53007132886](https://github.com/manudubo/tplan/actions/runs/53007132886) | gitleaks falló por la tabla de este informe (arreglado en `bf8b3b17`); [53008699098](https://github.com/manudubo/tplan/actions/runs/53008699098) sobre `bf8b3b17`: gitleaks y accessibility en verde |
+| [Upgrade compatibility 53007135288](https://github.com/manudubo/tplan/actions/runs/53007135288) | node24-frontend, node24-backend y postgres18-backend en verde |
+
+**Hallazgo abierto, `real-stack-journeys` 5** (cierre de sesión con una segunda pestaña abierta): después de "Sign out"
+quedó en `localStorage` la clave `travelmap.passkeyCampaign.<sub>` de la cuenta que cerró sesión ("account keys left in
+localStorage after sign-out"). En las corridas 1 y 2 el mismo test pasó. Es un problema de producto, no del test: la
+regla SESS-AUDIT-09 dice que un navegador compartido no guarda nada de la cuenta después del cierre de sesión. La clave
+no es un secreto (es la copia local del aviso de passkeys). El único lugar que la escribe es `createPrefsStore().save`
+(`frontend/src/modules/passkeyCampaign.ts:134`), que solo escribe si `hasSessionHint()`. Dos caminos pueden volver a
+poner la marca de sesión después de que `logout()` la borró (`frontend/src/auth/keycloak.ts:1095`): un
+`onAuthRefreshSuccess` que termina en la misma pestaña durante la navegación al cierre de sesión, o la segunda pestaña,
+que sigue con sesión hasta recibir la señal de "logout" y cuyo `endSession` no borra las claves de la cuenta. No lo
+reproduje y no sé cuál de los dos fue, así que no lo arreglé. El test no se tocó. Severidad: baja.
+
+### 3.1 Estado final en la punta de la rama
+
+Los cuatro workflows terminaron en verde: CI y Keycloak flow sobre `200dfeb5`, Upgrade compatibility sobre `200dfeb5`, y
+Security & Accessibility sobre `bf8b3b17`. Después de `200dfeb5` solo cambiaron este informe y `.gitleaksignore`.
+
+| Job (corrida 3) | Resultado |
+| --- | --- |
+| test-frontend | 10935 pasan, 8 omitidos |
+| test-backend | 5576 pasan, 11 omitidos |
+| e2e (chromium) | 2371 pasan, 515 omitidos, 1 flaky (`demo-parity.spec.ts:332`, visual 375 px, pasó al reintentar), 0 fallan |
+| e2e-webkit | 505 pasan, 54 omitidos, 2 flaky (`auth-return-to.spec.ts:70`, `mobile-map-gestures.spec.ts:72`), 0 fallan |
+| e2e-mobile | 1519 pasan, 124 omitidos, 1 flaky (`mobile-search.spec.ts:79`), 0 fallan |
+| idp-flow (re-corrida) | terraform test 175/0; real-stack 154 + 7 + 41 pasan; 24 y 4 pasan en los pasos siguientes; 0 fallan |
+
+"En verde" acá quiere decir que el job terminó en success. Los flaky de arriba pasaron al reintentar (Playwright con
+retries de CI) y no los investigué. El de `real-stack-journeys` 5 necesitó una re-corrida del job y es un hallazgo
+abierto (abajo).
 
 ### En `main` (`45d000be`), para comparar
 
@@ -210,6 +244,7 @@ posible es plegar los flags en tiempo de build.
 | Agente planner (`agent/accept.ts`) | Sin hallazgos. Todo o nada dentro del lock de escritura, operaciones limitadas al viaje |
 | Flags prendidos por defecto en `docker-compose.prod.yml` | `API_STATUS_V2`, `WEB_VITALS_BEACON_ENABLED`, `INVITE_EMAIL_ENABLED`, `PLACES_NEARBY_ENABLED` en true y `DPOP_MODE=log`. Invitación por mail: límites por IP y viaje, topes de pendientes, texto escapado y truncado. Lugares cercanos: auth, correo verificado y permiso de lectura sobre el viaje. Sin hallazgos |
 | OTP con correo que el mailer rechaza | **Bajo, arreglado** en `4651ddd3`. Ver 5.2 |
+| Cierre de sesión con dos pestañas | **Bajo, abierto**: una clave de la cuenta puede quedar en `localStorage` (sección 3, corrida 3) |
 | Accesibilidad de los marcadores | Bajo, preexistente: la caja del hotel y la de la parada más cercana se tocan por 1 px (ya pasaba en `a78b64f5`) |
 
 ### 5.2 Contra el stack local
@@ -342,9 +377,10 @@ Nada de esto lo puede hacer un agente. El checkout del servidor es `~/travelmap`
 - La causa exacta del flaky de la tarjeta de hoy (4.6).
 - #208 se verificó leyendo el código, sin correr el script de QA.
 - Impresoras reales y los diálogos de impresión de Safari y Firefox (V4-08).
-- Los dos flaky de chromium en la corrida 1 (`editor-offline-outbox.spec.ts:67` y `offline-banner.spec.ts:19`): pasaron
-  al reintentar y no los investigué.
+- Los flaky que pasaron al reintentar: en la corrida 1, `editor-offline-outbox.spec.ts:67` y `offline-banner.spec.ts:19`;
+  en la corrida 3, los de 3.1. No los investigué.
 - La causa exacta del flaky de `dashboard-auth-pending.test.ts` (3, corrida 2), que también falla en `main`.
+- La causa de la clave que quedó tras cerrar sesión en `real-stack-journeys` 5 (3, corrida 3).
 - Nada se probó en producción.
 - Los dos casos de webkit que con 4 workers en el contenedor local agotan el tiempo en `waitForURL`; en CI, con 2
   workers, webkit pasa.
@@ -370,6 +406,9 @@ Nada de esto lo puede hacer un agente. El checkout del servidor es `~/travelmap`
 ## 12. Decisiones pendientes para vos
 
 1. Aprobar los techos nuevos del bundle (`frontend/build/bundle-budget.json`).
+1. Si querés que siga con la clave que queda tras cerrar sesión con dos pestañas (`real-stack-journeys` 5): mi
+   propuesta es que `logout()` impida volver a poner la marca de sesión en esa pestaña, y que la otra pestaña borre las
+   claves de la cuenta cuando confirma que la sesión terminó por la señal de "logout".
 2. Qué hacer con las fallas del fuzz que no son 500 (TRACE con 404, rate limit antes de validar, OpenAPI).
 3. Si los marcadores suben a 44 o 48 px (#209).
 4. Los PRs de la sección 7 y el orden para mergear esta rama.
