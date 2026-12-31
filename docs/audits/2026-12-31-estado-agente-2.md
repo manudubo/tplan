@@ -181,16 +181,35 @@ Sin defectos que corregir.
 
 ## 3. CI
 
-Corrido con `workflow_dispatch` sobre el último commit de la rama. Links y resultado en 3.1; se completan cuando
-terminan las corridas.
+Corrido con `workflow_dispatch` sobre `a00f8644`, el último commit con código (el siguiente solo completa esta sección
+del informe; su CI va en el mensaje del PR #246).
 
-### 3.1 Corridas
+### 3.1 Corridas sobre `a00f8644`
 
-Pendiente de completar con la corrida final.
+| Workflow | Corrida | Resultado |
+| --- | --- | --- |
+| CI | [53041299577](https://github.com/manudubo/tplan/actions/runs/53041299577) | Verde. e2e 2374 pasan, e2e-prodflags 2401 (con el bundle de flags de producción, 6 de 6), e2e-mobile 1520, e2e-webkit 504 con 3 flaky, e2e-selfhost 52, unit, tipos y backend (incluido RLS) en verde |
+| Keycloak flow | [53041301836](https://github.com/manudubo/tplan/actions/runs/53041301836), intento 2 | Verde. `terraform test` 175 de 175 y los specs real-stack, incluido `real-stack-journeys` (SESS-AUDIT-09, ítem 3). El intento 1 cayó antes de los tests: `public.ecr.aws` respondió "toomanyrequests: Data limit exceeded" las cinco veces al bajar `postgres:16-alpine`. Lo re-corrí una vez |
+| Security & Accessibility (gitleaks) | [53041304072](https://github.com/manudubo/tplan/actions/runs/53041304072) | Verde. gitleaks: 2359 commits, "no leaks found"; accessibility en verde |
+| Upgrade compatibility | [53041306329](https://github.com/manudubo/tplan/actions/runs/53041306329) | Verde: postgres18-backend, node24-backend y node24-frontend |
+| ZAP baseline | [53040192318](https://github.com/manudubo/tplan/actions/runs/53040192318), sobre `0d61b9c2` | Verde (5.2). No se puede despachar hasta que el workflow esté en `main`; corre en el PR que cambia su archivo, y los commits posteriores no lo tocan |
+
+Una corrida anterior, sobre `da17e6aa`, también cayó en Keycloak flow y en node24-backend por el mismo límite de
+descargas de `public.ecr.aws`; las dos pasaron en las corridas de arriba.
 
 ### 3.2 Flaky que pasaron por reintento
 
-Pendiente de completar con la corrida final.
+En la corrida 53041299577, job e2e-webkit:
+
+- `[webkit] e2e/auth-return-to.spec.ts:70` "a registered page is sent as is (no detour, nothing to restore)"
+- `[mobile-webkit] e2e/long-identity.spec.ts:58` "long e-mail (45 chars) @ 390px light: Sign out stays on screen on the
+  account page and verify-email keeps its way out"
+- `[mobile-webkit] e2e/mobile-map-gestures.spec.ts:72` "trip city › a hint cannot shift the layout"
+
+En la corrida anterior (53040073641, sobre `da17e6aa`, cancelada al final para liberar el runner): webkit
+`auth-return-to.spec.ts:70`, `password-change.spec.ts:54`, `trips.spec.ts:214` y `mobile-map-gestures.spec.ts:72`, y
+mobile-android `mobile-search.spec.ts:79`. Ninguno lo investigué; los cinco son de webkit o mobile, que esta vuelta no
+tocó salvo por las fechas. `offline-banner.spec.ts:19` pasó sin reintento en e2e-prodflags en las dos corridas.
 
 ## 4. Causas raíz
 
@@ -307,15 +326,16 @@ regresión en esta vuelta. Lo que sí hice de movimiento es el arreglo de `0c10a
 
 ## 9. Lo que no hice o no se verificó
 
-- **`offline-banner.spec.ts:19` (tokyo) con DPoP prendido**: falla 1 de 4 con el build de producción y pasa 12 de 12
-  con `VITE_FEATURE_DPOP=false`. También salió flaky en la primera vuelta con el build por defecto. No encontré la causa.
+- **`offline-banner.spec.ts:19` (tokyo) con DPoP prendido**: acá falló 1 de 4 con el build de producción y pasa 12 de
+  12 con `VITE_FEATURE_DPOP=false`. También salió flaky en la primera vuelta con el build por defecto. En CI pasó sin
+  reintento en las dos corridas de e2e-prodflags. No encontré la causa.
+- Los flaky de webkit y mobile de 3.2.
 - **`schema-guard.test.ts`** (backend): una vez, con la suite del frontend corriendo al mismo tiempo, un error no
   manejado "terminating connection due to administrator command" al borrar la base temporal con conexiones abiertas.
   Los tests pasaron; corrido solo, tres veces sin el error. No lo arreglé.
 - La vuelta a la app del audit de QA después del paso de passkey (2.8).
 - Las mejoras de movimiento (6.3).
-- ZAP corrió sobre `0d61b9c2`, no sobre el último commit: no se puede despachar hasta que el workflow esté en `main`, y
-  los commits posteriores no tocan ese archivo.
+- ZAP corrió sobre `0d61b9c2`, no sobre el último commit (3.1).
 - Impresoras reales.
 - Nada se probó en producción.
 
