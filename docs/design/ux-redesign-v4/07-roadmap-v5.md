@@ -14,12 +14,21 @@ state of `main` after PR #215. Items marked "not re-verified" were read from the
 | Generic package names, User-Agent, SW message name, SW cache prefix `tplan-` (legacy `japan-trip-` retired on activate) | 05 sections 1 and 2 (row 11) |
 | Main reunited with the working branch; CI green on self-hosted runners | PR #215 |
 
-## In progress
+## State on 2026-12-31 (checked on branch `claude/main-verde-roadmap`, report `docs/audits/2026-12-31-estado-agente.md`)
 
-| Item | State | Owner action |
-|---|---|---|
-| Repo rename `PruebaMapJapan` to `tplan` | Branch `chore/rename-tplan` is ready (not merged, by design). Runbook in 05, section 3 | Steps 2 (Keycloak extra origin), 3 (GitHub rename), 4 (remotes, runner), 6 (server tidy) need the owner |
-| Command palette (Cmd/Ctrl+K) | Branch `feat/command-palette`, design note V5-B | none |
+| Item | State |
+|---|---|
+| Repo rename `PruebaMapJapan` to `tplan` | Done: the repository is `manudubo/tplan`. The old name is left only in historical docs, the archive patch, a comment of migration 0000, the V4-09 measure script and the guard test `repo-rename-refs.test.ts` |
+| Command palette (Cmd/Ctrl+K) | In `main` (squash of #220, `5856386a`) |
+| Print: transit legs | In `main` (squash of #219, `de086b39`) |
+| F2, the editor draft survives re-login | Verified on a local real stack: `real-stack-sessions.spec.ts` test 7 (FP-01) passes |
+| F8, stop sharing and revoke | Verified on a local real stack: `real-stack-trips.spec.ts` test 2 passes. What the product does: unticking "public" and ticking it again gives a **new** slug and the old one stays a 404 (ID-D06); "Stop sharing..." makes the trip private and rotates the slug in one call. An earlier version of this page said that pausing keeps the slug; it does not |
+| Print: place address field | Not started (needs migration 0044 and a data-model field) |
+| Per-row actions menu, motion beyond `@view-transition` | Not started |
+
+The rename leftovers in item 1 below are still not safe to do alone: plan G needs no open UI branches (10 PRs were open on
+2026-12-31), plan C goes with plan A or B (owner's decision), row 8 (local database `japan_trip`) breaks local volumes, and row 11
+(`LEGACY_CACHE_PREFIX`) waits for two releases.
 
 ## Next, in order
 
@@ -27,14 +36,15 @@ state of `main` after PR #215. Items marked "not re-verified" were read from the
    after the repo rename merges; plan C (Terraform `moved` blocks) only together with plan A or B.
 2. **Map with identity** (V4-09): the vector prototype (MapLibre + OpenFreeMap) costs about 445 kB lazily, 3.2 times the whole
    raster city page; decide with the owner whether that is worth it before building more. Raster tiles stay the default.
-3. **Print gaps** (V4-08 "Not done"): transit legs in the printed document, a place address field (needs a data-model field and
-   a migration), a printer pass on Safari and Firefox.
+3. **Print gaps** (V4-08 "Not done"): a place address field (needs a data-model field and a migration), a printer pass on Safari
+   and Firefox. Transit legs are done (#219).
 4. **Product follow-ups** (checked against `.planning/REQUIREMENTS.md` and the code on 2026-12-11):
    - F1, re-signup after the Keycloak account was deleted: the app answers `409 email_conflict` with an honest message and the dashboard
      says who can help (`backend/src/middleware/errors.ts`, `frontend/src/pages/dashboard.ts`, `account-f1.test.ts`). What is left is the
      **owner's decision**: who resolves it and with what proof (an automatic re-link would be an account-takeover risk).
-   - F2, the editor draft survives re-login (`pages/trip-edit/draft.ts`) and F8, pausing a share keeps the slug and `share/revoke`
-     replaces it: done in code with tests, **real stack unverified**. Verify on production with a `manudubovis+tpNN` account.
+   - F2, the editor draft survives re-login (`pages/trip-edit/draft.ts`) and F8, a re-shared trip gets a new slug and
+     `share/revoke` rotates it: done, and verified on a local real stack on 2026-12-31 (see the state table above). Not checked on
+     production.
 5. **Per-row actions in a menu** and **motion beyond the basic `@view-transition`** (00, "not done" list).
 6. **Positioning decision**: planner for any place vs Japan specialist. The brief says generic; the landing copy and demo already
    follow it. Keep the full Japan 2026 demo (owner's decision).
