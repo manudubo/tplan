@@ -437,6 +437,32 @@ describe('POST /api/agent/proposals/:proposalId/accept', () => {
     expect((await call('POST', `/api/agent/proposals/${id}/accept`, { sub: 'owner', env })).body).toMatchObject({ code: 'proposal_not_pending', proposal_status: 'stale' });
   });
 
+  it("a proposal never reaches another trip of the same person: a day or a place of it is refused at accept and nothing is written", async () => {
+    // The run already refuses ids outside the trip; this checks the second guard, at accept time (agent/accept.ts
+    // dayInTrip and dayOfPlace), by rewriting a stored proposal so that it names the owner's other trip.
+    const w = await world();
+    const other = await insertTrip(w.owner.id, { name: 'Tohoku' });
+    const otherDest = await insertDestination(other.id, { city_name: 'Sendai' });
+    const otherDay = await insertDay(otherDest.id, { date: '2026-04-01' });
+    const otherPlace = await insertActivity(otherDay.id, { name: 'Zuihoden', order_index: 0 });
+    const cases = [
+      [{ op: 'add_place', dayId: otherDay.id, name: 'Intruder', time: null, notes: null, index: 0 }, 'missing_day'],
+      [{ op: 'move_place', placeId: otherPlace.id, targetDayId: w.day2.id, ifMatch: otherPlace.version }, 'missing_place'],
+      [{ op: 'move_place', placeId: w.temple.id, targetDayId: otherDay.id, ifMatch: w.temple.version }, 'missing_day'],
+      [{ op: 'update_place', placeId: otherPlace.id, ifMatch: otherPlace.version, patch: { notes: 'x' } }, 'missing_place'],
+      [{ op: 'remove_place', placeId: otherPlace.id, ifMatch: otherPlace.version }, 'missing_place'],
+    ] as const;
+    for (const [op, reason] of cases) {
+      const id = await proposed('owner', w);
+      await testPool().query(`UPDATE agent_proposals SET change_set = jsonb_set(jsonb_set(change_set, '{ops}', $1::jsonb), '{rationales}', '["x"]'::jsonb), op_count = 1 WHERE id = $2`, [JSON.stringify([op]), id]);
+      const res = await call('POST', `/api/agent/proposals/${id}/accept`, { sub: 'owner', env: ON });
+      expect(res.status, `${op.op}: ${JSON.stringify(res.body)}`).toBe(409);
+      expect(res.body).toMatchObject({ code: 'stale_trip', op_index: 0, reason });
+      expect((await placeRows(other.id)).map((p) => [p.id, p.day_id, p.name, p.notes])).toEqual([[otherPlace.id, otherDay.id, 'Zuihoden', null]]);
+      expect((await placeRows(w.trip.id)).map((p) => p.day_id)).toEqual([w.day1.id, w.day1.id]);
+    }
+  });
+
   it('a place deleted since the run is stale too', async () => {
     const w = await world();
     const id = await proposed('owner', w, [{ op: 'remove_place', placeId: w.garden.id, ifMatch: w.garden.version }]);
