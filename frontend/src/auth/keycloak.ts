@@ -208,7 +208,16 @@ function store(kind: 'local' | 'session'): Storage | null {
   }
 }
 
+/**
+ * Set once this page has started a sign-out (logout()): the page is on its way to Keycloak's end_session, and nothing it
+ * still does may mark the browser as signed in again. A token refresh that was already on its way could otherwise set
+ * the hint back, and with the hint the campaign store writes its per-account copy after the keys were cleared
+ * (SESS-AUDIT-09, real-stack-journeys test 5).
+ */
+let signingOut = false;
+
 function setSessionHint(on: boolean): void {
+  if (on && signingOut) return;
   try {
     const ls = store('local');
     if (!ls) return;
@@ -599,9 +608,17 @@ async function recheckSession(): Promise<void> {
 function onSignal(signal: AuthSignal): void {
   if (signal === 'logout' && status === 'authenticated') {
     // Another tab logged out. Verify with a refresh; without a refresh token there is nothing
-    // to verify with, and the signal is the only evidence there is.
-    if (instance && !instance.refreshToken) endSession(instance);
-    else void revalidateSession(true);
+    // to verify with, and the signal is the only evidence there is. Once it is confirmed, this is the same voluntary
+    // sign-out of the same account on this browser: whatever this tab wrote for the account since goes too
+    // (SESS-AUDIT-09). A refresh that keeps the session alive removes nothing.
+    if (instance && !instance.refreshToken) {
+      endSession(instance);
+      clearUserStorage();
+    } else {
+      void revalidateSession(true).then(() => {
+        if (status === 'anonymous') clearUserStorage();
+      });
+    }
   } else if (signal === 'login' && status === 'anonymous') {
     void recheckSession();
   }
@@ -689,7 +706,11 @@ function takeSignUpPreflight(): string | null {
 
 /** After a completed logout redirect: tell the other tabs, now that Keycloak ended the session. */
 function announceLogout(pending: boolean, authenticated: boolean): void {
-  if (pending && !authenticated) getSignals().post('logout');
+  if (!pending || authenticated) return;
+  // Keycloak has ended the session. Another tab of this browser may have written its copy of a per-account key between
+  // logout() and now (it was still signed in): sweep again before telling the others (SESS-AUDIT-09).
+  clearUserStorage();
+  getSignals().post('logout');
 }
 
 function startAttempt(): Promise<boolean> {
@@ -916,6 +937,7 @@ export function retryAuth(): Promise<boolean> {
 /** Test-only: forget all state and start with a fresh instance. */
 export function __resetAuthForTests(): void {
   sessionLostHere = false;
+  signingOut = false;
   disarmWatchers?.();
   signals = null;
   ending = false;
@@ -1093,15 +1115,21 @@ export async function forceRefreshToken(): Promise<boolean> {
  */
 export async function logout(redirectUri?: string): Promise<void> {
   setSessionHint(false);
+  signingOut = true;
   clearAiKey(); // the AI provider key lives in memory only; it must not outlive the account
   clearUserStorage(); // per-account keys (SESS-AUDIT-09): a shared browser keeps nothing about who used it
   clearTripCache(); // offline trip copy (OFFLINE-02): same rule
   clearCoverCache(); // and the cover pictures kept on this device
   putMarker(LOGOUT_PENDING_KEY, '1');
-  const kc = await wiredInstance();
-  await kc.logout({
-    redirectUri: redirectUri ?? appPageUrl('index.html'),
-  });
+  try {
+    const kc = await wiredInstance();
+    await kc.logout({
+      redirectUri: redirectUri ?? appPageUrl('index.html'),
+    });
+  } catch (err) {
+    signingOut = false; // the page did not leave: it is still the signed-in page it was
+    throw err;
+  }
 }
 
 /**
