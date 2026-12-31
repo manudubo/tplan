@@ -63,22 +63,44 @@ export function validateScores(scores) {
   return out;
 }
 
+/** Routes that show a sign-in prompt to a visitor without an account, by design. */
+export const SIGNED_IN_ROUTES = ['dashboard.html', 'profile.html', 'trip-edit.html', 'auth'];
+/** What a bug about that prompt says it saw (English and Spanish, as the app and the model write it). */
+const SIGN_IN_PROMPT = /\b(sign[\s-]?in|log[\s-]?in|iniciar? sesi[oó]n|inicio de sesi[oó]n|ingres(ar|á))\b/i;
+
 /**
- * The model's whole answer (or a findings file) -> { scores, bugs, dropped }. bugs holds only new, actionable
- * bugs (critical, high, medium; not a duplicate of an open issue), at most MAX_BUGS.
+ * True for a bug that only reports the sign-in prompt of a page that needs an account, seen by a run that never signed
+ * in (issue #244). That prompt is the page working: a signed-out visitor is asked to sign in.
  */
-export function validateFindings(analysis) {
+export function isSignedOutPrompt(bug) {
+  return SIGNED_IN_ROUTES.includes(bug.route) && SIGN_IN_PROMPT.test(`${bug.title}\n${bug.actual}`);
+}
+
+/**
+ * The model's whole answer (or a findings file) -> { scores, bugs, dropped, signedOutPrompts }. bugs holds only new,
+ * actionable bugs (critical, high, medium; not a duplicate of an open issue), at most MAX_BUGS. `signedIn` says whether
+ * the audit signed in (telemetry.authenticatedAudit.success); when it did not, a bug that only reports the sign-in
+ * prompt of a page that needs an account is not a bug and is counted in signedOutPrompts instead.
+ */
+export function validateFindings(analysis, { signedIn = true } = {}) {
   const src = isPlainObject(analysis) ? analysis : {};
   const raw = Array.isArray(src.bugs) ? src.bugs : [];
   const bugs = [];
   let dropped = 0;
+  let signedOutPrompts = 0;
   for (const b of raw) {
     const ok = validateBug(b);
     if (!ok) { dropped++; continue; }
     if (ok.duplicateOfIssueNumber !== null || !ACTIONABLE.includes(ok.severity)) continue;
+    if (!signedIn && isSignedOutPrompt(ok)) { signedOutPrompts++; continue; }
     if (bugs.length < MAX_BUGS) bugs.push(ok);
   }
-  return { scores: validateScores(src.scores), bugs, dropped };
+  return { scores: validateScores(src.scores), bugs, dropped, signedOutPrompts };
+}
+
+/** Whether the audit signed in, from its telemetry file (missing or unreadable: it did not). */
+export function auditSignedIn(telemetry) {
+  return isPlainObject(telemetry) && isPlainObject(telemetry.authenticatedAudit) && telemetry.authenticatedAudit.success === true;
 }
 
 /** Model text as inert markdown: no mentions, references, links, images, HTML or code spans. */
@@ -129,12 +151,15 @@ export function titleKey(title) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [input, output] = process.argv.slice(2);
+  const [input, output, telemetryFile] = process.argv.slice(2);
   if (!input || !output) {
-    console.error('usage: qa-findings.mjs <analysis.json> <findings.json>');
+    console.error('usage: qa-findings.mjs <analysis.json> <findings.json> [audit-telemetry.json]');
     process.exit(2);
   }
-  const findings = validateFindings(JSON.parse(fs.readFileSync(input, 'utf8')));
+  let telemetry = null;
+  try { telemetry = telemetryFile ? JSON.parse(fs.readFileSync(telemetryFile, 'utf8')) : null; } catch { telemetry = null; }
+  const signedIn = auditSignedIn(telemetry);
+  const findings = validateFindings(JSON.parse(fs.readFileSync(input, 'utf8')), { signedIn });
   fs.writeFileSync(output, JSON.stringify(findings, null, 2));
-  console.log(`Validated findings: ${findings.bugs.length} bug(s) kept, ${findings.dropped} dropped by the schema.`);
+  console.log(`Validated findings: ${findings.bugs.length} bug(s) kept, ${findings.dropped} dropped by the schema, ${findings.signedOutPrompts} sign-in prompt(s) of a signed-out run not reported.`);
 }
