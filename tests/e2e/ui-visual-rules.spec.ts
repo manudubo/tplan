@@ -105,7 +105,10 @@ for (const vp of VIEWPORTS) {
         const card = page.locator('#today-section .today-card');
         await expect(card).toBeVisible();
         expect(await page.locator('#today-section [style]').count()).toBe(0);
-        expect(await card.evaluate((el) => getComputedStyle(el).textAlign)).toBe('start');
+        // A one-shot read of the computed style flaked once in CI with "" (main, 28/12): Chromium answers "" for a
+        // node whose document has no live window, i.e. the card was read while it was being replaced or its page
+        // reloaded. toHaveCSS reads it again until it holds, against the card on screen; the expected value is the same.
+        await expect(card).toHaveCSS('text-align', 'start');
         await expect(page.locator('#map .leaflet-control-zoom')).toBeVisible();
         await expect(page.locator('#map .leaflet-control-attribution')).toBeVisible();
         expect(await roundedElements(page)).toEqual([]);
