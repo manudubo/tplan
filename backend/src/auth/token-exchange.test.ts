@@ -172,6 +172,25 @@ describe('exchangeForAgent', () => {
     expect(seen).toHaveLength(3);
   });
 
+  it('never hands a token cached for one audience or scope to a request for another (the cache key carries both)', async () => {
+    token();
+    await exchangeForAgent(env(), SUBJECT, SUB, OPTS);
+    // Same subject token, more scopes asked: the narrower token cached first is not reused.
+    token({ scope: 'tplan:read tplan:write' });
+    const wider = await exchangeForAgent(env({ AGENT_TOKEN_EXCHANGE_SCOPE: 'tplan:read tplan:write' }), SUBJECT, SUB, OPTS);
+    expect(seen).toHaveLength(2);
+    expect(wider.scopes.has('tplan:write')).toBe(true);
+    // Same subject token, another audience: a new exchange, and the answer names that audience.
+    token({ aud: ['other-api'] });
+    const other = await exchangeForAgent(env({ AGENT_TOKEN_EXCHANGE_AUDIENCE: 'other-api' }), SUBJECT, SUB, OPTS);
+    expect(seen).toHaveLength(3);
+    expect(other.audience).toEqual(['other-api']);
+    expect(seen[2]!.form.get('audience')).toBe('other-api');
+    // And the first entry is still the first one's.
+    await exchangeForAgent(env(), SUBJECT, SUB, OPTS);
+    expect(seen).toHaveLength(3);
+  });
+
   it('is not_configured without a secret, and asks nothing', async () => {
     token();
     expect(await failure(exchangeForAgent(env({ AGENT_TOKEN_EXCHANGE_CLIENT_SECRET: '' }), SUBJECT, SUB, OPTS))).toBe('not_configured');
