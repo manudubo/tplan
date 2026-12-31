@@ -26,7 +26,7 @@ import {
 } from './keycloak';
 import { authLocale, authText, type AuthMessageKey } from './authMessages';
 import type { SignUpOutcome } from './registration';
-import { installEmailVerificationGate } from './verifyEmail';
+import { installEmailVerificationGate } from './verifyEmailGate';
 import { clearTripCache } from '@/modules/tripCache';
 import { clearCoverCache } from '@/modules/coverCache';
 import { setPageShowsOffline } from '@/modules/offlineBanner';

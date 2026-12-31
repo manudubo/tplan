@@ -28,7 +28,6 @@ import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { passkeyListFromBackend, readAccountPasskeys } from '@/modules/passkeySource';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
-import { showEmailVerification } from '@/auth/verifyEmail';
 import { cleanPersonName } from '@/modules/personName';
 import { showUsernameRow } from '@/modules/profileUsername';
 import { deletionAcrValues, stepUpLoginOptions } from '@/modules/stepUpFlag';
@@ -511,7 +510,7 @@ async function loadProfile(): Promise<void> {
     const user = await getMe();
     accountPrefs = user.preferences;
     if (user.email_verified === false && info) {
-      await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
+      await (await import('@/auth/verifyEmail')).showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
     }
     const apiName = cleanPersonName(user.name);
     if (apiName) {
