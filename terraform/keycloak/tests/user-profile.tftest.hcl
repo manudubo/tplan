@@ -33,7 +33,7 @@ run "default_is_the_four_attributes_and_no_localization" {
     error_message = "K-01: the e-mail attribute is drawn as an HTML5 e-mail field on the sign-up form."
   }
   assert {
-    condition     = alltrue([for a in keycloak_realm_user_profile.japan_trip.attribute : a.required_for_roles == null || length(a.required_for_roles) == 0 if contains(["firstName", "lastName"], a.name)])
+    condition     = alltrue([for a in keycloak_realm_user_profile.japan_trip.attribute : try(length(a.required_for_roles), 0) == 0 if contains(["firstName", "lastName"], a.name)])
     error_message = "K-01: first and last name stay optional (the login theme folds them on the sign-up form)."
   }
   assert {

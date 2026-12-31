@@ -60,7 +60,7 @@ run "runtime_client_is_exchange_only" {
     error_message = "no realm roles in the token, 5 minutes"
   }
   assert {
-    condition     = keycloak_openid_client_optional_scopes.agent_runtime[0].optional_scopes == tolist(["tplan:read"]) && keycloak_openid_client_default_scopes.agent_runtime[0].default_scopes == tolist(["basic"])
+    condition     = keycloak_openid_client_optional_scopes.agent_runtime[0].optional_scopes == toset(["tplan:read"]) && keycloak_openid_client_default_scopes.agent_runtime[0].default_scopes == toset(["basic"])
     error_message = "the runtime client may ask for tplan:read and nothing else"
   }
   assert {
