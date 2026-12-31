@@ -241,7 +241,8 @@ export const SCREENS: Screen[] = [
       await mockAccountCredentials(page, { passkeys: 2, passwords: 1 });
       await mockApi(page, { trips: [] });
       await page.goto('profile.html');
-      await expect(page.locator('#info-email')).not.toHaveText('—');
+      // db5d1fbe (UX-06) dropped the Email row of the account list: the address is said once, in #profile-email.
+      await expect(page.locator('#profile-email')).not.toBeEmpty();
       await expect(page.locator('#passkey-list')).not.toContainText('Loading');
     },
   },
