@@ -1459,7 +1459,7 @@ Four switches (the policy needs the scope), to enable one at a time (`terraform/
 | `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
 | `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
 | `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm roles and every client role **except** `manage-account` and `view-profile` of the `account` client, which are mapped back to the SPA client because Keycloak's Account REST API needs them (below). The backend reads no role from the token (it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
-| `client_policies_enabled` | `false` | **off by default; works in CI since 2026-11-07, see "What CI verifies now"**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | **off by default; works in CI since 2026-11-07 and applied on the owner's realm on 2026-11-11, see "What CI verifies now"**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
 
 The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
 client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
@@ -1508,7 +1508,7 @@ scope that the variable does not, add it to the variable.
   `GET /api/users/me` and `GET /api/trips`; and the admin API lists the client's default scopes as exactly `acr`, `basic`, `email`,
   `japan-trip-frontend`, `profile`, `roles`, `web-origins`, with `offline_access` neither default nor optional. The specs run in the job "Run contract
   specs against the real stack".
-- **`client_policies_enabled`: names fixed, verified in CI (2026-11-07), still off on your realm.** The first CI run against Keycloak 26.8.1 (2026-11-04) answered
+- **`client_policies_enabled`: names fixed, verified in CI (2026-11-07) and applied on the owner's realm (2026-11-11).** The first CI run against Keycloak 26.8.1 (2026-11-04) answered
   `400 Bad Request: proposed client profile contains the executor, which does not have valid provider, or has invalid configuration`. The cause, found in the
   Keycloak source: the secure-session executor id is `secure-session` (it was `secure-session-enforcer`) and the `client-scopes` condition key is `scopes` (it was `scope`).
   With both corrected the CI applies the policy as the last step of the job (`scripts/ci/keycloak-flow.sh policy`): the plan must be exactly the two creations
