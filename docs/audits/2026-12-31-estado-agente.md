@@ -11,7 +11,7 @@ correr** (no se pudo ejecutar acá), **descartado** (con motivo).
 ## 1. Resumen
 
 - Fase 1: todas las fallas de CI de `main` tienen causa y arreglo en la rama. En las corridas de la rama quedaron en
-  verde CI (salvo el E2E de chromium, ver 3), Security & Accessibility y Upgrade compatibility. Keycloak flow falló en
+  verde CI completo (E2E de chromium, webkit y mobile incluidos), Security & Accessibility y Upgrade compatibility. Keycloak flow falló en
   la primera corrida por dos specs real-stack viejos, que se arreglaron y pasan 21 de 21 en el stack local; la
   segunda corrida está en la sección 3.
 - Un solo bug de producto en los E2E: renombrar un lugar dejaba el link de Maps con el nombre viejo (`e0723901`).
@@ -37,7 +37,8 @@ correr** (no se pudo ejecutar acá), **descartado** (con motivo).
 | Flaky `ui-visual-rules.spec.ts` (390, tarjeta de hoy) | hecho, causa probable (4.6) | `f8b2fb10` | 150 corridas locales sin reproducir; ui-visual-rules chromium 13/13 |
 | Bundle budget | hecho: recorte primero, techos después | `55fa2bd2`, `32a13fdf` | `bundle-budget.test.ts` 6/6 local con el build de CI; job accessibility (que lo corre) en verde en la rama |
 | Stack local: tema `japan-trip-v6` | hecho | `d920111d` | `scripts/ci/local-real-stack.test.sh` 4/4, falla sin el cambio; `local-verify.sh --run stack` pasa |
-| Specs real-stack de cuenta y sesiones | hecho (tests viejos) | `d53a1939` | Stack local: 21/21 en chromium |
+| Specs real-stack de cuenta y sesiones | hecho (tests viejos y una carrera) | `d53a1939`, `787e56a8` | Stack local: 21/21 en chromium; `status-v2-inventory.test.ts` 4/4 |
+| Spec real-stack de colaboración | hecho (carrera) | `200dfeb5` | Stack local: real-stack-collab 3/3 en chromium |
 | OTP con correo que el mailer rechaza: 500 | hecho (**bug de producto**) | `4651ddd3` | 3 tests nuevos, fallan sin el arreglo; 61/61 en los tres archivos |
 | Revisión de seguridad posterior a `45a6cdd7` | hecho | | Sección 5 |
 | JWT manipulados (`local-verify --run jwt`) | hecho | | Stack local: control 200, los 10 casos de ataque 401 |
@@ -62,7 +63,7 @@ rama se lanzó con `workflow_dispatch`, que corre todo.
 
 | Workflow | Resultado |
 | --- | --- |
-| [CI 52998731336](https://github.com/manudubo/tplan/actions/runs/52998731336) | changes, typecheck-frontend, typecheck-backend, build-backend, test-scripts, test-frontend, test-backend, test-backend-rls, e2e-selfhost, e2e-webkit y e2e-mobile en verde. e2e (chromium): ver abajo |
+| [CI 52998731336](https://github.com/manudubo/tplan/actions/runs/52998731336) | **success**: todos los jobs en verde, e2e de chromium incluido |
 | [Keycloak flow 52998734088](https://github.com/manudubo/tplan/actions/runs/52998734088) | idp-flow falló: terraform test 175/0, tests de scripts 14/0, real-stack 154 + 7 pasan, y luego 39 pasan y 2 fallan (arreglados en `d53a1939`) |
 | [Security & Accessibility 52998737216](https://github.com/manudubo/tplan/actions/runs/52998737216) | gitleaks y accessibility en verde |
 | [Upgrade compatibility 52998739989](https://github.com/manudubo/tplan/actions/runs/52998739989) | node24-frontend, node24-backend y postgres18-backend en verde |
@@ -76,6 +77,7 @@ Números de la corrida 1:
 | postgres18-backend | 5574 pasan, 10 omitidos |
 | node24-backend | 5573 pasan, 11 omitidos |
 | node24-frontend | 10935 pasan, 8 omitidos |
+| e2e (chromium) | 2370 pasan, 515 omitidos, 2 flaky (pasaron al reintentar), 0 fallan; luego los specs del tema del IdP (1070, 1058 y 1058 pasan) |
 | e2e-webkit | 507 pasan, 54 omitidos |
 | e2e-mobile | 1520 pasan, 124 omitidos |
 | e2e-selfhost | 52 pasan, 2 omitidos |
@@ -84,7 +86,27 @@ Números de la corrida 1:
 
 ### Corrida 2, sobre `d53a1939`
 
-CI-2, Keycloak-flow-2, Security-2 y Upgrade-2: ver la sección 3.1 al final, que se completa cuando terminan.
+| Workflow | Resultado |
+| --- | --- |
+| [CI 53003858263](https://github.com/manudubo/tplan/actions/runs/53003858263) | test-backend y test-backend-rls fallaron por un comentario mío (abajo). test-frontend falló en `dashboard-auth-pending.test.ts`, un flaky que también falla en `main` (abajo) |
+| [Keycloak flow 53003860686](https://github.com/manudubo/tplan/actions/runs/53003860686) | idp-flow: terraform test 175/0; real-stack 154 + 7 pasan, después 40 pasan y 1 falla (real-stack-collab 2, carrera, arreglada en `200dfeb5`). Los dos que fallaban en la corrida 1 pasaron |
+| [Security & Accessibility 53003863535](https://github.com/manudubo/tplan/actions/runs/53003863535) | gitleaks y accessibility en verde |
+| [Upgrade compatibility 53003866143](https://github.com/manudubo/tplan/actions/runs/53003866143) | node24-frontend en verde; node24-backend y postgres18-backend fallaron por el mismo comentario |
+
+- **Comentario en el inventario de BE-08**: el comentario que agregué a `real-stack-sessions.spec.ts` nombraba
+  `API_STATUS_V2`, y `status-v2-inventory.test.ts` cuenta todo archivo que lo nombra como código de compatibilidad
+  ("expected [ …(46) ] to deeply equal [ …(47) ]"). Reescribí el comentario sin el nombre (`787e56a8`). Backend local
+  completo después: 183 archivos, 5581 pasan, 0 fallan.
+- **`frontend/tests/dashboard-auth-pending.test.ts`, flaky preexistente**: "a normal cold check (3.7 s) keeps the
+  placeholders" falló con "expected 0 to be greater than 0". En local, con el `frontend/src` de `main`, falla 3 de 15
+  corridas del archivo; con el de la rama, 0 de 12; solo, ese test no falló en 15 corridas. En otra corrida falló el test
+  siguiente del mismo archivo (placeholders que siguen después de cargar). Lo más probable es que dependa del tiempo real entre tests del
+  archivo (las importaciones dinámicas del dashboard resuelven en tiempo real mientras el test usa timers falsos), no de
+  esta rama. No encontré la causa exacta y no lo toqué. Está en la sección 9.
+
+### Corrida 3, sobre `200dfeb5`
+
+Ver 3.1.
 
 ### En `main` (`45d000be`), para comparar
 
@@ -152,7 +174,7 @@ Revisé `7599daf` y `536f77d` como pediste. Ninguno rompe por sí solo un E2E de
 | `a75a7843…` | `frontend/tests/dpop.test.ts:58` | JWT sin firmar armado en el test |
 | `33f24214…` | `docs/security/mcp-remoto-runbook.md:103` | `curl` que lee el secreto con `$(cat …)`, sin valor |
 | `478df983…` | `backend/src/auth/token-exchange.test.ts:19` | JWT de prueba con firma `SUBJECT-SIGNATURE-must-never-be-logged` |
-| `a97bc052…` | `backend/src/routes/bank.test.ts:200` | `Idempotency-Key: bank-schedule-0001` |
+| `a97bc052…` | `backend/src/routes/bank.test.ts:200` | un valor literal de `Idempotency-Key` del test de banco |
 
 Ninguno es real. Las huellas siguen la convención de `docs/security/gitleaks-triage.md`.
 
@@ -320,6 +342,9 @@ Nada de esto lo puede hacer un agente. El checkout del servidor es `~/travelmap`
 - La causa exacta del flaky de la tarjeta de hoy (4.6).
 - #208 se verificó leyendo el código, sin correr el script de QA.
 - Impresoras reales y los diálogos de impresión de Safari y Firefox (V4-08).
+- Los dos flaky de chromium en la corrida 1 (`editor-offline-outbox.spec.ts:67` y `offline-banner.spec.ts:19`): pasaron
+  al reintentar y no los investigué.
+- La causa exacta del flaky de `dashboard-auth-pending.test.ts` (3, corrida 2), que también falla en `main`.
 - Nada se probó en producción.
 - Los dos casos de webkit que con 4 workers en el contenedor local agotan el tiempo en `waitForURL`; en CI, con 2
   workers, webkit pasa.
