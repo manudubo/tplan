@@ -70,7 +70,22 @@ export async function confirmDestDates(page: Page, start?: string, end?: string)
   await expect(startInput).toBeHidden();
 }
 
+/**
+ * With the place bank built in (VITE_FEATURE_PLACE_BANK, on in production), a trip without any place opens its city on the
+ * trip's ideas, and what the add box adds goes there (docs/design/PLACE-BANK.md, views/cityView.ts). A person who wants the
+ * place on the selected day presses Ideas again to leave them; this does the same. A build without the bank has no button.
+ */
+export async function onTheDay(page: Page): Promise<void> {
+  const ideas = page.locator('#place-bank-toggle[aria-pressed="true"]');
+  if (await ideas.count()) {
+    await ideas.click();
+    await expect(page.locator('#place-bank-toggle')).toHaveAttribute('aria-pressed', 'false');
+  }
+}
+
+/** Add a place found by the search to the selected day (leaving the ideas first, where the bank shows them). */
 export async function addPlace(page: Page, query: string): Promise<void> {
+  await onTheDay(page);
   await page.locator('#act-search').fill(query);
   const opt = page.locator('#act-search-list .place-option:not(.place-option--free)').first();
   await expect(opt).toBeVisible();

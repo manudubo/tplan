@@ -98,6 +98,9 @@ test.describe('place bank: the Kyoto task', () => {
     const search = page.locator('#act-search');
     for (const name of ['Nanzen-ji', 'Ginkaku-ji']) {
       await search.fill(name);
+      // The options come after the search answers (the geocoder finds nothing here, so the one option is "add as typed"):
+      // an arrow pressed before then has nothing to move to, as for a person who presses it before the list is there.
+      await expect(page.locator('#act-search-list .place-option--free')).toBeVisible();
       await search.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect(page.locator('#place-bank-list .te-bank-name').last()).toHaveText(name);

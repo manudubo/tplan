@@ -158,6 +158,18 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill({ status: 204 });
     }
+    // Field Web Vitals (modules/webVitalsBeacon.ts, only in a build with VITE_WEB_VITALS_BEACON, which production has on):
+    // a sample of page loads posts one small body when the page is hidden; the real route answers 204 with an empty body and
+    // the page never reads it (backend/src/routes/web-vitals.ts). Not recorded: no spec asserts on what a sample says.
+    if (request.method() === 'POST' && path === '/web-vitals') {
+      return route.fulfill({ status: 204 });
+    }
+    // The city view's Wikidata suggestions (modules/suggestions.ts): the real route answers a BARE array, `[]` when the
+    // upstream has nothing or is unreachable (backend/src/routes/suggestions.ts), which is what a hermetic run is. The same
+    // answer as mockTripStore's; a spec that needs candidates uses that fake.
+    if (request.method() === 'GET' && path === '/suggestions') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
     // The planner agent (backend routes/agent.ts) is off on the real server unless AI_AGENT_ENABLED: the trip editor asks
     // GET /agent/status once and gets the plain 404 of a missing route. Answered here the same way and not recorded (it is
     // not what a spec asserts on); a spec that turns the agent on routes /api/agent/** itself (trip-edit-agent.spec.ts).

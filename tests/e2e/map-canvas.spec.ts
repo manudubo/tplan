@@ -33,7 +33,7 @@ const kyotoTrip = () => emptyTrip({
   bank: [bankPlaceRow({ id: 61, trip_id: 1, name: 'Nishiki Market', lat: 35.005, lng: 135.765, version: 3 })],
 });
 
-async function openKyoto(page: Page, over: Record<string, unknown> = {}): Promise<{ store: TripStore; reverse: string[] }> {
+async function openKyoto(page: Page, over: Record<string, unknown> = {}, { mapOnScreen = true } = {}): Promise<{ store: TripStore; reverse: string[] }> {
   await mockKeycloakLoggedIn(page);
   await stubMapThirdParty(page);
   const store = await mockTripStore(page, { trips: [{ ...kyotoTrip(), ...over }] });
@@ -45,13 +45,38 @@ async function openKyoto(page: Page, over: Record<string, unknown> = {}): Promis
   });
   await page.goto('trip-edit.html?tripId=1#city/11/2026-03-01');
   await expect(page.locator('#te-workspace')).toBeVisible();
-  await expect(page.locator('#te-map-days')).toBeVisible();
+  // On a phone the map is behind the Map tab (the Plan tab opens first): the caller opens it and checks there.
+  if (mapOnScreen) await expect(page.locator('#te-map-days')).toBeVisible();
   return { store, reverse };
 }
 
 const chip = (page: Page, day: string) => page.locator(`#te-map-days [data-day="${day}"]`);
 const tab = (page: Page, date: string) => page.locator(`#day-chips [data-date="${date}"]`);
 const mapEl = (page: Page) => page.locator('#map');
+
+/**
+ * A point of the map with nothing of its own on it or near it (no marker, popup or control within 40 px): a press there is a
+ * press on the map. A touch is not a point: the browser moves it onto a tappable element close by (touch adjustment, as a
+ * phone does), so a long press 20 px from a marker is a press on the marker, which the map leaves alone. On a phone the map
+ * also fits its markers again once the Map tab opens, so the point is checked twice, 300 ms apart.
+ */
+async function emptyMapPoint(page: Page): Promise<{ x: number; y: number }> {
+  const b = (await mapEl(page).boundingBox())!;
+  const candidates = [0.6, 0.8, 0.4, 0.9].flatMap((fy) => [0.5, 0.25, 0.75].map((fx) => ({ x: b.x + b.width * fx, y: b.y + b.height * fy })));
+  const onMap = (p: { x: number; y: number }) => page.evaluate(({ x, y }) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40], [28, 28], [-28, 28], [28, -28], [-28, -28]]
+    .every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.classList.contains('leaflet-container') === true), p);
+  let found: { x: number; y: number } | null = null;
+  await expect.poll(async () => {
+    for (const p of candidates) {
+      if (await onMap(p)) {
+        await page.waitForTimeout(300);
+        if (await onMap(p)) { found = p; return true; }
+      }
+    }
+    return false;
+  }).toBe(true);
+  return found!;
+}
 
 async function mapPoint(page: Page): Promise<{ x: number; y: number }> {
   const b = (await mapEl(page).boundingBox())!;
@@ -121,9 +146,10 @@ test.describe('map canvas: add here', () => {
   test('touch: a long press opens the sheet, a short tap and a drag do not', async ({ browser }) => {
     const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
     const page = await context.newPage();
-    await openKyoto(page);
+    await openKyoto(page, {}, { mapOnScreen: false });
     await page.locator('#te-tab-preview').click();
-    const p = await mapPoint(page);
+    await expect(page.locator('#te-map-days')).toBeVisible();
+    const p = await emptyMapPoint(page);
     const cdp = await context.newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchEnd', x: number, y: number) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -149,8 +175,9 @@ test.describe('map canvas: add here', () => {
 
   test('a search result is drawn on the map; a tap on it adds it without a reverse lookup', async ({ page }) => {
     const { reverse } = await openKyoto(page);
-    await page.locator('#act-search').fill('Kiyomizu');
-    await expect(page.locator('#act-search-list [role="option"]').first()).toBeVisible();
+    // A name the fake geocoder knows (fixtures/mockTripStore.ts GAZETTEER): a result with a point, not only "add as typed".
+    await page.locator('#act-search').fill('Kinkaku');
+    await expect(page.locator('#act-search-list .place-option:not(.place-option--free)').first()).toBeVisible();
     const marker = page.locator('.te-result-icon').first();
     await expect(marker).toBeVisible();
     await marker.click();

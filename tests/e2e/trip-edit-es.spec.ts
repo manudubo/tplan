@@ -3,7 +3,7 @@ import { AXE, AXE_MISSING, blockingViolations, runAxe } from './fixtures/axe';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
-import { goStep } from './fixtures/editorHelpers';
+import { goStep, onTheDay } from './fixtures/editorHelpers';
 
 /**
  * The trip editor in Spanish (I18N-01 step 6): the new-trip form, the route (search, the date sub-form, the
@@ -88,6 +88,7 @@ test.describe('trip editor in Spanish', () => {
       await expect(page.locator('#te-route-summary, .te-summary').first()).toBeVisible();
 
       await page.locator('.te-dest-open').first().click();
+      await onTheDay(page);
       await page.locator('#act-search').fill('kinkaku');
       const place = page.locator('#act-search-list .place-option:not(.place-option--free)').first();
       await expect(place).toBeVisible();
