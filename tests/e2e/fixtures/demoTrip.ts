@@ -144,7 +144,17 @@ async function addActivityInEditor(page: Page, geo: GeocoderMock, city: DemoCity
   }
   await expect(list).toHaveCount(count + 1);
   const row = list.nth(count);
-  await expect(row.locator('.te-act-name')).toHaveValue(a.name);
+  // The editor names a picked place after the first part of the geocoder's label (parsePlaceLabel in
+  // pages/trip-edit/model.ts), as for any Nominatim hit. Since P-01 (013fe1c0) a few English demo names carry a comma
+  // ("Kameyama Park, Arashiyama"), so the pick gives the part before it and a person types the rest in the name field.
+  const picked = a.name.split(',')[0]!.trim();
+  const name = row.locator('.te-act-name');
+  await expect(name).toHaveValue(picked);
+  if (picked !== a.name) {
+    await name.fill(a.name);
+    await name.press('Tab');
+  }
+  await expect(name).toHaveValue(a.name);
 
   const time = options.times?.[a.name];
   if (time) await row.locator('[data-role="time"]').fill(time);
