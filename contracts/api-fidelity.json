@@ -147,7 +147,7 @@
       "color_hex": "string|null", "order_index": "int", "version": "int", "order_version": "int"
     },
     "activity": {
-      "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+      "id": "int", "day_id": "int", "name": "string", "address": "string|null", "lat": "numeric|null", "lng": "numeric|null",
       "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
       "order_index": "int", "version": "int", "time": "string|null"
     },
@@ -167,7 +167,7 @@
           "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
           "color_hex": "string|null", "order_index": "int", "version": "int", "order_version": "int",
           "activities": [{
-            "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+            "id": "int", "day_id": "int", "name": "string", "address": "string|null", "lat": "numeric|null", "lng": "numeric|null",
             "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
             "order_index": "int", "version": "int", "time": "string|null"
           }]

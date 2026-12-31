@@ -4,8 +4,8 @@
  * and a failure leaves nothing half-made.
  *
  * What the copy carries, and what it does not, is the import's own rule (backend/src/validation/import.ts): dates,
- * countries, destinations (with their zoom), hotels (with their dates), days and places with notes, times, coordinates
- * and the optional flag. It does NOT carry transport legs, the budget, saved links (a place's Maps link, a hotel's
+ * countries, destinations (with their zoom), hotels (with their dates), days and places with notes, times, coordinates,
+ * the address and the optional flag. It does NOT carry transport legs, the budget, saved links (a place's Maps link, a hotel's
  * link), the cover image, the "general area" flag, or any sharing: the copy is private and has no collaborators. The
  * words of the result say so (collab area: `dup.copied`, `dup.notCopied`). Pure data in, data out; the sheet shows it.
  */
@@ -59,6 +59,7 @@ export function draftFromTrip(trip: ApiTrip): { draft: TripDraft } | { problem: 
         is_optional: a.is_optional,
         lat: num(a.lat),
         lng: num(a.lng),
+        ...(a.address ? { address: a.address } : {}),
       }));
       days.push({ date: day.date, label: day.label ?? null, activities });
     }

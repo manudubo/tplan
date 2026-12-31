@@ -12,6 +12,8 @@ import { POSTGIS_ACTIVITY_INDEX } from './postgis';
 
 const FILE = new URL('./migrations/0042_postgis_places.sql', import.meta.url).pathname;
 const BEFORE = '0039_place_bank';
+/** Up to 0042 and no further: 0044 adds activities.address, which is not what this file checks. */
+const THROUGH = '0042_postgis_places';
 
 let db: ScratchDb | undefined;
 afterEach(async () => {
@@ -71,7 +73,7 @@ describe.skipIf(AVAILABLE)('0042 on a server without PostGIS (postgres:16-alpine
     const { activity } = await populated();
     const columnsBefore = await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'activities' ORDER BY 1`);
 
-    await db.migrateToLatest();
+    await db.migrateTo(THROUGH);
 
     expect(await q(`SELECT id, name, lat::text, lng::text FROM activities ORDER BY id`)).toEqual([
       { id: activity, name: 'Fushimi Inari', lat: '34.9671000', lng: '135.7727000' },
@@ -82,7 +84,7 @@ describe.skipIf(AVAILABLE)('0042 on a server without PostGIS (postgres:16-alpine
     expect(await q(`SELECT 1 FROM pg_indexes WHERE indexname = $1`, [POSTGIS_ACTIVITY_INDEX])).toEqual([]);
     expect(await q(`SELECT 1 FROM pg_namespace WHERE nspname = 'postgis'`)).toEqual([]);
     const applied = await q<{ n: number }>(`SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`);
-    expect(applied[0]!.n).toBe(journalTags().length);
+    expect(applied[0]!.n).toBe(journalTags().indexOf(THROUGH) + 1);
   });
 
   it('leaves the function behind, and it answers unavailable every time it is called', async () => {
@@ -133,7 +135,7 @@ describe.skipIf(!AVAILABLE)('0042 on a server with PostGIS (postgis/postgis imag
     db = await scratchDbAt(BEFORE);
     await populated();
     const columnsBefore = await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'activities' ORDER BY 1`);
-    await db.migrateToLatest();
+    await db.migrateTo(THROUGH);
     expect(await q(`SELECT n.nspname AS s FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis'`)).toEqual([
       { s: 'postgis' },
     ]);

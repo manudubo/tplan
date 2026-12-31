@@ -116,6 +116,27 @@ describe('POST /api/trips/import', () => {
     expect(dests.rows.map((r) => [r.city_name, r.order_index])).toEqual([['Kyoto', 0], ['Osaka', 1]]);
   });
 
+  it('keeps the address of a place (0044, used by Duplicate), trimmed; a place without one has none', async () => {
+    const body = draft();
+    const day = (body.destinations[0] as { days: Array<{ activities: Array<Record<string, unknown>> }> }).days[0]!;
+    day.activities[0]!['address'] = '  68 Fukakusa Yabunouchicho  ';
+    expect((await post(body)).status).toBe(201);
+    const acts = await testPool().query('SELECT name, address FROM activities ORDER BY day_id, order_index');
+    expect(acts.rows.map((r) => [r.name, r.address])).toEqual([
+      ['Fushimi Inari', '68 Fukakusa Yabunouchicho'],
+      ['Kiyomizu-dera', null],
+      ['Bamboo grove', null],
+    ]);
+  });
+
+  it('refuses an address past 500 characters and writes nothing', async () => {
+    const body = draft();
+    (body.destinations[0] as { days: Array<{ activities: Array<Record<string, unknown>> }> }).days[0]!.activities[0]!['address'] = 'x'.repeat(501);
+    const before = await snapshotDb();
+    expect((await post(body)).status).toBe(422);
+    expect(await snapshotDb()).toBe(before);
+  });
+
   it('401 without authentication and nothing is written', async () => {
     const before = await snapshotDb();
     const res = await post(draft(), null);

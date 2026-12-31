@@ -10,6 +10,8 @@ export interface DraftActivity {
   is_optional: boolean;
   lat: number | null;
   lng: number | null;
+  /** 0044: the street address, plain text (optional in the draft: the planner and older copies leave it out). */
+  address?: string | null;
 }
 
 export interface DraftDay {

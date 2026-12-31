@@ -19,7 +19,7 @@ const kyoto = emptyTrip({
     days: [
       {
         id: 21, date: '2026-02-24', label: null, color_hex: null, order_index: 0,
-        activities: [{ id: 31, name: 'Kinkaku-ji', lat: 35.0394, lng: 135.7292, notes: HOSTILE, time: null, maps_url: null, is_optional: false, is_generic: false, order_index: 0, version: 1 }],
+        activities: [{ id: 31, name: 'Kinkaku-ji', address: null, lat: 35.0394, lng: 135.7292, notes: HOSTILE, time: null, maps_url: null, is_optional: false, is_generic: false, order_index: 0, version: 1 }],
       },
       { id: 22, date: '2026-02-25', label: null, color_hex: null, order_index: 1, activities: [] },
     ],

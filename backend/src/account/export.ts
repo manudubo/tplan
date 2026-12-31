@@ -64,10 +64,13 @@ import { getCoversForExport } from '../db/queries/covers';
  * Version 7 also adds, on each idea of `bank`, `stop`: the index of the city it is for in the same trip's `destinations` (0043),
  * or null for an idea of the whole trip, the same convention as a leg's `from_stop`.
  *
+ * Version 8 adds, on each place of a day's `activities`, `address`: the street address as the person typed it, or null
+ * (0044).
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 7;
+export const EXPORT_VERSION = 8;
 /**
  * Above this the export is refused (413): a safeguard against an unbounded response, not a limit anyone meets.
  * 32 MiB = the worst case of the cover pictures (20 MiB quota as base64, 26.7 MiB) plus about 5 MiB for the trip text.
@@ -86,6 +89,8 @@ export interface ExportedActivity {
   is_optional: boolean;
   is_generic: boolean;
   maps_url: string | null;
+  /** The street address as typed, or null (version 8). */
+  address: string | null;
 }
 export interface ExportedBankPlace {
   name: string;
@@ -377,6 +382,7 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
             is_optional: a.is_optional,
             is_generic: a.is_generic,
             maps_url: a.maps_url,
+            address: a.address,
           })),
         })),
       })),

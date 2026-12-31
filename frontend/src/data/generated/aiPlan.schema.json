@@ -163,6 +163,12 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "address": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [

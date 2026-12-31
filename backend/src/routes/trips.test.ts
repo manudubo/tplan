@@ -522,6 +522,29 @@ describe('destinations / days / activities / hotel CRUD (owner)', () => {
     expect(await count('activities', 'id = $1', [act.id])).toBe(0);
   });
 
+  it('activity address (0044): saved trimmed on create, changed and cleared by PATCH, refused past 500 characters', async () => {
+    const { A } = await world();
+    const created = await call('POST', `${Y(A as Ids)}/activities`, { sub: 'owner', body: { name: 'Time Out Market', address: '  Av. 24 de Julho 49  ' } });
+    expect(created.status).toBe(201);
+    const act = created.body['data'] as { id: number; address: string | null };
+    expect(act.address).toBe('Av. 24 de Julho 49');
+    const plain = await call('POST', `${Y(A as Ids)}/activities`, { sub: 'owner', body: { name: 'Belem' } });
+    expect((plain.body['data'] as { address: string | null }).address).toBeNull();
+
+    const moved = await call('PATCH', A_({ ...A, act: act.id }), { sub: 'owner', body: { address: 'Praça Martim Moniz' } });
+    expect(moved.status).toBe(200);
+    expect(moved.body['data']).toMatchObject({ id: act.id, address: 'Praça Martim Moniz', name: 'Time Out Market' });
+    const cleared = await call('PATCH', A_({ ...A, act: act.id }), { sub: 'owner', body: { address: null } });
+    expect((cleared.body['data'] as { address: string | null }).address).toBeNull();
+
+    const before = await snapshotDb();
+    const long = await call('PATCH', A_({ ...A, act: act.id }), { sub: 'owner', body: { address: 'x'.repeat(501) } });
+    expect(long.status).toBe(422);
+    expect(await snapshotDb()).toEqual(before);
+    const text = await call('POST', `${Y(A as Ids)}/activities`, { sub: 'owner', body: { name: 'x', address: 42 } });
+    expect(text.status).toBe(422);
+  });
+
   it('reorder: full permutation → 200 with new order persisted', async () => {
     const { A } = await world();
     const res = await call('POST', `${Y(A as Ids)}/activities/reorder`, {

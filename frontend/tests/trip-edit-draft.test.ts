@@ -129,6 +129,18 @@ describe('planRestore', () => {
     expect(fresh.hasUnsynced()).toBe(true); // goes through the normal save queue
   });
 
+  it('restores the address of a place (0044), typed in a stale tab', () => {
+    const typing = makeStore(server());
+    typing.patchActivity(typing.trip.destinations[0]!.days[0]!.activities[0]!._key, { address: '68 Fukakusa Yabunouchicho' });
+    const st = memoryStorage();
+    saveDraft('7', typing.trip, 1, st);
+    const fresh = makeStore(server());
+    const steps = planRestore(loadDraft('7', 1, st)!, fresh);
+    expect(steps.map((s) => s.label)).toEqual(['Fushimi Inari']);
+    applyRestore(steps);
+    expect(fresh.trip.destinations[0]!.days[0]!.activities[0]!.address).toBe('68 Fukakusa Yabunouchicho');
+  });
+
   it('does not duplicate a row the server already created before the page left', () => {
     const typing = makeStore(server());
     typing.addActivity(typing.trip.destinations[0]!._key, '2026-02-22', { name: 'Nishiki Market' });

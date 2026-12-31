@@ -452,11 +452,15 @@ export const activities = pgTable(
     maps_url: text('maps_url'),
     order_index: integer('order_index').notNull().default(0),
     time: text('time'),
+    // 0044: the street address of the place, as the person writes it (plain text, not geocoded, not a link). Printed
+    // under the place's name (modules/printDoc.ts); null for every place made before it.
+    address: text('address'),
   },
   (table) => ({
     latLngRange: latLngRange('activities_lat_lng_range', table.lat, table.lng),
     notesLength: textLength('activities_notes_length_check', table.notes, 5000),
     mapsUrlLength: textLength('activities_maps_url_length_check', table.maps_url, 2048),
+    addressLength: textLength('activities_address_length_check', table.address, 500),
     dayIdFk: foreignKey({ name: 'activities_day_id_fkey', columns: [table.day_id], foreignColumns: [days.id] }).onDelete('cascade'),
     dayIdx: index('activities_day_id_idx').on(table.day_id),
   }),

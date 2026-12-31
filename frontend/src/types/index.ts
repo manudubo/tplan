@@ -106,6 +106,8 @@ export interface ApiActivity {
   maps_url: string | null;
   order_index: number;
   time: string | null;
+  /** 0044: the street address as the person typed it (plain text, printed under the name); absent from older answers. */
+  address?: string | null;
   /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
   version?: number;
   /**

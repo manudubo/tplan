@@ -136,7 +136,7 @@ export const en = {
   'manage.delete.help': 'Remove this trip for good. This cannot be undone.',
   'dup.busy': 'Copying “{name}”. Keep this open for a moment.',
   'dup.done': '“{copy}” is ready. It is private, and you can change it without touching the original.',
-  'dup.copied': 'Copied: dates, destinations, hotels, days and places with their notes and times.',
+  'dup.copied': 'Copied: dates, destinations, hotels, days and places with their notes, times and addresses.',
   'dup.notCopied': 'Not copied: transport legs, budget, saved links, cover image and sharing.',
   'dup.open': 'Open the copy',
   'dup.close': 'Done',

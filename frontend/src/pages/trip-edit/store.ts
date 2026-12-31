@@ -95,9 +95,9 @@ export const UNDO_MS = 8000;
 export const UNDO_DESTINATION_FACTOR = 1.25;
 
 /** Activity fields whose edit touches only its own row (and, later, the preview). */
-const ROW_LOCAL: ReadonlySet<string> = new Set(['name', 'time', 'notes', 'maps_url']);
+const ROW_LOCAL: ReadonlySet<string> = new Set(['name', 'time', 'notes', 'maps_url', 'address']);
 
-type ActivityFields = Partial<Pick<EActivity, 'name' | 'time' | 'notes' | 'maps_url' | 'is_optional' | 'is_generic' | 'lat' | 'lng'>>;
+type ActivityFields = Partial<Pick<EActivity, 'name' | 'time' | 'notes' | 'maps_url' | 'address' | 'is_optional' | 'is_generic' | 'lat' | 'lng'>>;
 type DestFields = Partial<Pick<EDest, 'city_name' | 'country' | 'start_date' | 'end_date' | 'zoom_level' | 'lat' | 'lng'>>;
 type TripFields = Partial<Pick<ETrip, 'name' | 'description' | 'start_date' | 'end_date' | 'is_public' | 'cover_image_url' | 'countries'>>;
 type DayFields = Partial<Pick<EDay, 'label' | 'color_hex'>>;
@@ -746,6 +746,7 @@ export class EditorStore {
       notes: data.notes ?? null,
       time: data.time ?? null,
       maps_url: data.maps_url ?? null,
+      address: data.address ?? null,
       is_optional: data.is_optional ?? false,
       is_generic: data.is_generic ?? false,
       order_index: nextOrderIndex(day.activities),
@@ -759,6 +760,8 @@ export class EditorStore {
       name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
       maps_url: act.maps_url, is_optional: act.is_optional, is_generic: act.is_generic,
       order_index: act.order_index,
+      // Sent only when there is one, so a create looks as it did for a place without an address.
+      ...(act.address ? { address: act.address } : {}),
     });
     let actBody: Parameters<EditorApi['createActivity']>[3] | undefined;
     const dayRef = this.refOf(day, 'd');

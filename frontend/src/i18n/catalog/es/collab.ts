@@ -132,7 +132,7 @@ export const es: CatalogOf<typeof en> = {
   'manage.delete.help': 'Quitá este viaje para siempre. No se puede deshacer.',
   'dup.busy': 'Copiando “{name}”. Dejá esto abierto un momento.',
   'dup.done': '“{copy}” está listo. Es privado y lo podés cambiar sin tocar el original.',
-  'dup.copied': 'Se copió: fechas, destinos, hoteles, días y lugares con sus notas y horarios.',
+  'dup.copied': 'Se copió: fechas, destinos, hoteles, días y lugares con sus notas, horarios y direcciones.',
   'dup.notCopied': 'No se copió: tramos de transporte, presupuesto, enlaces guardados, imagen de portada ni lo compartido.',
   'dup.open': 'Abrir la copia',
   'dup.close': 'Listo',

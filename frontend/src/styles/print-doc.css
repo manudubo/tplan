@@ -88,6 +88,7 @@
   /* The state is in words, not in colour: "Optional" is printed text, set apart by a hairline box. */
   .print-doc .pd-tag { margin-left: 2mm; padding: 0 1.2mm; border: 0.5pt solid var(--pd-ink); font-size: var(--pd-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; }
   .print-doc .pd-note { white-space: pre-line; overflow-wrap: anywhere; }
+  .print-doc .pd-address { overflow-wrap: anywhere; }
   .print-doc .pd-meta { font-size: var(--pd-fs-sm); overflow-wrap: anywhere; }
   .print-doc .pd-link { text-decoration: none; }
   .print-doc .pd-empty:not(li) { margin: 4mm 0; }

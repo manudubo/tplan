@@ -165,6 +165,8 @@ export const ActivityRow = z.object({
   maps_url: z.string().nullable(),
   order_index: z.number().int(),
   time: z.string().nullable(),
+  /** 0044: the street address as the person typed it, or null. */
+  address: z.string().nullable(),
 });
 
 export const BankPlaceRow = z.object({
@@ -325,10 +327,10 @@ export const Passkey = z.object({
 
 const ExportedPlace = { name: z.string(), lat: z.number().nullable(), lng: z.number().nullable(), notes: z.string().nullable(), maps_url: z.string().nullable() };
 
-/** The account export file (account/export.ts, EXPORT_FORMAT version 6). */
+/** The account export file (account/export.ts, EXPORT_FORMAT version 8). */
 export const AccountExport = z.object({
   format: z.literal('travelmap-export'),
-  version: z.literal(7),
+  version: z.literal(8),
   exported_at: Timestamp,
   account: z.object({
     email: z.string(),
@@ -377,7 +379,7 @@ export const AccountExport = z.object({
               date: DateOnly,
               label: z.string().nullable(),
               color: z.string().nullable(),
-              activities: z.array(z.object({ ...ExportedPlace, time: z.string().nullable(), is_optional: z.boolean(), is_generic: z.boolean() })),
+              activities: z.array(z.object({ ...ExportedPlace, time: z.string().nullable(), is_optional: z.boolean(), is_generic: z.boolean(), address: z.string().nullable() })),
             }),
           ),
         }),

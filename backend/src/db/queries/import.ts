@@ -94,6 +94,7 @@ async function writeTree(
           is_generic: false,
           maps_url: null,
           order_index: ai,
+          address: act.address ?? null,
         }, userId);
         counts.activities++;
       }
