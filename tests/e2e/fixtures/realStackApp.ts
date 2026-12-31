@@ -367,8 +367,8 @@ export async function kcAdminApi(request: APIRequestContext) {
     async setPassword(userId: string, password: string): Promise<number> {
       return (await call('PUT', `/users/${userId}/reset-password`, { type: 'password', value: password, temporary: false })).status();
     },
-    async credentials(userId: string): Promise<Array<{ id: string; type: string; userLabel?: string; createdDate?: number }>> {
-      return (await (await call('GET', `/users/${userId}/credentials`)).json()) as Array<{ id: string; type: string; userLabel?: string; createdDate?: number }>;
+    async credentials(userId: string): Promise<Array<{ id: string; type: string; userLabel?: string; createdDate?: number; credentialData?: string }>> {
+      return (await (await call('GET', `/users/${userId}/credentials`)).json()) as Array<{ id: string; type: string; userLabel?: string; createdDate?: number; credentialData?: string }>;
     },
     async deleteCredential(userId: string, credentialId: string): Promise<number> {
       return (await call('DELETE', `/users/${userId}/credentials/${credentialId}`)).status();

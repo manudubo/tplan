@@ -141,7 +141,13 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
 
       const removed = await request.delete(url(one!.id), { headers });
       expect(removed.status(), await removed.text()).toBe(200);
-      expect(((await removed.json()) as Api<{ remaining: number }>).data).toEqual({ remaining: 1 });
+      // Since 7ed96b10 the answer also names the WebAuthn id of the removed passkey (users.ts, for the Signal API):
+      // it must be the one Keycloak holds for that credential, re-encoded as base64url without padding.
+      const webauthnId = Buffer.from(
+        String((JSON.parse(one!.credentialData ?? '{}') as { credentialId?: string }).credentialId).replace(/-/g, '+').replace(/_/g, '/'),
+        'base64',
+      ).toString('base64url');
+      expect(((await removed.json()) as Api<{ remaining: number; credentialId?: string }>).data).toEqual({ remaining: 1, credentialId: webauthnId });
       expect((await passkeys()).map((c) => c.id)).toEqual([two!.id]);
 
       // The last passkey of an account with no password: the server refuses and the credential stays.
