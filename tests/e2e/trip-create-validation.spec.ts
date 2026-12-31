@@ -105,6 +105,8 @@ test.describe('dashboard create-trip modal', () => {
       { path: 'end_date', code: 'date_order', message: 'end_date must be on or after start_date' },
     ]);
     await page.locator('#trip-name').fill('Japan');
+    // N-03 (ad490fe0): the optional description folds behind "Add a description"; a person taps it first.
+    await page.locator('#trip-description-add').click();
     await page.locator('#trip-description').fill('Spring');
     await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-05-01');

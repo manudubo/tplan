@@ -216,6 +216,8 @@ test.describe('Create trip form', () => {
     await page.locator('#new-trip-btn').click();
 
     await page.locator('#trip-name').fill('New Test Trip');
+    // N-03 (ad490fe0): the optional description folds behind "Add a description"; a person taps it first.
+    await page.locator('#trip-description-add').click();
     await page.locator('#trip-description').fill('Cherry blossoms');
     await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2027-03-20');
