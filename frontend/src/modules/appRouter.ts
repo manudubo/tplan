@@ -16,7 +16,7 @@
  *   navigation, where the browser's own "leave site?" question appears as it always did.
  * - Visuals are the target page's own: its shell, its stylesheets (the other page's are disabled), its title.
  */
-import { currentView, deferEntryStart, setDocumentHop } from './appViews';
+import { currentView, deferEntryStart, onViewRegistered, setDocumentHop } from './appViews';
 import type { AppView } from './appViews';
 
 export type PageKind = AppView['name'];
@@ -246,6 +246,9 @@ function swapBody(shell: Shell): void {
  * Installs the click handler and the Back/Forward handler. Returns the function that removes them. Nothing is
  * intercepted until the visitor clicks a link to the other page (or goes Back/Forward to it).
  */
+/** How long a Back waits for the page being swapped in to start before the address is loaded normally. */
+const STARTING_LIMIT_MS = 10_000;
+
 export function installAppRouter(deps: RouterDeps): () => void {
   // One router per document: the trip page and the editor each ask for it, whichever the document started with.
   if (active) return active;
@@ -253,7 +256,28 @@ export function installAppRouter(deps: RouterDeps): () => void {
   const reload = deps.reload ?? (() => { window.location.reload(); });
   const fetchShell = deps.fetchShell ?? fetchShellOf;
   let busy = false;
+  // The page the router started and that has not registered its view yet (the editor registers once its trip has loaded).
+  let starting: PageKind | null = null;
+  // A Back or Forward that came while a page was being swapped in or was still starting: handled once it has registered.
+  let missedPop = false;
   const life = new AbortController();
+
+  /** Hands off to the page of the address if a Back/Forward was missed and the page on screen is not that one. */
+  const catchUp = (): void => {
+    if (!missedPop || busy || starting) return;
+    missedPop = false;
+    const view = currentView();
+    const url = new URL(window.location.href);
+    const kind = pageKindOf(url);
+    if (view && kind && kind !== view.name) void handoff(kind, url, false);
+  };
+  const stopWatching = onViewRegistered((view) => {
+    if (view.name !== starting) return;
+    starting = null;
+    // After the page's own start (it may still write its hash), on the next turn.
+    setTimeout(catchUp, 0);
+  });
+  life.signal.addEventListener('abort', stopWatching);
 
   /** `push`: a click (new history entry). Not push: Back/Forward, where the address already is the target's. */
   async function handoff(kind: PageKind, url: URL, push: boolean, skipSettle = false): Promise<void> {
@@ -284,13 +308,16 @@ export function installAppRouter(deps: RouterDeps): () => void {
       if (push) window.history.pushState({ handoff: kind }, '', url.href);
       refreshNavigation();
       window.scrollTo(0, 0);
+      starting = kind;
       try {
         if (kind === 'editor') (mod as { initTripEdit(): void }).initTripEdit();
         else if (kind === 'trip') (mod as { mountTripPage(): void }).mountTripPage();
         else (mod as { mountDashboard(): void }).mountDashboard();
       } catch {
+        starting = null;
         reload();
       }
+      if (currentView()?.name === kind) starting = null; // a page that registers as it starts (the trip page)
     } catch (err) {
       // Said once in the console so a "why did that reload?" has an answer; the visitor just gets the normal navigation.
       console.warn('[handoff] normal navigation instead:', err);
@@ -298,6 +325,7 @@ export function installAppRouter(deps: RouterDeps): () => void {
     } finally {
       stopHolding();
       busy = false;
+      catchUp();
     }
   }
 
@@ -323,7 +351,16 @@ export function installAppRouter(deps: RouterDeps): () => void {
   window.addEventListener(
     'popstate',
     () => {
-      if (busy) return;
+      // Mid-swap, or the page swapped in has not started yet (the view on record is the one that was torn down): the Back is
+      // not lost, it is handled once that page has registered (second audit round, e2e-prodflags: with DPoP on the editor's
+      // first load takes longer, and a Back in that time left the editor on screen at the trip page's address).
+      if (busy || starting) {
+        missedPop = true;
+        // A page that never gets to register (its load failed and it shows the error): the address is loaded normally.
+        const waitingFor = starting;
+        setTimeout(() => { if (missedPop && starting !== null && starting === waitingFor) reload(); }, STARTING_LIMIT_MS);
+        return;
+      }
       const view = currentView();
       const url = new URL(window.location.href);
       const kind = pageKindOf(url);

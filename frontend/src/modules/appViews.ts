@@ -18,9 +18,17 @@ export interface AppView {
 }
 
 let current: AppView | null = null;
+const registered = new Set<(view: AppView) => void>();
 
 export function registerView(view: AppView): void {
   current = view;
+  for (const fn of [...registered]) fn(view);
+}
+
+/** Called each time a view registers (the router, to catch up on a Back that came while the page was starting). */
+export function onViewRegistered(fn: (view: AppView) => void): () => void {
+  registered.add(fn);
+  return () => { registered.delete(fn); };
 }
 
 export function currentView(): AppView | null {

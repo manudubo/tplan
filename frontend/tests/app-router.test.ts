@@ -386,6 +386,41 @@ describe('installAppRouter', () => {
       expect(document.getElementById('trip-card')).not.toBeNull();
     });
 
+    it('Back while the editor is still loading its trip (its view not registered yet) is not lost: the trip page comes back once it registers', async () => {
+      // The editor registers its view only after GET /trips/:id answers (pages/trip-edit.ts openEditor); with DPoP on that
+      // took long enough for a quick Back to land in between, and the editor stayed on screen at the trip page's address.
+      let finishLoading!: () => void;
+      initEditor.mockImplementation(() => { order.push('init'); finishLoading = () => registerView(editorView); });
+      await goEditor();
+      expect(document.getElementById('te-workspace')).not.toBeNull();
+      await popTo('/trip.html?tripId=16');
+      expect(mountTrip).not.toHaveBeenCalled(); // nothing to tear down yet: the editor has not started
+      finishLoading();
+      await flush();
+      await flush();
+      expect(editorTeardown).toHaveBeenCalledOnce();
+      expect(mountTrip).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      expect(document.getElementById('trip-card')).not.toBeNull();
+    });
+
+    it('a Back while the editor never starts (its load failed) loads the address normally after a while', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      try {
+        initEditor.mockImplementation(() => { order.push('init'); });
+        click(addLink('trip-edit.html?tripId=16'));
+        await vi.advanceTimersByTimeAsync(0);
+        window.history.replaceState(null, '', '/trip.html?tripId=16');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        await vi.advanceTimersByTimeAsync(9_000);
+        expect(reload).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(reload).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('Back with unsaved work reloads (the browser asks as it always did)', async () => {
       await goEditor();
       settle.mockResolvedValue(false);
