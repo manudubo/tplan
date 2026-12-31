@@ -175,6 +175,14 @@ describe('runMotionTransition', () => {
     expect(selectors.length).toBeGreaterThan(5);
     for (const s of selectors) for (const part of s.split(',')) expect(part.trim(), part).toMatch(/^html\[data-motion-vt/);
   });
+
+  it('the v2 stylesheet is fetched only with the flag on, never imported up front', () => {
+    // It is inert without data-motion-vt (above), which only runs with the flag on; a static import put about 0.45 KB
+    // gzip on the up-front CSS of every page that loads modules/motion.ts, flag on or off (bundle budget, 2026-12-31).
+    const src = read('frontend/src/modules/motion.ts');
+    expect(src).not.toMatch(/^import\s+['"]@\/styles\/motion-v2\.css['"]/m);
+    expect(src).toMatch(/if \(isMotionV2Enabled\(\)\) void import\('@\/styles\/motion-v2\.css'\)/);
+  });
 });
 
 describe('day tabs: motionDirection and dayTabTransition', () => {
