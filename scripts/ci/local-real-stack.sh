@@ -131,12 +131,25 @@ provide_kc_dist() {
   rm -f "$KC_WORK/admin-pass" "$KC_WORK/e2e.env"
 }
 
+# The realm themes are the checkout's own, so a spec run tests the theme being edited. Every theme
+# directory is linked, not one by name: the realm uses the newest clone (japan-trip-vN, set in
+# terraform/keycloak/main.tf), and linking only japan-trip made `apply` fail with "theme does not
+# exist on the server" once the realm moved to a -vN clone. CI mounts the whole directory the same way
+# (keycloak-flow.sh: -v keycloak/themes:/opt/keycloak/themes).
+link_themes() {
+  local t name
+  mkdir -p "$KC_HOME/themes"
+  for t in "$REPO"/keycloak/themes/*/; do
+    name="$(basename "$t")"
+    rm -rf "${KC_HOME:?}/themes/$name"
+    ln -s "$REPO/keycloak/themes/$name" "$KC_HOME/themes/$name"
+  done
+}
+
 start_kc() {
   if http_ok "$KC_URL/realms/master"; then say "keycloak up ($KC_URL)"; return; fi
   provide_kc_dist
-  # The realm theme is the checkout's own, so a spec run tests the theme being edited.
-  rm -rf "$KC_HOME/themes/japan-trip"
-  ln -s "$REPO/keycloak/themes/japan-trip" "$KC_HOME/themes/japan-trip"
+  link_themes
   if [ ! -f "$KC_WORK/admin-pass" ]; then
     printf '%s' "$(openssl rand -base64 24 | tr '+/' '-_' | tr -d '=\n')Aa1!" > "$KC_WORK/admin-pass"
   fi
@@ -241,6 +254,8 @@ cmd_clean() {
   say "removed $LRS_DIR"
 }
 
+# Sourced by local-real-stack.test.sh to test one function; run, it dispatches the command.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 case "${1:-}" in
   start) cmd_start ;;
   stop) cmd_stop ;;
