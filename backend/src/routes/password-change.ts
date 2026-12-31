@@ -22,6 +22,7 @@ import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 import { problem } from '../http/problem';
+import { isSafeAddress } from '../email/smtp';
 
 /**
  * PWD-OTP-01: a signed-in user changes their password only after proving they can read the
@@ -58,7 +59,9 @@ const tryAgainLater = (c: Context) => {
 
 passwordChange.post('/request', rateLimit(POLICIES.passwordChangeRequestPerUser), async (c) => {
   const { email, email_verified: tokenVerified } = c.get('user');
-  if (!email) {
+  // An address the mailer refuses (sendOtpEmail: no TLD, non-ASCII, display name) is as good as none: answer 422
+  // here instead of a 500 from the send, after a code was already stored.
+  if (!email || !isSafeAddress(email)) {
     return problem(c, 422, 'no_email');
   }
   // Only a proven address may receive our mail (the same rule as the login code).
