@@ -109,6 +109,14 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     await expect(page.locator('#trip-dest')).toBeFocused(); // REF-03: the destination is the first field
     await page.locator('#trip-name').fill('Japan 2027');
     await page.keyboard.press('Enter');
+    if (process.env.HANDOFF_BUILD === '1') {
+      // With the in-document handoff (on in production, VITE_FEATURE_INDOC_HANDOFF) the trip is created first and the editor
+      // opens in this same document (pages/dashboard.ts handleCreateTrip): its address, and no dialog left behind.
+      await expect(page).toHaveURL(/trip-edit\.html\?tripId=\d+/);
+      await expect(page.locator('#te-workspace')).toBeVisible();
+      await expect(page.locator('#create-trip-overlay[aria-busy="true"], #create-trip-overlay:visible')).toHaveCount(0);
+      return;
+    }
     // The create no longer waits on this page: the editor opens with what was typed and finishes the POST there.
     await expect(page).toHaveURL(/trip-edit\.html\?pending=1/);
   });

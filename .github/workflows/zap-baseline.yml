@@ -1,0 +1,79 @@
+name: ZAP baseline
+
+# OWASP ZAP baseline (passive scan: it spiders and reads the answers, it sends no attack payloads) against the same
+# throwaway stack the Keycloak flow workflow starts: Keycloak 26 with the realm from terraform/keycloak, Postgres, the
+# migrated backend on :8787 and the built frontend (vite preview) on :5173. The kit's local suite does the same
+# (scripts/verify/local-verify.sh zap, rules in scripts/verify/zap-rules.tsv); this runs it where the image downloads.
+#
+# Manual (workflow_dispatch), and on a pull request only when this file changes: GitHub dispatches a workflow only once
+# it is on the default branch, so the pull request that adds or edits it is how it runs before then. GitHub-hosted,
+# never on the owner's runners, never against production. It reports and does not fail on findings (-I): the reports
+# are the artifact, and what to do with each alert is a decision.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/zap-baseline.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: npm
+      - name: Install Terraform
+        env:
+          TF_VERSION: 1.9.8
+          TF_SHA256: 186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8
+        run: |
+          zip="$RUNNER_TEMP/terraform.zip"
+          curl -fsSL -o "$zip" "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          echo "${TF_SHA256}  ${zip}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          unzip -o -q "$zip" terraform -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: npm ci --ignore-scripts
+      - name: Start Keycloak 26.8.1 and Mailpit
+        run: scripts/ci/keycloak-flow.sh start
+      - name: Apply terraform/keycloak (throwaway secrets)
+        run: scripts/ci/keycloak-flow.sh apply
+      - name: Start Postgres, the backend and the built frontend
+        run: scripts/ci/registration-stack.sh start
+      - name: Pull the ZAP image (and print its digest, to pin it)
+        run: |
+          scripts/ci/docker-pull-retry.sh "$ZAP_IMAGE"
+          docker image inspect --format '{{index .RepoDigests 0}}' "$ZAP_IMAGE"
+      - name: ZAP baseline, frontend and API
+        run: |
+          out="$RUNNER_TEMP/zap"
+          mkdir -p "$out" && chmod 777 "$out" && cp scripts/verify/zap-rules.tsv "$out/"
+          run() { docker run --rm --network host -v "$out:/zap/wrk:rw" "$ZAP_IMAGE" zap-baseline.py -c zap-rules.tsv -I "$@"; }
+          run -t http://localhost:5173/tplan/ -r zap-frontend.html -J zap-frontend.json -w zap-frontend.md
+          run -t http://localhost:8787/api/health -r zap-api.html -J zap-api.json -w zap-api.md
+          { echo '### ZAP baseline'; echo; cat "$out/zap-frontend.md" "$out/zap-api.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-baseline
+          path: ${{ runner.temp }}/zap/
+          retention-days: 14
+      - name: Stop the stack
+        if: always()
+        run: |
+          scripts/ci/registration-stack.sh stop || true
+          scripts/ci/keycloak-flow.sh stop || true

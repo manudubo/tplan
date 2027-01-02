@@ -21,7 +21,7 @@ const field = () => text().trim();
  * CHECK (char_length(...) <= N) (migration 0036), so a write that skips this layer still stops there.
  * zod counts UTF-16 units and Postgres counts code points, so zod is the stricter of the two.
  */
-export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048 } as const;
+export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048, address: 500 } as const;
 
 /** True if any string or key anywhere inside `value` contains U+0000. */
 function containsNul(value: unknown): boolean {
@@ -275,6 +275,8 @@ export const CreateActivitySchema = z.object({
   maps_url: httpUrl.nullable().optional(),
   order_index: orderIndex().optional(),
   time: clockTime.nullable().optional(),
+  /** 0044: the place's street address as typed (plain text, one or more lines; printed under the name). */
+  address: text().trim().max(TEXT_LIMITS.address).nullable().optional(),
 });
 
 export const UpdateActivitySchema = CreateActivitySchema.partial().superRefine(atLeastOneField);

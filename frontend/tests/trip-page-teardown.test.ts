@@ -105,12 +105,22 @@ const BODY = (() => {
   return html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
 })();
 
+/** A local calendar date `n` days from today: the trip must stay in the future (the countdown mounts only before it starts). */
+function isoInDays(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const START = isoInDays(50);
+const SWITCH = isoInDays(53);
+const END = isoInDays(58);
+
 const trip = {
-  id: 7, user_id: 1, name: 'Japan 2027', description: null, start_date: '2027-02-22', end_date: '2027-03-02',
+  id: 7, user_id: 1, name: 'Japan 2027', description: null, start_date: START, end_date: END,
   cover_image_url: null, is_public: false, public_slug: null, countries: ['JP'], transits: [], role: 'owner',
   destinations: [
-    { id: 1, trip_id: 7, name: 'Tokyo', country: 'Japan', lat: 35.68, lng: 139.69, position: 0, start_date: '2027-02-22', end_date: '2027-02-25', days: [], hotel: null },
-    { id: 2, trip_id: 7, name: 'Kyoto', country: 'Japan', lat: 35.01, lng: 135.76, position: 1, start_date: '2027-02-25', end_date: '2027-03-02', days: [], hotel: null },
+    { id: 1, trip_id: 7, name: 'Tokyo', country: 'Japan', lat: 35.68, lng: 139.69, position: 0, start_date: START, end_date: SWITCH, days: [], hotel: null },
+    { id: 2, trip_id: 7, name: 'Kyoto', country: 'Japan', lat: 35.01, lng: 135.76, position: 1, start_date: SWITCH, end_date: END, days: [], hotel: null },
   ],
 };
 

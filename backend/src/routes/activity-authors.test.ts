@@ -203,7 +203,7 @@ describe('the other ways a place is read never carry the author', () => {
     const created = await addPlace(s, 'owner', 'Mine');
     const data = created.body['data'] as Record<string, unknown>;
     expect(Object.keys(data).sort()).toEqual(
-      ['day_id', 'id', 'is_generic', 'is_optional', 'lat', 'lng', 'maps_url', 'name', 'notes', 'order_index', 'time', 'version'],
+      ['address', 'day_id', 'id', 'is_generic', 'is_optional', 'lat', 'lng', 'maps_url', 'name', 'notes', 'order_index', 'time', 'version'],
     );
     const list = await call('GET', `/api/trips/${s.trip.id}/destinations/${s.dest.id}/days/${s.day.id}/activities`, { sub: 'owner' });
     expect(Object.keys((list.body['data'] as Record<string, unknown>[])[0]!).sort()).toEqual(Object.keys(data).sort());

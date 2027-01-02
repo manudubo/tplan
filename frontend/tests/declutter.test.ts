@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as L from 'leaflet';
 import {
-  spreadPoints, MARKER_SPACING, MARKER_SPACING_FLOOR, MARKER_REACH, DeclutteredMarker, declutterMarkers, overlayKeepOuts,
+  spreadPoints, MARKER_SPACING, MARKER_SPACING_FLOOR, MARKER_REACH, STOP_REACH, BOX_SPACING_MIN, DeclutteredMarker, declutterMarkers, overlayKeepOuts,
   type KeepOut,
 } from '@/modules/declutter';
 import { markerSpacingForZoom } from '@/modules/markerScale';
@@ -115,6 +115,18 @@ describe('target-size guarantee', () => {
   const CIRCLE_R = 12;
   const boxesTouch = (p: { x: number; y: number }, half: number, k: KeepOut) =>
     p.x + half > k.left && p.x - half < k.right && p.y + half > k.top && p.y - half < k.bottom;
+
+  it('spacing at every zoom keeps the icon boxes apart, even a 28 px stop next to the 32 px hotel', () => {
+    expect(BOX_SPACING_MIN).toBe(STOP_REACH + MARKER_REACH);
+    for (const zoom of [5, 10, 12, 12.9, 13, 13.5, 14, 18]) {
+      expect(markerSpacingForZoom(zoom), `zoom ${zoom}`).toBeGreaterThanOrEqual(STOP_REACH + MARKER_REACH);
+    }
+    // A stop and the hotel on the same spot: after the pass their boxes do not overlap.
+    const [hotel, stop] = spreadPoints([{ x: 100, y: 100 }, { x: 101, y: 100 }], markerSpacingForZoom(12));
+    const gapX = Math.abs(stop!.x - hotel!.x) - (STOP_REACH + MARKER_REACH);
+    const gapY = Math.abs(stop!.y - hotel!.y) - (STOP_REACH + MARKER_REACH);
+    expect(Math.max(gapX, gapY)).toBeGreaterThanOrEqual(0);
+  });
 
   it('spacing at every zoom keeps a neighbour (even the 32 px hotel box) outside the 24 px circle', () => {
     for (let zoom = 0; zoom <= 20; zoom++) {

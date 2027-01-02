@@ -68,7 +68,7 @@ describe('strictProfile', () => {
       name: 'T', description: null, start_date: null, end_date: null, countries: ['JP'],
       destinations: [{
         city_name: 'K', country: 'J', start_date: null, end_date: null, lat: 35, lng: 135, zoom_level: null, hotel: null,
-        days: [{ date: '2026-04-01', label: null, activities: [{ name: 'A', lat: null, lng: null, notes: null, is_optional: false, time: null }] }],
+        days: [{ date: '2026-04-01', label: null, activities: [{ name: 'A', address: null, lat: null, lng: null, notes: null, is_optional: false, time: null }] }],
       }],
     };
     expect(validateJson(strict, full)).toEqual([]);

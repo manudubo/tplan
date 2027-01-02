@@ -17,6 +17,7 @@ const NOT_COMPAT: Record<string, string> = {
   'backend/src/http/status-v2-inventory.test.ts': 'this test',
   'frontend/tests/account-roles-v2.test.ts': '"v2" is the Keycloak account-roles switch, not the API statuses',
   'tests/e2e/idp-config.spec.ts': '"v2" is the master realm browser-flow pointer (MASTER-MFA-01), not the API statuses',
+  'frontend/tests/prod-flags.test.ts': 'checks that the production switch list reads API_STATUS_V2 from the compose file; holds no compatibility code',
 };
 
 function walk(dir: string): string[] {

@@ -11,7 +11,7 @@ import { coordinate } from './contracts';
 type Row = Record<string, unknown>;
 type Coord = number | string | null | undefined;
 
-export interface ActivityRow extends Row { id: number; day_id: number; name: string; lat: string | null; lng: string | null; notes: string | null; is_optional: boolean; is_generic: boolean; maps_url: string | null; order_index: number; time: string | null; version: number }
+export interface ActivityRow extends Row { id: number; day_id: number; name: string; address: string | null; lat: string | null; lng: string | null; notes: string | null; is_optional: boolean; is_generic: boolean; maps_url: string | null; order_index: number; time: string | null; version: number }
 export interface DayRow extends Row { id: number; destination_id: number; date: string; label: string | null; color_hex: string | null; order_index: number; version: number; order_version: number }
 export interface HotelRow extends Row { id: number; destination_id: number; name: string; lat: string | null; lng: string | null; check_in_date: string | null; check_out_date: string | null; url: string | null; version: number }
 export interface DestinationRow extends Row { id: number; trip_id: number; city_name: string; country: string; start_date: string | null; end_date: string | null; lat: string | null; lng: string | null; zoom_level: number | null; order_index: number; version: number; created_at: string }
@@ -47,7 +47,7 @@ function withCoords(base: Row, over: Row): Row {
 
 export function activityRow(over: Row = {}): ActivityRow {
   return withCoords(
-    { id: 1, day_id: 1, name: 'Activity', lat: null, lng: null, notes: null, is_optional: false, is_generic: false, maps_url: null, order_index: 0, time: null, version: 1 },
+    { id: 1, day_id: 1, name: 'Activity', address: null, lat: null, lng: null, notes: null, is_optional: false, is_generic: false, maps_url: null, order_index: 0, time: null, version: 1 },
     over,
   ) as ActivityRow;
 }

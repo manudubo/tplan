@@ -23,7 +23,6 @@ import {
   requestEmailVerification,
   type AuthFlowResult,
 } from '@/api/authFlows';
-import { EMAIL_NOT_VERIFIED_EVENT } from './emailEvent';
 import { createCodeInput } from '@/modules/codeInput';
 import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
@@ -325,25 +324,6 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
   active = { done, destroy };
   void send(true);
   return done;
-}
-
-/**
- * Any later API call answering 403 email_not_verified (src/api/client.ts dispatches
- * EMAIL_NOT_VERIFIED_EVENT) shows the screen; once verified, `onVerified` runs (default:
- * reload, so the page fetches its data again with the new token). Returns an uninstaller.
- */
-export function installEmailVerificationGate(
-  context: () => VerifyEmailOptions | null,
-  onVerified: () => void = () => window.location.reload(),
-): () => void {
-  const handler = (): void => {
-    if (active) return;
-    const ctx = context();
-    if (!ctx) return;
-    void showEmailVerification(ctx).then(onVerified);
-  };
-  window.addEventListener(EMAIL_NOT_VERIFIED_EVENT, handler);
-  return () => window.removeEventListener(EMAIL_NOT_VERIFIED_EVENT, handler);
 }
 
 /** Test-only. */

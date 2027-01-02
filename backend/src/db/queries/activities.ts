@@ -20,6 +20,7 @@ export type CreateActivityData = {
   is_generic?: boolean;
   maps_url?: string | null;
   order_index?: number;
+  address?: string | null;
 };
 
 export type UpdateActivityData = Partial<CreateActivityData>;
@@ -67,6 +68,7 @@ export async function createActivity(
         is_generic: data.is_generic ?? false,
         maps_url: data.maps_url ?? null,
         order_index: data.order_index ?? 0,
+        address: data.address ?? null,
       })
       .returning(),
   );

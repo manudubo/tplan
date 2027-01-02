@@ -77,7 +77,7 @@ describe('GET /api/users/me/export, versions 2 and 3', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(7);
+    expect(EXPORT_VERSION).toBe(8);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
@@ -196,7 +196,7 @@ describe('GET /api/users/me/export, version 7 (invitations, 0040)', () => {
 
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
-    expect(res.body['version']).toBe(7);
+    expect(res.body['version']).toBe(EXPORT_VERSION);
     const trips = res.body['trips'] as Array<Record<string, any>>;
     const shared = trips.find((t) => t['name'] === 'Shared')!;
     expect(shared['email_invitations']).toEqual([
@@ -226,5 +226,22 @@ describe('GET /api/users/me/export, version 7: the city of an idea (0043)', () =
     const trips = res.body['trips'] as Array<{ name: string; bank: Array<{ name: string; stop: number | null }> }>;
     expect(trips[0]!.bank).toMatchObject([{ name: 'Dotonbori', stop: 1 }]);
     expect(JSON.stringify(res.body)).not.toContain('destination_id');
+  });
+});
+
+describe('GET /api/users/me/export, version 8: the address of a place (0044)', () => {
+  it('carries each place\'s address as typed, and null for a place without one', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const trip = await insertTrip(owner.id, { name: 'Lisbon' });
+    const dest = (await q(`INSERT INTO destinations (trip_id, city_name, country, order_index) VALUES ($1, 'Lisbon', 'Portugal', 0) RETURNING id`, [trip.id])).rows[0] as { id: number };
+    const day = (await q(`INSERT INTO days (destination_id, date) VALUES ($1, '2027-05-01') RETURNING id`, [dest.id])).rows[0] as { id: number };
+    await q(`INSERT INTO activities (day_id, name, address, order_index) VALUES ($1, 'Time Out Market', 'Av. 24 de Julho 49', 0), ($1, 'Belem', NULL, 1)`, [day.id]);
+    const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
+    expect(res.body['version']).toBe(8);
+    const trips = res.body['trips'] as Array<{ destinations: Array<{ days: Array<{ activities: Array<{ name: string; address: string | null }> }> }> }>;
+    expect(trips[0]!.destinations[0]!.days[0]!.activities.map((a) => [a.name, a.address])).toEqual([
+      ['Time Out Market', 'Av. 24 de Julho 49'],
+      ['Belem', null],
+    ]);
   });
 });

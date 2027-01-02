@@ -108,7 +108,9 @@ jobs:
       - name: Validate the findings against the closed schema
         env:
           OUT: qa-artifacts/${{ steps.meta.outputs.run_date }}
-        run: node scripts/qa/qa-findings.mjs "$OUT/analysis.json" qa-findings.json
+        # The telemetry says whether the audit signed in: without a sign-in, the sign-in prompt of the dashboard is the page
+        # working, not a bug (issue #244).
+        run: node scripts/qa/qa-findings.mjs "$OUT/analysis.json" qa-findings.json "$OUT/audit-telemetry.json"
 
       # Only the validated JSON, for three days: no screenshots of signed-in pages, no telemetry (AI-03).
       - name: Upload the validated findings

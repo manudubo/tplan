@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   CreateTripSchema,
@@ -398,6 +399,8 @@ describe('text and URL length limits (SV-03 / BE-02)', () => {
     ['trip cover_image_url', CreateTripSchema, { name: 't' }, 'cover_image_url', url, TEXT_LIMITS.url],
     ['activity notes', CreateActivitySchema, { name: 'a' }, 'notes', (n: number) => 'x'.repeat(n), TEXT_LIMITS.notes],
     ['activity notes (update)', UpdateActivitySchema, {}, 'notes', (n: number) => 'x'.repeat(n), TEXT_LIMITS.notes],
+    ['activity address', CreateActivitySchema, { name: 'a' }, 'address', (n: number) => 'x'.repeat(n), TEXT_LIMITS.address],
+    ['activity address (update)', UpdateActivitySchema, {}, 'address', (n: number) => 'x'.repeat(n), TEXT_LIMITS.address],
     ['activity maps_url', CreateActivitySchema, { name: 'a' }, 'maps_url', url, TEXT_LIMITS.url],
     ['hotel url', UpsertHotelSchema, { name: 'h' }, 'url', url, TEXT_LIMITS.url],
     ['user avatar_url', UpdateUserSchema, {}, 'avatar_url', url, TEXT_LIMITS.url],
@@ -408,7 +411,9 @@ describe('text and URL length limits (SV-03 / BE-02)', () => {
     expect((schema as { safeParse: (v: unknown) => { success: boolean } }).safeParse({ ...base, [key]: make(max + 1) }).success).toBe(false);
   });
 
-  it('matches the numbers in migration 0036', () => {
-    expect(TEXT_LIMITS).toEqual({ description: 5000, notes: 5000, url: 2048 });
+  it('matches the numbers in migrations 0036 and 0044 (address)', () => {
+    expect(TEXT_LIMITS).toEqual({ description: 5000, notes: 5000, url: 2048, address: 500 });
+    const sql = readFileSync(new URL('../db/migrations/0044_activity_address.sql', import.meta.url).pathname, 'utf8');
+    expect(sql).toContain(`char_length("activities"."address") <= ${TEXT_LIMITS.address}`);
   });
 });

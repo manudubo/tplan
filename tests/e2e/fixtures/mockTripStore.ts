@@ -171,6 +171,9 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (path.startsWith('/agent/')) {
       return route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ success: false, error: 'Not found', code: 'not_found', status: 404, title: 'Not Found' }) });
     }
+    // Field Web Vitals (only in a build with VITE_WEB_VITALS_BEACON, on in production): the real route answers 204 with an
+    // empty body (backend/src/routes/web-vitals.ts), the page never reads it, and no spec asserts on a sample.
+    if (method === 'POST' && path === '/web-vitals') return route.fulfill({ status: 204 });
     let body: Record<string, unknown> = {};
     const raw = req.postData();
     if (raw) { try { body = JSON.parse(raw) as Record<string, unknown>; } catch { body = {}; } }

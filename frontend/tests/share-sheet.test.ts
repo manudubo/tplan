@@ -305,7 +305,7 @@ function fullTrip(over: Partial<ApiTrip> = {}): ApiTrip {
           {
             id: 'y1', date: '2027-03-01', label: 'Arrival', color_hex: '#ff3b30', order_index: 0,
             activities: [
-              { id: 'a1', name: 'Senso-ji', lat: '35.7147', lng: '139.7967', notes: 'Go early', is_optional: false, is_generic: false, maps_url: 'https://maps.example/x', order_index: 0, time: '09:30', added_by_name: 'Ana', added_by_you: false },
+              { id: 'a1', name: 'Senso-ji', lat: '35.7147', lng: '139.7967', notes: 'Go early', is_optional: false, is_generic: false, maps_url: 'https://maps.example/x', order_index: 0, time: '09:30', address: '2-3-1 Asakusa, Taito', added_by_name: 'Ana', added_by_you: false },
               { id: 'a2', name: 'Free time', lat: null, lng: null, notes: null, is_optional: true, is_generic: true, maps_url: null, order_index: 1, time: null },
             ],
           },
@@ -327,8 +327,10 @@ describe('Duplicate: what is copied, and what is refused', () => {
     expect(stop).toMatchObject({ city_name: 'Tokyo', country: 'Japan', zoom_level: 11, lat: 35.6762, lng: 139.6503 });
     expect(stop.hotel).toEqual({ name: 'Hotel', lat: 35.7, lng: 139.7, check_in_date: '2027-03-01', check_out_date: '2027-03-03' });
     expect(stop.days[0]).toMatchObject({ date: '2027-03-01', label: 'Arrival' });
-    expect(stop.days[0]!.activities[0]).toEqual({ name: 'Senso-ji', time: '09:30', notes: 'Go early', is_optional: false, lat: 35.7147, lng: 139.7967 });
+    expect(stop.days[0]!.activities[0]).toEqual({ name: 'Senso-ji', time: '09:30', notes: 'Go early', is_optional: false, lat: 35.7147, lng: 139.7967, address: '2-3-1 Asakusa, Taito' });
     expect(stop.days[0]!.activities[1]).toMatchObject({ name: 'Free time', is_optional: true, lat: null, lng: null });
+    // A place without an address sends none (the body is what it was before the field).
+    expect(stop.days[0]!.activities[1]).not.toHaveProperty('address');
   });
 
   it('never carries sharing, links, authors or ids: the copy is private and its places are the copier\'s', () => {
@@ -451,7 +453,7 @@ describe('"More" > Duplicate: progress, result, failure', () => {
     await vi.waitFor(() => expect(document.getElementById('manage-open-copy')).toBeTruthy());
     expect($('.manage-status').textContent).toBe('“Japan 2027 (copy)” is ready. It is private, and you can change it without touching the original.');
     expect([...document.querySelectorAll('.manage-actions .form-hint')].map((x) => x.textContent)).toEqual([
-      'Copied: dates, destinations, hotels, days and places with their notes and times.',
+      'Copied: dates, destinations, hotels, days and places with their notes, times and addresses.',
       'Not copied: transport legs, budget, saved links, cover image and sharing.',
     ]);
     expect($<HTMLAnchorElement>('#manage-open-copy').getAttribute('href')).toBe('trip.html?tripId=99');

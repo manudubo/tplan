@@ -452,6 +452,69 @@ jobs:
           path: tests/playwright-report/
           retention-days: 7
 
+  # Production switches (audit 2026-12-31, second round): the e2e job above tests a build with the feature switches at
+  # their code defaults, while deploy/selfhost builds and runs with the compose defaults (7599daf3 turned most on). This
+  # job builds with exactly those (scripts/ci/prod-flags.mjs reads them from the compose files; frontend/tests/prod-flags.test.ts
+  # fails if the lists drift), checks that build against its own bundle budget and runs the chromium suite on it. The
+  # backend switches go into the environment too: the mocked API reads API_STATUS_V2 (tests/e2e/fixtures/contracts.ts),
+  # and the E2E markers of the switches that are on (HANDOFF_BUILD and the like) come from the same script.
+  # Cost: about 19 runner minutes on GitHub-hosted (the chromium step of `e2e` took 16.5 in run 53007127531, plus about 1 of
+  # setup and the specs of the switches that are on here). It runs beside `e2e` (about 40 minutes), so the run ends no later.
+  e2e-prodflags:
+    runs-on: ${{ fromJSON((github.ref == 'refs/heads/main' && github.actor != 'dependabot[bot]' && vars.MAIN_BUILD_ON_GITHUB != 'true' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.RUNNER) || '"ubuntu-24.04"') }}
+    needs: [changes, typecheck-frontend]
+    if: needs.changes.outputs.ui == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: tests
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
+        working-directory: tests
+      - name: Production switches from the compose files
+        run: |
+          node scripts/ci/prod-flags.mjs frontend >> "$GITHUB_ENV"
+          node scripts/ci/prod-flags.mjs backend >> "$GITHUB_ENV"
+          node scripts/ci/prod-flags.mjs specs >> "$GITHUB_ENV"
+          node scripts/ci/prod-flags.mjs json
+          node scripts/ci/prod-flags.mjs specs
+      - name: Build frontend with the production switches
+        run: npm run build:frontend
+        env:
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      - name: Bundle budget of the production build
+        run: npx vitest run tests/bundle-budget.test.ts
+        working-directory: frontend
+        env:
+          BUNDLE_BUDGET_REQUIRE: '1'
+          BUNDLE_BUDGET_FILE: build/bundle-budget.prod-flags.json
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
+      - name: Run E2E tests (chromium, production switches)
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=chromium
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          # The specs of the switches that are on here (HANDOFF_BUILD, PLACE_BANK_BUILD, ...) come from the `specs`
+          # line above, so they run instead of staying a fixme.
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-prodflags
+          path: tests/playwright-report/
+          retention-days: 7
+
   # HOST-FE-01 (docs/design/FRONTEND-SAME-ORIGIN.md): the frontend built the way the kit builds it for
   # FRONTEND_MODE=selfhost (base /, root-relative /api and /auth) and served by the kit's REAL Caddy config
   # (scripts/ci/serve-selfhost-dist.sh, fake upstreams), then the mocked specs that exercise routing, auth

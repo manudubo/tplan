@@ -17,7 +17,7 @@ vi.mock('@/auth/keycloak', () => ({
   onAuthStatusChange: () => () => {},
   getUserInfo: () => h.user,
 }));
-vi.mock('@/auth/verifyEmail', () => ({
+vi.mock('@/auth/verifyEmailGate', () => ({
   installEmailVerificationGate: (ctx: () => { email: string | null; userKey: string } | null) => {
     h.context = ctx;
     return h.gate();

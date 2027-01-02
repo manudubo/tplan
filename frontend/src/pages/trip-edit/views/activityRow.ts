@@ -33,6 +33,7 @@ export interface RowInfo {
 interface Details {
   root: HTMLElement;
   notes: HTMLTextAreaElement;
+  address: HTMLInputElement;
   optional: HTMLInputElement;
   generic: HTMLInputElement;
   mapsUrl: HTMLInputElement;
@@ -238,6 +239,9 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   function buildDetails(): Details {
     const notes = withFieldAttrs(h('textarea', { rows: 3, maxLength: TEXT_LIMITS.notes, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } }), 'note');
     const notesField = field(tr('editor.act.notes'), notes);
+    // 0044: the street address, plain text as the person writes it; printed under the name (modules/printDoc.ts).
+    const address = withFieldAttrs(h('input', { type: 'text', maxLength: TEXT_LIMITS.address, id: uid('addr'), placeholder: tr('editor.act.addressPlaceholder'), attrs: { [ROLE]: 'address' } }), 'place');
+    const addressField = field(tr('editor.act.address'), address, { hint: tr('editor.act.addressHint') });
     const optional = checkbox(uid('opt'), tr('editor.act.option'), tr('editor.act.optionHint'));
     const generic = checkbox(uid('gen'), tr('editor.act.generic'), tr('editor.act.genericHint'));
     const mapsUrl = withFieldAttrs(h('input', { type: 'url', id: uid('maps'), placeholder: 'https://maps.app.goo.gl/…', attrs: { [ROLE]: 'maps-url' } }), 'url');
@@ -257,6 +261,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     });
 
     notes.addEventListener('input', () => store.patchActivity(actKey, { notes: cleanText(notes.value).trim() || null }));
+    address.addEventListener('input', () => store.patchActivity(actKey, { address: cleanText(address.value).trim() || null }));
     optional.input.addEventListener('change', () => store.patchActivity(actKey, { is_optional: optional.input.checked }, true));
     generic.input.addEventListener('change', () => store.patchActivity(actKey, { is_generic: generic.input.checked }, true));
     mapsUrl.addEventListener('input', () => {
@@ -278,12 +283,13 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
     const root = h('div', { class: 'te-details-body' },
       notesField.el,
+      addressField.el,
       h('div', { class: 'te-checks' }, optional.el, generic.el),
       mapsField.el,
       h('div', { class: 'te-pin-row' }, pinLine, useLink, clearPin),
       change.el,
     );
-    return { root, notes, optional: optional.input, generic: generic.input, mapsUrl, mapsField, pinLine, useLink, clearPin };
+    return { root, notes, address, optional: optional.input, generic: generic.input, mapsUrl, mapsField, pinLine, useLink, clearPin };
   }
 
   function syncDetails(act: EActivity): void {
@@ -291,6 +297,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     const d = details;
     const active = document.activeElement;
     if (active !== d.notes) d.notes.value = act.notes ?? '';
+    if (active !== d.address) d.address.value = act.address ?? '';
     d.optional.checked = act.is_optional;
     d.generic.checked = act.is_generic;
     if (active !== d.mapsUrl) d.mapsUrl.value = act.maps_url ?? '';
@@ -327,7 +334,7 @@ export function disposeActivityRow(li: HTMLElement): void {
  */
 function rowSig(info: RowInfo): string {
   const { act, index, count, label, color, moveTargets } = info;
-  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, act.added_by_name, act.added_by_you, index, index === count - 1, label, color, moveTargets]);
+  return JSON.stringify([act.name, act.time, act.notes, act.address ?? null, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, act.added_by_name, act.added_by_you, index, index === count - 1, label, color, moveTargets]);
 }
 
 export function updateActivityRow(li: HTMLElement, info: RowInfo): void {

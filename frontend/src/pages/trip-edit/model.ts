@@ -450,7 +450,7 @@ export function renumber<T extends { order_index: number }>(items: T[]): T[] {
 
 export const LIMITS = { tripName: 255, city: 255, country: 100, activityName: 255, hotelName: 255 } as const;
 /** SV-03 / BE-02: the server's TEXT_LIMITS (backend/src/validation/schemas.ts), in UTF-16 units like zod. */
-export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048 } as const;
+export const TEXT_LIMITS = { description: 5000, notes: 5000, url: 2048, address: 500 } as const;
 
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
 

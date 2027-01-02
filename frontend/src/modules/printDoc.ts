@@ -25,6 +25,8 @@ export interface PrintActivity {
   time: string | null;
   is_optional: boolean;
   maps_url: string | null;
+  /** 0044: the street address as typed; printed under the name, before the notes. */
+  address?: string | null;
   order_index: number;
   added_by_name?: string;
   added_by_you?: boolean;
@@ -108,6 +110,9 @@ function buildRow(a: PrintActivity): HTMLLIElement {
   head.appendChild(el('strong', 'pd-name', a.name));
   if (a.is_optional) head.appendChild(el('span', 'pd-tag', t('common.optional')));
   body.appendChild(head);
+  // The address is what a taxi driver or a passer-by is shown: right under the name, in the body colour, before the notes.
+  const address = a.address?.trim();
+  if (address) body.appendChild(el('p', 'pd-address', address));
   if (a.notes) body.appendChild(el('p', 'pd-note', a.notes));
   // Said only when somebody else added the place: "Added by you" on every row is noise.
   if (a.added_by_name && !a.added_by_you && isCollabVisibleEnabled()) {

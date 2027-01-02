@@ -24,13 +24,13 @@ vi.mock('@/api/authFlows', async (orig) => ({
 
 import {
   showEmailVerification,
-  installEmailVerificationGate,
   isEmailVerificationShown,
   __resetVerifyEmailForTests,
   DEFAULT_RESEND_COOLDOWN_S,
   VERIFIED_SIGNAL_PREFIX,
   VERIFY_SECTION_ID,
 } from '@/auth/verifyEmail';
+import { installEmailVerificationGate, __resetVerifyEmailGateForTests } from '@/auth/verifyEmailGate';
 import { AuthFlowNetworkError, type AuthFlowResult } from '@/api/authFlows';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/api/client';
 import { createCooldown } from '@/modules/cooldown';
@@ -327,18 +327,22 @@ describe('email verification gate (403 email_not_verified)', () => {
     h.request.mockReset().mockResolvedValue(ok());
     h.confirm.mockReset().mockResolvedValue(ok());
   });
-  afterEach(() => __resetVerifyEmailForTests());
+  afterEach(() => { __resetVerifyEmailForTests(); __resetVerifyEmailGateForTests(); });
 
   it('shows the screen on the event and runs onVerified afterwards; one screen for many 403s', async () => {
     const onVerified = vi.fn();
     const off = installEmailVerificationGate(() => OPTS, onVerified);
     window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
     window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
+    // The screen is its own chunk, fetched on the first event: the second event, while it loads, is the same one.
+    await vi.waitFor(() => expect(isEmailVerificationShown()).toBe(true));
+    window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
     expect(document.querySelectorAll('#' + VERIFY_SECTION_ID)).toHaveLength(1);
     typeCode('123456');
     await vi.waitFor(() => expect(onVerified).toHaveBeenCalledTimes(1));
     off();
     window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
+    await Promise.resolve();
     expect(isEmailVerificationShown()).toBe(false);
   });
 

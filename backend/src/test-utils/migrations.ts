@@ -51,6 +51,8 @@ export interface ScratchDb {
   url: string;
   /** Run the real migrator over the full migrations folder. */
   migrateToLatest(): Promise<void>;
+  /** Run the real migrator up to and including `tag` (a later migration of its own may change what a test looks at). */
+  migrateTo(tag: string): Promise<void>;
   drop(): Promise<void>;
 }
 
@@ -70,6 +72,14 @@ export async function scratchDbAt(lastTag: string): Promise<ScratchDb> {
     pool,
     url,
     migrateToLatest: () => migrate(drizzle(pool), { migrationsFolder: MIGRATIONS_FOLDER }),
+    migrateTo: async (tag: string) => {
+      const upTo = truncatedFolder(tag);
+      try {
+        await migrate(drizzle(pool), { migrationsFolder: upTo });
+      } finally {
+        fs.rmSync(upTo, { recursive: true, force: true });
+      }
+    },
     drop: async () => {
       await pool.end();
       await dropDatabase(server, name);

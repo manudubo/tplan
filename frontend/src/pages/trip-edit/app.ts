@@ -14,7 +14,6 @@ import { inviteLinksApi } from '@/modules/inviteLinks';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
 import { accessNote, enforceReadOnly } from './ui/readOnly';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
-import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { showToast } from '@/modules/toast';
 import type { ApiTrip } from '@/types';
@@ -330,7 +329,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     confirmDeleteTrip(opener) {
       const trip = store.trip;
       const summary = tripSummary(trip);
-      openDeleteTripDialog({
+      // The confirmation is its own chunk (second audit round): only a press of Delete trip needs it.
+      void import('@/modules/deleteTripDialog').then(({ openDeleteTripDialog }) => openDeleteTripDialog({
         tripId: trip.id,
         name: trip.name,
         loss: { cities: summary.cities, days: summary.days, places: summary.places },
@@ -341,7 +341,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
           // replace(): Back must not return to the editor of a trip that no longer exists.
           location.replace(new URL('dashboard.html', location.href).href);
         },
-      });
+      }));
     },
     ...(canvasOn ? {
       showResults(places: ReadonlyArray<{ name: string; label: string; lat: number; lng: number }> | null) {

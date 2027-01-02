@@ -16,7 +16,7 @@ const RUNS_ON_LIGHT = '${{ fromJSON((' + TRUSTED_MAIN + ' && (vars.RUNNER_LIGHT 
 // The jobs that bind port 5173 (preview server) and, for idp-flow, fixed `--network host` containers: they
 // must never overlap, so they all stay on the one RUNNER. Every other job uses a port of its own (5432 test-backend,
 // 4173 accessibility, 28099/39000 test-scripts) or none, so it may run at the same time on the second runner.
-const HEAVY = new Set(['ci.yml:e2e', 'ci.yml:e2e-webkit', 'ci.yml:e2e-mobile', 'ci.yml:e2e-selfhost', 'keycloak-flow.yml:idp-flow', 'visual-baselines.yml:visual']);
+const HEAVY = new Set(['ci.yml:e2e', 'ci.yml:e2e-prodflags', 'ci.yml:e2e-webkit', 'ci.yml:e2e-mobile', 'ci.yml:e2e-selfhost', 'keycloak-flow.yml:idp-flow', 'visual-baselines.yml:visual']);
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 
 interface Job {

@@ -58,9 +58,17 @@ const DASHBOARD_BODY = (() => {
 })();
 
 let SLOW_TRIPS_MS = 0;
+/**
+ * The dashboard of the running test. Each test loads a fresh copy (vi.resetModules), and a copy keeps working after its
+ * test: its keycloak-js and lazy imports resolve in real time, not on the fake clock. Without a stop, a copy that signed
+ * in during an earlier test could still paint its empty trip list ("Plan your first trip") into this test's DOM, which is
+ * the same document. afterEach stops it, so one test never sees another's page.
+ */
+let page: typeof import('@/pages/dashboard') | null = null;
 async function loadDashboard(): Promise<void> {
   vi.resetModules();
-  SLOW_TRIPS_MS = (await import('@/pages/dashboard')).SLOW_TRIPS_MS;
+  page = await import('@/pages/dashboard');
+  SLOW_TRIPS_MS = page.SLOW_TRIPS_MS;
 }
 
 const visible = (id: string): boolean => {
@@ -97,6 +105,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  page?.teardownDashboard();
+  page = null;
   vi.useRealTimers();
 });
 
@@ -263,5 +273,36 @@ describe('the session hint is not what draws the placeholders (WP-01: dashboard.
     // An empty list has one create action (inside the empty state), not a second one in the header.
     await vi.waitFor(() => expect(document.getElementById('empty-state-create-btn')).not.toBeNull());
     expect(visible('new-trip-btn')).toBe(false);
+  });
+});
+
+// The flaky "a normal cold check keeps the placeholders" (CI run 53003858263): the failing DOM showed "Plan your first trip",
+// the empty list of a signed-in page, with no GET /users/me in that test. An earlier test's copy of the page had answered
+// late into the shared document. These two tests force that order: the first leaves its trip list on the way, the second
+// answers it during its own run.
+describe('a page from an earlier test never paints into the next one', () => {
+  let lateTrips: ((trips: unknown[]) => void) | null = null;
+
+  it('signs in, and its trip list is still on the way when the test ends', async () => {
+    api.getMyTrips.mockImplementation(() => new Promise((r) => { lateTrips = r; }));
+    const check = slowCheck();
+    await loadDashboard();
+    await check.ready();
+    check.answer(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(api.getMyTrips).toHaveBeenCalledTimes(1));
+    expect(lateTrips).not.toBeNull();
+  });
+
+  it('the next test keeps its placeholders when that late list arrives', async () => {
+    slowCheck();
+    await loadDashboard();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(placeholders()).toBeGreaterThan(0);
+    lateTrips!([]); // the earlier page's answer, now
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(document.querySelector('.trips-empty'), 'an earlier page painted its empty list here').toBeNull();
+    expect(placeholders()).toBeGreaterThan(0);
   });
 });

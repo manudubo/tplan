@@ -40,6 +40,8 @@ vi.mock('@/modules/passkeyCampaign', () => ({
 }));
 vi.mock('@/auth/verifyEmail', () => ({
   showEmailVerification: h.show,
+}));
+vi.mock('@/auth/verifyEmailGate', () => ({
   installEmailVerificationGate: h.gate,
 }));
 

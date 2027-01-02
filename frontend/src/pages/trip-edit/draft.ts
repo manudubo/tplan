@@ -31,6 +31,8 @@ export const MAX_DRAFT_AGE_MS = 24 * 60 * 60 * 1000;
 export interface DraftActivity {
   id: string; name: string; lat: unknown; lng: unknown; notes: string | null; time: string | null;
   maps_url: string | null; is_optional: boolean; is_generic: boolean;
+  /** 0044; absent from drafts written before the address field. */
+  address?: string | null;
 }
 export interface DraftDay { id: string; date: string; label: string | null; color_hex: string | null; activities: DraftActivity[] }
 export interface DraftHotel { name: string; lat: unknown; lng: unknown; url: string | null }
@@ -69,6 +71,7 @@ export function snapshotTrip(t: ETrip): DraftTrip {
         activities: day.activities.map((a) => ({
           id: a.id, name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, notes: a.notes ?? null, time: a.time ?? null,
           maps_url: a.maps_url ?? null, is_optional: !!a.is_optional, is_generic: !!a.is_generic,
+          ...(a.address ? { address: a.address } : {}),
         })),
       })),
     })),
@@ -145,7 +148,7 @@ function changed(draft: object, live: object, keys: readonly string[]): Record<s
   return out;
 }
 
-const ACT_KEYS = ['name', 'time', 'notes', 'maps_url', 'is_optional', 'is_generic', 'lat', 'lng'];
+const ACT_KEYS = ['name', 'time', 'notes', 'maps_url', 'address', 'is_optional', 'is_generic', 'lat', 'lng'];
 const DEST_KEYS = ['city_name', 'country', 'start_date', 'end_date', 'zoom_level', 'lat', 'lng'];
 const TRIP_KEYS = ['name', 'description', 'start_date', 'end_date', 'cover_image_url'];
 const DAY_KEYS = ['label', 'color_hex'];
@@ -157,6 +160,7 @@ function activityData(a: DraftActivity): ActivityInput {
   return {
     name: a.name, time: a.time, notes: a.notes, maps_url: a.maps_url, is_optional: a.is_optional, is_generic: a.is_generic,
     lat: a.lat as EActivity['lat'], lng: a.lng as EActivity['lng'],
+    ...(a.address ? { address: a.address } : {}),
   };
 }
 

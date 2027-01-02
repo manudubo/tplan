@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep, openCityDetails } from './fixtures/editorHelpers';
+import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep, openCityDetails, onTheDay } from './fixtures/editorHelpers';
 
 /** Press a row action. In a narrow plan column (under 480px, the desktop split view included) move/delete sit behind "More"; open it first when it is shown. */
 async function rowAction(row: Locator, role: 'up' | 'down' | 'delete'): Promise<void> {
@@ -92,6 +92,8 @@ test.describe('Hostile and extreme input', () => {
 
   test('0, 1 and 60 days', async ({ page }) => {
     await openEditor(page, tripWith(kyoto([], { start_date: null, end_date: null })), {}, '#city/12');
+    // Ideas need no date (the bank, where built in, opens first on an empty trip): the day, without dates, has no composer.
+    await onTheDay(page);
     await expect(page.locator('#no-dates')).toBeVisible();
     await expect(page.locator('#composer')).toBeHidden();
     await openCityDetails(page);

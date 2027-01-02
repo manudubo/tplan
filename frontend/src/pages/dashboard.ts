@@ -31,7 +31,6 @@ import {
   focusSessionEndedNotice,
 } from '@/auth/authStatusUI';
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
-import { showEmailVerification } from '@/auth/verifyEmail';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n';
 import type { ApiTrip, ApiUser } from '@/types';
@@ -1179,7 +1178,7 @@ async function loadAuthenticated(): Promise<void> {
   if (info && user?.email_verified === true) rememberVerified(info.id);
   if (user && user.email_verified === false && info) {
     prefetchedTrips = null; // asked before the address was verified: ask again afterwards
-    await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
+    await (await import('@/auth/verifyEmail')).showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
     if (stale(born)) return;
     user = { ...user, email_verified: true };
     beginLoading(true); // the 3s "slow" budget restarts after the user finished verifying

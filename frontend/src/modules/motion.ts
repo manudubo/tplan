@@ -8,8 +8,24 @@ import { isMotionV2Enabled } from './motionFlag';
 
 // styles/motion-v2.css only styles html[data-motion-vt], which runMotionTransition sets with the flag on, so it is inert
 // with the flag off: then it is never fetched (about 0.45 KB gzip less up front on every page that loads this module).
-// With the flag on it loads with this module, long before the first tap that can start a transition.
-if (isMotionV2Enabled()) void import('@/styles/motion-v2.css');
+// With the flag on it is fetched with this module. No transition starts before it is in the page: it holds the rule that
+// lets a tap reach the page during a transition (pointer-events: none on the snapshot). Without it the first transition,
+// on a page that fetches this module only when a sheet closes (the dashboard), swallowed the next click (second audit
+// round, e2e-prodflags: dashboard-trips "clicking anywhere on the card opens it").
+let stylesReady = false;
+let stylesAsked = false;
+function loadStyles(): void {
+  if (stylesAsked) return;
+  stylesAsked = true;
+  void import('@/styles/motion-v2.css').then(() => { stylesReady = true; }, () => { stylesAsked = false; });
+}
+if (isMotionV2Enabled()) loadStyles();
+
+/** Test-only: the stylesheet as loaded (true) or not yet (false). */
+export function __setMotionStylesReadyForTests(ready: boolean): void {
+  stylesReady = ready;
+  stylesAsked = ready;
+}
 
 export function prefersReducedMotion(): boolean {
   try {
@@ -143,6 +159,12 @@ let latestMotion = 0;
 export function runMotionTransition(kind: MotionKind, update: () => void, opts: MotionOptions = {}): boolean {
   const enabled = opts.enabled ?? isMotionV2Enabled();
   if (!enabled || !supportsViewTransitions() || prefersReducedMotion() || document.visibilityState === 'hidden') {
+    update();
+    return false;
+  }
+  if (!stylesReady) {
+    // The stylesheet is still on its way: this change happens at once, the next one moves.
+    loadStyles();
     update();
     return false;
   }

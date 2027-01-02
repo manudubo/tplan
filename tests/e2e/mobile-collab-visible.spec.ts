@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
-import { city, day, routeOwnerTrip, routeTripList, trip } from './fixtures/mockTripView';
+import { city, day, isoFromToday, routeOwnerTrip, routeTripList, trip } from './fixtures/mockTripView';
 import { MIN_TARGET } from './fixtures/mobile';
 import { expectNoSideScroll } from './fixtures/sideScroll';
 import { openEditor } from './fixtures/editorHelpers';
@@ -24,10 +24,14 @@ const OFF = process.env['COLLAB_VISIBLE_OFF'] === '1';
 const describeIf = (on: boolean): typeof test.describe => (on ? test.describe : ((() => undefined) as unknown as typeof test.describe));
 const SLUG = 'a1b2c3d4-1111-4222-8333-444455556666';
 
-const SPRING = trip({ id: 41, name: 'Spring in Kyoto', description: null, start_date: '2027-04-01', end_date: '2027-04-03', is_public: false, public_slug: null }, [
+// Dates from today (rule 12 of docs/practices/ui-layout-review.md): the order of the two trips (which one is the soonest
+// upcoming, the banner's) must not change as the calendar moves. The day label is plain text, not derived from the date.
+const SPRING_START = isoFromToday(90);
+const SPRING_END = isoFromToday(92);
+const SPRING = trip({ id: 41, name: 'Spring in Kyoto', description: null, start_date: SPRING_START, end_date: SPRING_END, is_public: false, public_slug: null }, [
   city({
-    name: 'Kyoto', lat: 35.0116, lng: 135.7681, start: '2027-04-01', end: '2027-04-03',
-    days: [day('2027-04-01', 'Thu 1', '#ff3b30', [
+    name: 'Kyoto', lat: 35.0116, lng: 135.7681, start: SPRING_START, end: SPRING_END,
+    days: [day(SPRING_START, 'Thu 1', '#ff3b30', [
       { name: 'Fushimi Inari', lat: 34.9671, lng: 135.7727, notes: 'Go early' },
       { name: 'Nishiki Market', lat: 35.005, lng: 135.764 },
     ])],
@@ -35,7 +39,7 @@ const SPRING = trip({ id: 41, name: 'Spring in Kyoto', description: null, start_
 ]);
 
 /** The soonest upcoming trip is the banner's (its card is left out of the list), so the trip under test needs an earlier one to be a card. */
-const EARLIER = trip({ id: 40, name: 'Earlier trip', description: null, start_date: '2027-01-10', end_date: '2027-01-12', is_public: false, public_slug: null }, []);
+const EARLIER = trip({ id: 40, name: 'Earlier trip', description: null, start_date: isoFromToday(10), end_date: isoFromToday(12), is_public: false, public_slug: null }, []);
 
 interface Sent { patch: unknown[]; imports: unknown[]; deletes: number }
 
@@ -248,10 +252,10 @@ describeIf(OFF)('the switch off', () => {
 
 function sharedTrip(role: 'editor' | 'viewer', id = 51) {
   const permissions = role === 'editor' ? ['read', 'edit_content'] : ['read'];
-  const tree = trip({ id, name: 'Shared plan', start_date: '2027-04-01', end_date: '2027-04-03', role, permissions, shared_with_others: true }, [
+  const tree = trip({ id, name: 'Shared plan', start_date: SPRING_START, end_date: SPRING_END, role, permissions, shared_with_others: true }, [
     city({
-      name: 'Kyoto', lat: 35.0116, lng: 135.7681, start: '2027-04-01', end: '2027-04-03',
-      days: [day('2027-04-01', 'Thu 1', '#ff3b30', [
+      name: 'Kyoto', lat: 35.0116, lng: 135.7681, start: SPRING_START, end: SPRING_END,
+      days: [day(SPRING_START, 'Thu 1', '#ff3b30', [
         { name: 'Fushimi Inari', lat: 34.9671, lng: 135.7727 },
         { name: 'Nishiki Market', lat: 35.005, lng: 135.764 },
         { name: 'Old place', lat: 35.0, lng: 135.7 },

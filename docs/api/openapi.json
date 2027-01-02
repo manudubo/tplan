@@ -3154,6 +3154,18 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "address": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[^\\u0000]*$",
+                                          "maxLength": 500
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -9536,6 +9548,18 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "address": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[^\\u0000]*$",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -9991,6 +10015,18 @@
                       {
                         "type": "string",
                         "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "address": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[^\\u0000]*$",
+                        "maxLength": 500
                       },
                       {
                         "type": "null"
@@ -14688,7 +14724,7 @@
           },
           "version": {
             "type": "number",
-            "const": 7
+            "const": 8
           },
           "exported_at": {
             "type": "string",
@@ -15019,6 +15055,12 @@
                                   },
                                   "is_generic": {
                                     "type": "boolean"
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -15029,7 +15071,8 @@
                                   "maps_url",
                                   "time",
                                   "is_optional",
-                                  "is_generic"
+                                  "is_generic",
+                                  "address"
                                 ]
                               }
                             }
@@ -15580,6 +15623,12 @@
               "string",
               "null"
             ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -15594,7 +15643,8 @@
           "is_generic",
           "maps_url",
           "order_index",
-          "time"
+          "time",
+          "address"
         ]
       },
       "AgentAccepted": {
@@ -18088,6 +18138,12 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "address": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -18101,7 +18157,8 @@
                             "is_generic",
                             "maps_url",
                             "order_index",
-                            "time"
+                            "time",
+                            "address"
                           ]
                         }
                       }
@@ -18853,6 +18910,12 @@
               "null"
             ]
           },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "added_by_name": {
             "type": "string",
             "description": "On a shared trip with names on: who added it."
@@ -18873,7 +18936,8 @@
           "is_generic",
           "maps_url",
           "order_index",
-          "time"
+          "time",
+          "address"
         ]
       },
       "TripDetail": {

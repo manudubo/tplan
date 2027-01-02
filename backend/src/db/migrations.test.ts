@@ -1329,3 +1329,27 @@ describe('0043 city of an idea', () => {
     ]);
   });
 });
+
+describe('0044 address of a place', () => {
+  it('keeps the places there were (without an address), takes one up to 500 characters and refuses a longer one; running it again is a no-op', async () => {
+    db = await scratchDbAt('0043_bank_city');
+    const u = await seedUser('activity-address@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Lisbon') RETURNING id`, [u]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Lisbon', 'Portugal') RETURNING id`, [trip.id]);
+    const [day] = await q(`INSERT INTO days (destination_id, date) VALUES ($1, '2027-05-01') RETURNING id`, [dest.id]);
+    await q(`INSERT INTO activities (day_id, name) VALUES ($1, 'Old place')`, [day.id]);
+
+    await db.migrateToLatest();
+
+    expect(await q('SELECT name, address FROM activities')).toEqual([{ name: 'Old place', address: null }]);
+    await q(`INSERT INTO activities (day_id, name, address) VALUES ($1, 'Tram 28', $2)`, [day.id, 'x'.repeat(500)]);
+    await expect(q(`INSERT INTO activities (day_id, name, address) VALUES ($1, 'Too long', $2)`, [day.id, 'x'.repeat(501)])).rejects.toMatchObject({ code: '23514' });
+
+    const sql = readFileSync(new URL('./migrations/0044_activity_address.sql', import.meta.url).pathname, 'utf8');
+    await db.pool.query(sql);
+    expect(await q('SELECT name, char_length(address) AS n FROM activities ORDER BY id')).toEqual([
+      { name: 'Old place', n: null },
+      { name: 'Tram 28', n: 500 },
+    ]);
+  });
+});

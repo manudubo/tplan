@@ -48,7 +48,7 @@ describe('planner output schema (ai-plan-schema.ts)', () => {
     expect(acts['maxItems']).toBe(IMPORT_LIMITS.activitiesPerDay);
     // What the model may not set never reaches the schema (import.ts omits it).
     const act = (acts['items'] as Node)['properties'] as Record<string, Node>;
-    expect(Object.keys(act).sort()).toEqual(['is_optional', 'lat', 'lng', 'name', 'notes', 'time']);
+    expect(Object.keys(act).sort()).toEqual(['address', 'is_optional', 'lat', 'lng', 'name', 'notes', 'time']);
   });
 
   it('turns "X or null" into a type list and refuses any other union', () => {
