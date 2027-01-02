@@ -50,7 +50,8 @@ test.describe('create-trip dialog: keyboard and focus', () => {
       expect(await inside()).toBe(true);
       seen.add(await page.evaluate(() => document.activeElement?.id ?? ''));
     }
-    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'plan-with-ai-btn', 'create-trip-cancel']));
+    // N-03 (ad490fe0): while empty, the description is folded and its Tab stop is the "Add a description" link.
+    expect([...seen]).toEqual(expect.arrayContaining(['trip-description-add', 'plan-with-ai-btn', 'create-trip-cancel']));
     await expect(submit).toBeFocused();
     // The first control in the dialog is the Sheet's close button (above the "Plan with AI" entry and the form).
     const first = page.locator('#create-trip-overlay .jp-sheet__close');

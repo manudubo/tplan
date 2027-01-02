@@ -68,6 +68,14 @@ describe('POST /api/auth/otp-request', () => {
     expect(sentCodes).toHaveLength(0);
   });
 
+  it('an address the mailer refuses (no TLD) → 422 no_email, not 500; nothing stored or sent', async () => {
+    const res = await request('kc-a', { 'x-test-email': 'e2e-test@local' });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ success: false, error: 'no_email' });
+    expect(await rows()).toHaveLength(0);
+    expect(sentCodes).toHaveLength(0);
+  });
+
   it('purges stale codes of all users on request, keeping in-window ones (DATA-01)', async () => {
     const other = await insertUser({ keycloak_id: 'kc-other' });
     await testPool().query(

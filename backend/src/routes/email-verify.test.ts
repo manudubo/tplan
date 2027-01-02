@@ -91,6 +91,13 @@ describe('POST /api/auth/email-verify/request', () => {
     expect((await otpRows()).map((r) => r.purpose)).toEqual(['login', 'email_verify']);
   });
 
+  it('an address the mailer refuses (no TLD) → 422 no_email, not 500', async () => {
+    const res = await request('kc-a', { ...UNVERIFIED, 'x-test-email': 'e2e-test@local' });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ success: false, error: 'no_email' });
+    expect(mails).toHaveLength(0);
+  });
+
   it('token without an email → 422 no_email', async () => {
     const res = await request('kc-a', { ...UNVERIFIED, 'x-test-email': '' });
     expect(res.status).toBe(422);

@@ -23,6 +23,7 @@ import { newIdempotencyKey } from '@/api/idempotencyKey';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
 import { versionRow, type Intent, type Outbox, type OutboxEntry, type RowRef } from './outbox';
 import { batch, signal, type Signal } from './signals';
+import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { TransitEditor, type TransitApi } from './transitEditor';
 import {
   dayChips,
@@ -829,6 +830,7 @@ export class EditorStore {
     const loc = this.locate(actKey);
     if (!loc?.act || !loc.day) return;
     const { act } = loc;
+    fields = followRename(act, fields, loc.dest);
     Object.assign(act, fields);
     const touched = Object.keys(fields);
     this.schedule(`act:${actKey}`, touched, (keys) => {
@@ -1113,12 +1115,15 @@ export class EditorStore {
   patchBankPlace(key: string, fields: { name?: string; notes?: string | null; dest?: string | null }): boolean {
     const idea = this.idea(key);
     if (!idea) return false;
-    const keys = (['name', 'notes'] as const).filter((k) => fields[k] !== undefined && fields[k] !== idea[k]);
+    // The city the add used for the link: the idea's own, else the only one (an idea of the whole trip, 0043).
+    const ideaCity = idea._dest ? this.dest(idea._dest) : this.trip.destinations.length === 1 ? this.trip.destinations[0] : undefined;
+    const renamed = followRename(idea, fields as { name?: string; notes?: string | null; dest?: string | null; maps_url?: string | null }, ideaCity);
+    const keys = (['name', 'notes', 'maps_url'] as const).filter((k) => renamed[k] !== undefined && renamed[k] !== idea[k]);
     // 0043: the city, by its client key (null = the whole trip); an unknown city is the whole trip.
     const dest = fields.dest === undefined ? undefined : fields.dest && this.dest(fields.dest) ? fields.dest : null;
     const moved = dest !== undefined && dest !== (idea._dest ?? null);
     if (keys.length === 0 && !moved) return false;
-    Object.assign(idea, pick(fields, keys));
+    Object.assign(idea, pick(renamed, keys));
     if (moved) idea._dest = dest;
     this.emit('structure');
     const plain = pick(idea, keys);
@@ -1850,4 +1855,21 @@ export class EditorStore {
     this.emit('structure');
     this.emit('trip');
   }
+}
+
+/**
+ * A place added from a search keeps, as its maps_url, the Google Maps search the editor built for "name, city" at that
+ * moment (views/cityView.ts addPlace). Renaming the place must move that link with the name, or "View on Maps" goes on
+ * searching the old name. Only a link that is exactly the one built for the old name follows; a link the owner pasted
+ * (any other value) is theirs and stays. A patch that sets maps_url itself is left alone.
+ */
+function followRename<F extends { name?: string; maps_url?: string | null }>(
+  row: { name: string; maps_url: string | null; lat?: number | string | null; lng?: number | string | null },
+  fields: F,
+  city: { city_name?: string | null; country?: string | null } | undefined,
+): F {
+  if (fields.name === undefined || fields.name === row.name || fields.maps_url !== undefined || row.maps_url === null) return fields;
+  const at = { city: city?.city_name, country: city?.country, lat: row.lat ?? null, lng: row.lng ?? null };
+  if (row.maps_url !== googleMapsPlaceUrl({ name: row.name, ...at })) return fields;
+  return { ...fields, maps_url: googleMapsPlaceUrl({ name: fields.name, ...at }) };
 }

@@ -232,6 +232,10 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         const secondBearer = trackBearer(second);
         const secondApi = trackApi(second);
         await signUpVerified(second, email, kcAdmin.setEmailVerified);
+        // The greeting can show from the dashboard's skeleton ("My Trips") before the page's own GET /api/users/me has
+        // provisioned the new row (d8f104e5 paints the last list first). Wait for that answer, so the read below is a
+        // read of an existing row (200) and not a race with the page over who creates it (201 with the old status codes, users.ts BE-08 point 4).
+        await expect.poll(() => secondApi.some((c) => c.path === '/api/users/me' && c.method === 'GET' && c.status < 300), { timeout: 20_000 }).toBe(true);
         const me = await request.get(`${API_URL}/api/users/me`, { headers: auth(await bearerOf(secondBearer)) });
         expect(me.status()).toBe(200);
         expect(secondApi.some((c) => c.path === '/api/users/me' && c.status === 409)).toBe(false);

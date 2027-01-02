@@ -288,6 +288,9 @@ test.describe('news and events', () => {
     await stubMapThirdParty(page);
     await mockOpenMeteo(page, 'ok');
     await page.route(/api\.allorigins\.win|corsproxy\.io|\/api\/public\/city-feed/, (route) => answer(route));
+    // Once the service worker claims the page it fetches the feed itself (a GET to the API with no Authorization
+    // header, frontend/public/sw.js) and page.route no longer sees it; the context route does (Chromium).
+    await page.context().route(/\/api\/public\/city-feed/, (route) => answer(route));
     await page.goto('tokyo.html');
     await page.locator('.widgets-section').scrollIntoViewIfNeeded();
     await unfoldWidgets(page); // news and events start closed on a phone

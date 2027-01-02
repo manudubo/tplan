@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import * as path from 'path';
 
 const LEAFLET_DIST = path.join(__dirname, '../../../node_modules/leaflet/dist');
@@ -71,12 +71,17 @@ export async function stubWidgetApis(page: Page): Promise<void> {
   await page.route('https://corsproxy.io/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/xml', headers: cors, body: RSS }),
   );
-  await page.route('**/api/public/city-feed?**', (route) =>
+  // The feed is a GET to the API origin with no Authorization header, which the service worker answers with its own
+  // fetch once it claims the page (frontend/public/sw.js, cache-first branch). page.route never sees a request the
+  // worker makes, so the stub is registered on the context too (Chromium routes worker requests there). The page
+  // route stays: it runs before the context route and before mockApi's catch-all for a request the page makes.
+  const feed = (route: Route): Promise<void> =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       headers: cors,
       body: JSON.stringify({ success: true, data: { kind: 'news', items: [{ title: 'Mock headline', url: 'https://example.com/news/1', source: 'Mock Source', publishedAt: '2026-01-01T00:00:00.000Z' }] } }),
-    }),
-  );
+    });
+  await page.route('**/api/public/city-feed?**', feed);
+  await page.context().route('**/api/public/city-feed?**', feed);
 }

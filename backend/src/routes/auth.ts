@@ -13,6 +13,7 @@ import { requestEmailLang } from '../email/layout';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { recordEvent } from '../observability/app-events';
 import { problem } from '../http/problem';
+import { isSafeAddress } from '../email/smtp';
 
 // ---------------------------------------------------------------------------
 // Route
@@ -40,7 +41,9 @@ authRoute.use('/otp-verify', requireVerifiedEmail);
 // No request body — email is taken from c.var.user.email
 authRoute.post('/otp-request', rateLimit(POLICIES.otpRequestPerUser), async (c) => {
   const { email, email_verified: tokenVerified } = c.get('user');
-  if (!email) {
+  // An address the mailer refuses (sendOtpEmail: no TLD, non-ASCII, display name) is as good as none: answer 422
+  // here instead of a 500 from the send, after a code was already stored.
+  if (!email || !isSafeAddress(email)) {
     return problem(c, 422, 'no_email');
   }
   // The code only ever goes to the account's own address, and only once
@@ -95,7 +98,7 @@ authRoute.post(
   rateLimit(POLICIES.emailVerifyRequestPerUser, POLICIES.emailVerifyRequestPerEmail),
   async (c) => {
     const { email, email_verified: tokenVerified } = c.get('user');
-    if (!email) {
+    if (!email || !isSafeAddress(email)) {
       return problem(c, 422, 'no_email');
     }
     if (isEmailVerified(tokenVerified, c.get('emailVerifiedAt'))) {

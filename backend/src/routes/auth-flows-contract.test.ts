@@ -189,6 +189,14 @@ describe('auth-flows contract: signed-in password change', () => {
     check('pwchange.request.pending', await pc('request'));
   });
 
+  it('request: an address the mailer refuses (no TLD) is 422 no_email, not 500, and nothing is mailed', async () => {
+    stubNetwork(200);
+    const res = await call('POST', '/api/auth/password-change/request', { sub: SUB, env: pcEnv(), headers: { 'x-test-email': 'e2e-test@local' } });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ success: false, error: 'no_email' });
+    expect(mails).toHaveLength(0);
+  });
+
   it('confirm: wrong, ok, spent code is "not found"', async () => {
     stubNetwork(200);
     await pc('request');

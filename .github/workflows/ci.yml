@@ -80,6 +80,7 @@ jobs:
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
       - run: bash scripts/ci/port-lock.test.sh
+      - run: bash scripts/ci/local-real-stack.test.sh
       # pg_dump inside the CI Postgres service (test-backend, upgrade-compat.yml), against a stub docker.
       - run: bash scripts/ci/pg-dump-service.test.sh
       - run: bash scripts/ci/actions-minutes.test.sh

@@ -54,7 +54,7 @@ run "on" {
     error_message = "Claude's callback is registered and there is no wildcard redirect"
   }
   assert {
-    condition     = keycloak_openid_client_default_scopes.tplan_mcp_client[0].default_scopes == tolist(["basic", "tplan-mcp:read"]) && length(keycloak_openid_client_optional_scopes.tplan_mcp_client[0].optional_scopes) == 0
+    condition     = keycloak_openid_client_default_scopes.tplan_mcp_client[0].default_scopes == toset(["basic", "tplan-mcp:read"]) && length(keycloak_openid_client_optional_scopes.tplan_mcp_client[0].optional_scopes) == 0
     error_message = "the MCP client gets sub and tplan-mcp:read, and cannot ask for offline_access or anything else"
   }
   assert {
@@ -72,11 +72,11 @@ run "on" {
     error_message = "the MCP server's client can only exchange tokens"
   }
   assert {
-    condition     = keycloak_openid_client_optional_scopes.tplan_mcp_resource[0].optional_scopes == tolist(["tplan:read"]) && keycloak_openid_audience_protocol_mapper.tplan_mcp_resource_api_audience[0].included_client_audience == "japan-trip-api"
+    condition     = keycloak_openid_client_optional_scopes.tplan_mcp_resource[0].optional_scopes == toset(["tplan:read"]) && keycloak_openid_audience_protocol_mapper.tplan_mcp_resource_api_audience[0].included_client_audience == "japan-trip-api"
     error_message = "an exchanged token is for the API with tplan:read at most"
   }
   assert {
-    condition     = keycloak_openid_client_default_scopes.tplan_mcp_resource[0].default_scopes == tolist(["basic", "email", "profile"])
+    condition     = keycloak_openid_client_default_scopes.tplan_mcp_resource[0].default_scopes == toset(["basic", "email", "profile"])
     error_message = "the exchanged token carries sub, email and name, which the API provisions the user row from"
   }
   assert {

@@ -33,19 +33,27 @@ test.describe('@qa-noauth LCP and target size', () => {
       await expect(markers.first()).toBeVisible();
       const n = await markers.count();
       expect(n).toBeGreaterThanOrEqual(10);
+      // WCAG 2.5.8 measures the target: the marker's icon box, which takes the tap and the keyboard focus. P-04
+      // (aae9c44b) paints a 16 px square with no number inside that unchanged 28 px box when no day is picked, so the
+      // painted mark no longer says how big the target is: the size is checked on the box. Overlap stays checked on
+      // what is painted (a person must tell two markers apart); the boxes of the hotel and its nearest stop already
+      // touched by 1 px before P-04 (measured on a78b64f), which the painted check never covered either.
       const rects = await markers.evaluateAll((els) => els.map((e) => {
-        const r = (e.querySelector('.numbered-marker, .hotel-marker') as HTMLElement).getBoundingClientRect();
-        return { x: r.x, y: r.y, w: r.width, h: r.height };
+        const box = e.getBoundingClientRect();
+        const mark = (e.querySelector('.numbered-marker, .hotel-marker') as HTMLElement).getBoundingClientRect();
+        return { w: box.width, h: box.height, x: mark.x, y: mark.y, markW: mark.width, markH: mark.height };
       }));
       for (const r of rects) {
         expect(r.w).toBeGreaterThanOrEqual(24);
         expect(r.h).toBeGreaterThanOrEqual(24);
+        expect(r.markW).toBeGreaterThan(0);
+        expect(r.markH).toBeGreaterThan(0);
       }
       for (let i = 0; i < rects.length; i++) {
         for (let j = i + 1; j < rects.length; j++) {
           const a = rects[i];
           const b = rects[j];
-          const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          const overlap = a.x < b.x + b.markW && b.x < a.x + a.markW && a.y < b.y + b.markH && b.y < a.y + a.markH;
           expect(overlap, `markers ${i} and ${j} overlap`).toBe(false);
         }
       }

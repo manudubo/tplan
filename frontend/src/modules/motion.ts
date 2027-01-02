@@ -5,7 +5,11 @@
  * tokens of core.css.
  */
 import { isMotionV2Enabled } from './motionFlag';
-import '@/styles/motion-v2.css';
+
+// styles/motion-v2.css only styles html[data-motion-vt], which runMotionTransition sets with the flag on, so it is inert
+// with the flag off: then it is never fetched (about 0.45 KB gzip less up front on every page that loads this module).
+// With the flag on it loads with this module, long before the first tap that can start a transition.
+if (isMotionV2Enabled()) void import('@/styles/motion-v2.css');
 
 export function prefersReducedMotion(): boolean {
   try {

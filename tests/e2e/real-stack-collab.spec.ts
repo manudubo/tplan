@@ -44,8 +44,14 @@ async function person(browser: Browser, kcAdmin: { createUser: (u: string, p: st
   await stubWidgetApis(page);
   await withoutWebAuthn(page);
   const bearer = trackBearer(page);
-  // Signing in provisions the account's row (GET /users/me), so an invitation to this address finds it.
+  // Signing in provisions the account's row (GET /users/me), so an invitation to this address finds it. "Signed in" shows in the
+  // nav before the dashboard's own GET /api/users/me has answered, so wait for that answer: the UPDATE below needs the row.
+  const provisioned = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/users/me' && r.status() < 300,
+    { timeout: 30_000 },
+  );
   await signInWithPassword(page, email, PASSWORD);
+  await provisioned;
   const token = () => bearerOf(bearer);
   // An invitation is only taken for an address the app has verified (users.email_verified_at, which the e-mail code sets and the
   // Keycloak flag does not), so the row is marked the way that code would, after sign-in has provisioned it.
